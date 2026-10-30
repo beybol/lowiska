@@ -315,7 +315,9 @@ class FisheryResource extends Resource
                     ->viewData(fn (?Fishery $record, $get): array => static::mapPreviewData(
                         $record,
                         $get('street') ?? $record?->street,
-                        $get('building_number') ?? $record?->building_number,
+                        // ⚠️ Bez powrotu do rekordu: numer jest opcjonalny, więc `null` w stanie to wyczyszczone
+                        // pole, a `?? $record` pokazywałby na mapie numer, którego po zapisie już nie będzie.
+                        $get('building_number'),
                         $get('zip_code') ?? $record?->zip_code,
                         $get('town') ?? $record?->town,
                         $get('state_id') ?? $record?->state_id,

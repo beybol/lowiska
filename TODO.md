@@ -27,36 +27,19 @@ pomijało 2FA w całości, a `MakeAdmin` ustawiało hasło równe adresowi e-mai
 
 ## Przed pierwszym wdrożeniem produkcyjnym
 
-### ~~Hasło konta administratora i wymuszone 2FA dla `is_admin`~~ — NIEAKTUALNE
+### ~~Hasło konta administratora i wymuszone 2FA dla `is_admin`~~ — NIEAKTUALNE (2026-10-16)
 
-**Nieaktualne (2026-10-16):** opis niżej opiera się na błędnych założeniach. Kod 2FA jest generowany przy samym logowaniu (`Login`, `AuthenticatedSessionController`, `SocialAuthController`), więc świeże konto *ma* drugi składnik już przy pierwszym logowaniu. `deploy.yml` nie uruchamia `MakeAdmin` ani nie podaje jego e-maila (`ADMIN_EMAIL` to tylko kontakt w konfiguracji) — admina zakłada się ręcznie, na produkcji z `--password`. Nie ma tu nic do zrobienia.
+Pozycja opierała się na błędnych założeniach i nie ma tu nic do zrobienia:
 
-Treść historyczna poniżej — nie obowiązuje.
+- **2FA działa od pierwszego logowania.** Kod jest generowany przy samym logowaniu
+  (`Login`, `AuthenticatedSessionController`, `SocialAuthController`), więc świeże konto admina
+  ma drugi składnik już przy pierwszym wejściu — pusty `two_factor_code` przed logowaniem
+  niczego nie otwiera.
+- **Wdrożenie nie zakłada admina.** `deploy.yml` nie uruchamia `MakeAdmin` (`ADMIN_EMAIL` to
+  wyłącznie adres kontaktowy w konfiguracji); admina zakłada się ręcznie, na produkcji
+  z `--password`.
 
-**Stan dziś:** `MakeAdminCommand` zakłada konto z hasłem **równym adresowi e-mail**, a adres
-jest jawny — `deploy.yml` podaje go w `ADMIN_EMAIL`. Konto ma auto-zweryfikowany e-mail
-(`User::booted()`) i pusty `two_factor_code`, więc przy pierwszym logowaniu nie ma drugiego
-składnika.
-
-**Dlaczego nie naprawiamy teraz:** świadome rozstrzygnięcie autora (zadanie 012 §21). Projekt
-nie działa produkcyjnie, staging stoi za dodatkowym hasłem, a panel admina wymaga 2FA. Losowe
-hasło byłoby utrudnieniem bez realnej ochrony, a wypisane raz w logach
-`gcloud run jobs execute` grozi utratą dostępu do konta.
-
-**Co robimy przy wdrożeniu produkcyjnym — komplet, nie pojedynczy punkt:**
-
-1. Hasło losowe albo podane jawnie przez `--password` (opcja **już istnieje**, wystarczy jej użyć).
-2. Wymuszone 2FA dla każdego konta z `is_admin = 1` — dziś świeże konto ma pusty
-   `two_factor_code`, a `TwoFactorMiddleware` traktuje pusty kod jako „brak oczekującego wyzwania".
-3. Wymuszona zmiana hasła przy pierwszym logowaniu.
-
-⚠️ **Nie odkładaj tego „na po wdrożeniu".** Poprzednia pozycja z warunkiem zewnętrznym w tym
-pliku (2FA na `/owner`, warunek: upgrade do Laravela 13) przeżyła spełnienie swojego warunku
-o dwa zadania i trzy tury przeglądu kodu — wyłapał ją dopiero audyt.
-
-**Źródło:** audyt bezpieczeństwa przy zadaniu 012 (2026-08-16), znalezisko HIGH; rozstrzygnięcie
-autora w `docs/tasks/012-poprawki-panelu-wlasciciela-po-laravel-13.md` §21. Pilnuje tego
-`tests/Feature/MakeAdminCommandTest.php`.
+Hasła zakładanego konta pilnuje `tests/Feature/MakeAdminCommandTest.php`.
 
 ---
 

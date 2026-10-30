@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\FisheryResource\Pages\CreateFishery;
+use App\Filament\Resources\FisheryResource\Pages\EditFishery;
+use App\Models\Company;
+use App\Models\Fishery;
 use App\Models\State;
 use App\Models\User;
 use App\Services\OwnerRoleProvisioner;
@@ -93,4 +96,33 @@ test('map preview embeds the address when the building number is empty', functio
 
     expect($html)->toContain('maps/embed');
     expect($html)->toContain(urlencode('Kwiatowa,'));
+});
+
+/**
+ * ⚠️ Numer jest opcjonalny, więc pusty stan pola to „wyczyszczone", a nie „jeszcze nie wczytane" —
+ * podgląd nie może wtedy sięgać po numer z rekordu, bo pokazałby adres, którego po zapisie nie będzie.
+ */
+test('map preview drops a building number cleared while editing', function () {
+    $owner = User::factory()->create();
+    OwnerRoleProvisioner::addOwnerRole($owner);
+    $this->actingAs($owner);
+
+    $state = State::factory()->create(['name' => 'Mazowieckie']);
+    $company = Company::factory()->forUser($owner)->create();
+    $fishery = Fishery::factory()->forUser($owner)->create([
+        'company_id' => $company->id,
+        'street' => 'Kwiatowa',
+        'building_number' => '12',
+        'zip_code' => '00-001',
+        'town' => 'Warszawa',
+        'state_id' => $state->id,
+    ]);
+
+    $html = Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['building_number' => ''])
+        ->html();
+
+    expect($html)->toContain('maps/embed');
+    expect($html)->toContain(urlencode('Kwiatowa,'));
+    expect($html)->not->toContain(urlencode('Kwiatowa 12'));
 });

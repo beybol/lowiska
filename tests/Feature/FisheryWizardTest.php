@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\FisheryResource;
 use App\Filament\Resources\FisheryResource\Pages\CreateFishery;
+use App\Filament\Resources\FisheryResource\Pages\EditFishery;
 use App\Models\Company;
 use App\Models\Fishery;
 use App\Models\State;
@@ -201,6 +202,41 @@ test('a fishery can be created without a building number', function () {
         ->assertHasNoFormErrors();
 
     expect(Fishery::latest('id')->first()->building_number)->toBeNull();
+});
+
+/**
+ * Wyczyszczone pole przeglądarka odsyła jako pusty łańcuch, nie `null` — a brak numeru ma trafić
+ * do bazy jako `NULL` (rozstrzygnięcie zadania 053), nie jako `''`.
+ */
+test('an empty building number is stored as null', function () {
+    $owner = wizardOwner();
+    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $state = State::factory()->create();
+
+    Livewire::test(CreateFishery::class)
+        ->fillForm([
+            'company_mode' => 'existing',
+            'company_id' => $company->id,
+            ...wizardFisheryData($state),
+            'building_number' => '',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(Fishery::latest('id')->first()->building_number)->toBeNull();
+});
+
+test('clearing the building number of an existing fishery stores null', function () {
+    $owner = wizardOwner();
+    $company = Company::factory()->forUser($owner)->create();
+    $fishery = Fishery::factory()->forUser($owner)->create(['company_id' => $company->id, 'building_number' => '12']);
+
+    Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['building_number' => ''])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($fishery->fresh()->building_number)->toBeNull();
 });
 
 /**
