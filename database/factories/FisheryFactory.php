@@ -25,12 +25,15 @@ class FisheryFactory extends Factory
     {
         return [
             'user_id' => User::factory(),
+            // ⚠️ Firma należy do właściciela łowiska — hak `saving` w `Fishery` liczy `user_id` z firmy
+            // (zadanie 054), więc firma przypadkowego użytkownika przepisałaby łowisko na niego.
+            // `user_id` stoi wyżej, więc `forUser()` i `create(['user_id' => …])` dają firmę tego użytkownika.
+            'company_id' => fn (array $attributes) => Company::factory()->state(['user_id' => $attributes['user_id']]),
             'name' => $this->faker->company(),
             'street' => $this->faker->streetName(),
             'building_number' => $this->faker->buildingNumber(),
             'town' => $this->faker->city(),
             'state_id' => State::factory(),
-            'company_id' => Company::factory(),
             'directions' => $this->faker->sentence(),
             'description' => $this->faker->paragraph(),
             'zip_code' => $this->faker->postcode(),

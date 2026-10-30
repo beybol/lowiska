@@ -15,9 +15,20 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
+### Dodane
+- Administrator wybierał właściciela firmy przy jej zakładaniu i edycji; lista obejmowała wyłącznie konta
+  właścicieli łowisk, z wyszukiwaniem po nazwie i adresie e-mail.
+
 ### Zmienione
 - Numer budynku w adresie łowiska stał się opcjonalny — łowisko bez numeru dało się zapisać, a adres
   i podgląd mapy wyświetlały się bez niego, także po wyczyszczeniu numeru w trakcie edycji.
+- Właściciel łowiska wynikał z jego firmy — zmiana firmy łowiska albo właściciela firmy przenosiła łowiska
+  do nowego właściciela, a pola „Łowisko wprowadzone przez” i „Firma wprowadzona przez” zastąpiło pole
+  „Właściciel”.
+
+### Poprawione
+- Administrator mógł utworzyć łowisko w panelu administratora dla dowolnej firmy — wcześniej zapis kończył
+  się błędem, a łowisko utworzone przez administratora nie pojawiało się w panelu właściciela firmy.
 
 ## [0.0.2] - 2026-10-21
 

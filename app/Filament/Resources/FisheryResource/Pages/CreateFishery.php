@@ -219,24 +219,21 @@ class CreateFishery extends CreateRecord
         // O ścieżce decyduje jawnie wybrany tryb, a nie sama obecność danych
         // firmy w `$data` — pola ukrytego kroku nie muszą się dehydratować i nie
         // chcemy, żeby od tego szczegółu zależało, czy powstanie nowa firma.
-        $wantsNewCompany = ! $this->ownerHasCompanies()
-            || $mode === self::COMPANY_MODE_NEW;
+        // ⚠️ Tylko w kreatorze właściciela. Admin wybiera firmę z płaskiego formularza, a jego
+        // własne firmy nic tu nie znaczą — wcześniej admin bez firm zakładał pusty rekord `Company`
+        // (zadanie 054).
+        $wantsNewCompany = FisheryAccess::isOwnerPanel()
+            && (! $this->ownerHasCompanies() || $mode === self::COMPANY_MODE_NEW);
 
         if ($wantsNewCompany) {
             $companyData['user_id'] = auth()->id();
             $data['company_id'] = Company::create($companyData)->id;
         }
 
+        // `user_id` łowiska liczy hak `saving` w `Fishery` z właściciela firmy (zadanie 054).
+        unset($data['user_id']);
+
         return static::getModel()::create($data);
-    }
-
-    protected function mutateFormDataBeforeCreate(array $data): array
-    {
-        if (FisheryAccess::isOwnerPanel()) {
-            $data['user_id'] = auth()->id();
-        }
-
-        return $data;
     }
 
     /**

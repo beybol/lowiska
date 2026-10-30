@@ -242,7 +242,7 @@ class ManageFishery extends ViewRecord
                         ? __('Set once, from the fishery name. Only the portal administrator can change it.')
                         : null),
                 TextEntry::make('user.name')
-                    ->label(__('Fishery entered by'))
+                    ->label(__('Owner'))
                     ->hidden(fn (): bool => FisheryAccess::isOwnerPanel()),
                 TextEntry::make('published_at')
                     ->label(__('In the portal'))

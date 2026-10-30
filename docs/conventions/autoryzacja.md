@@ -2,7 +2,7 @@
 
 Obowiązuje przy zmianach w `app/Policies/**`, rolach i uprawnieniach Shielda, `User`.
 
-Zadania źródłowe: 008, 009, 012, 013, 015, 021, 025, 030, 031; security-review 2026-09-20.
+Zadania źródłowe: 008, 009, 012, 013, 015, 021, 025, 030, 031, 054; security-review 2026-09-20.
 
 ---
 
@@ -359,3 +359,18 @@ Zadania źródłowe: 012, 028, 043, 047, 049; security-review 2026-09-20.
   `*:platform_document`) bez nadawania polityki `Document`. ⚠️ Polityka na `Document` objęłaby też akcje strony
   „Dokumenty" łowiska i odebrałaby je roli `owner` — nie dodawaj jej. Rola `owner` uprawnień dokumentów Fisherya
   nie dostaje.
+
+---
+
+## 8. Właściciel łowiska = właściciel jego firmy (zadanie 054)
+
+- ⚠️ **`fisheries.user_id` = `companies.user_id` firmy łowiska.** Własność łowiska nadal wyznacza
+  `fisheries.user_id` (`forCurrentUser()`, `FisheryPolicy`, `FisheryAccess`), ale kolumnę liczy hak `saving`
+  w `Fishery::booted()` z firmy odczytanej z bazy po `company_id`. **Nie ustawiaj `user_id` łowiska ręcznie** —
+  zostanie nadpisany, a wartość przysłana z formularza nie ma wpływu na wynik.
+- **Zmiana właściciela firmy przepina jej łowiska**, także usunięte miękko — hak `updated` w `Company::booted()`.
+- Łowisko bez firmy (`company_id = NULL`, `set null` po usunięciu firmy) zachowuje dotychczasowego właściciela.
+- ⚠️ **Po tej regule `company_id` łowiska decyduje o właścicielu.** W panelu właściciela wybór firmy musi zostać
+  zawężony do firm zalogowanego operatora (`FisheryResource::companyField()`) — podmiana `company_id` na cudzą
+  firmę oddawałaby łowisko obcemu właścicielowi. Pilnuje tego `FisheryOwnershipTest`.
+- Fabryka trzyma tę samą spójność: domyślna firma łowiska należy do jego `user_id` (`FisheryFactory`).

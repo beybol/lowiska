@@ -252,19 +252,15 @@ class FisheryResource extends Resource
                     ->minLength(Fishery::MIN_NAME_LENGTH)
                     ->maxLength(255),
                 ...($withCompany ? [static::slugField()] : []),
+                // Tylko do odczytu: właściciel łowiska wynika z firmy (hak `saving` w `Fishery`,
+                // zadanie 054, R7), więc przy tworzeniu pola nie ma, a w edycji pokazuje bieżącego.
                 Select::make('user_id')
-                    ->required()
-                    ->hidden(fn () => FisheryAccess::isOwnerPanel())
-                    ->label(__('Fishery entered by'))
+                    ->visible(fn (?Fishery $record): bool => $record !== null && ! FisheryAccess::isOwnerPanel())
+                    ->label(__('Owner'))
                     ->disabled()
                     ->relationship('user', 'name')
                     ->getOptionLabelFromRecordUsing(function (User $user) {
                         return $user->getFilamentName();
-                    })
-                    ->default(function (?Fishery $record) {
-                        return $record === null
-                            ? auth()->id()
-                            : $record->user_id;
                     }),
             ],
             FisherySection::Description->value => [

@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Services\DictionaryOptions;
 use App\Services\FisheryAccess;
+use App\Services\OwnerRoleProvisioner;
 use App\Services\SharedFormComponents;
 use App\Support\RowActions;
 use Filament\Actions\Action;
@@ -60,19 +61,24 @@ class CompanyResource extends Resource
             Toggle::make('is_verified')
                 ->hidden(fn () => FisheryAccess::isOwnerPanel())
                 ->label(__('Verified')),
+            // Właściciela firmy wybiera admin; za nim idą łowiska firmy (hak `updated` w `Company`,
+            // zadanie 054). Bez wartości domyślnej — „zalogowany admin" dawał łowiska niewidoczne
+            // dla operatora (R2). Lista: tylko konta z rolą właściciela, ról się tu nie nadaje (R1).
             Select::make('user_id')
                 ->required()
                 ->hidden(fn () => FisheryAccess::isOwnerPanel())
-                ->label(__('Company entered by'))
-                ->disabled()
-                ->relationship('user', 'name')
+                ->label(__('Owner'))
+                ->relationship(
+                    'user',
+                    'name',
+                    modifyQueryUsing: fn (Builder $query) => $query->whereHas(
+                        'roles',
+                        fn (Builder $roles) => $roles->where('name', OwnerRoleProvisioner::ROLE),
+                    ),
+                )
+                ->searchable(['name', 'email'])
                 ->getOptionLabelFromRecordUsing(function (User $user) {
                     return $user->getFilamentName();
-                })
-                ->default(function (?Company $record) {
-                    return $record === null
-                        ? auth()->id()
-                        : $record->user_id;
                 }),
             Section::make(__('Get data from CSO'))
                 ->schema([

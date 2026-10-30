@@ -111,6 +111,22 @@ class Fishery extends Model implements HasMedia
                 $fishery->slug = PortalSlugs::forFishery((string) $fishery->name);
             }
         });
+
+        // ⚠️ Właściciel łowiska = właściciel jego firmy (zadanie 054). Wartość czytana z bazy po
+        // `company_id`, więc `user_id` przysłany z formularza nie ma wpływu na wynik. Łowisko bez
+        // firmy (`set null` po jej usunięciu) zachowuje dotychczasowego właściciela.
+        static::saving(function (Fishery $fishery): void {
+            if ($fishery->company_id === null
+                || ($fishery->exists && ! $fishery->isDirty(['company_id', 'user_id']))) {
+                return;
+            }
+
+            $ownerId = Company::query()->whereKey($fishery->company_id)->value('user_id');
+
+            if ($ownerId !== null) {
+                $fishery->user_id = $ownerId;
+            }
+        });
     }
 
     public function isPublished(): bool

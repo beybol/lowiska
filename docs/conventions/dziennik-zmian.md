@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w modelach z traitem `LogsActivity`
 (`Spatie\Activitylog\Models\Concerns\LogsActivity`) i w `config/activitylog.php`.
 
-Zadania źródłowe: 010, 020, 021, 039.
+Zadania źródłowe: 010, 020, 021, 039, 054.
 
 ---
 
@@ -91,3 +91,10 @@ Zadania źródłowe: 010, 020, 021, 039.
 - Sloty i egzemplarze usług (`ReservationSlot`, `ReservationServiceItem`) **nie** mają dziennika — są czystą
   zajętością, a historię niesie rezerwacja. Tokeny (`link_token_hash`, `manage_token_hash`) nie są
   wypełnialne, więc nie trafiają do wpisów.
+
+## 7. „Kto wprowadził" łowisko i firmę (zadanie 054)
+
+- **Kolumny „kto wprowadził” nie ma.** `fisheries.user_id` i `companies.user_id` to właściciel, nie autor wpisu;
+  autora odtwarza się z dziennika: `causer` wpisu `created` danego rekordu.
+- ⚠️ **Przepięcie łowisk przy zmianie właściciela firmy idzie przez `save()` na każdym łowisku**
+  (`Company::booted()`), nie masowym `UPDATE` — inaczej zmiana `user_id` łowiska nie trafiłaby do dziennika.

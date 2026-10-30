@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w `app/Filament/Resources/**`,
 `app/Providers/Filament/AdminPanelProvider.php`.
 
-Zadania źródłowe: 005, 009, 011, 013, 014, 020, 021, 022, 028, 029, 030, 031. Uzasadnienia w ADR-0013/ADR-0014 (`gcp-foundation`, cross-repo).
+Zadania źródłowe: 005, 009, 011, 013, 014, 020, 021, 022, 028, 029, 030, 031, 054. Uzasadnienia w ADR-0013/ADR-0014 (`gcp-foundation`, cross-repo).
 
 ---
 
@@ -408,3 +408,19 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
   ⚠️ Nazwy województw są w bazie **kluczami tłumaczeń po angielsku**, więc slug liczy się z tłumaczenia
   polskiego (`PortalSlugs::forState()`), nie z samej nazwy — inaczej wyszłoby `greater-poland`. Pole
   w formularzu województwa jest opcjonalne przy tworzeniu (powstaje samo) i wymagane przy edycji.
+
+---
+
+## 12. Firma i łowisko zakładane przez admina (zadanie 054)
+
+- **Admin wybiera właściciela firmy** w `CompanyResource` (tworzenie i edycja): pole `user_id` „Owner" jest
+  wymagane, **bez wartości domyślnej** (domyślny „zalogowany admin" dawał łowiska niewidoczne dla operatora)
+  i obejmuje wyłącznie konta z rolą `owner` (`OwnerRoleProvisioner::ROLE`), z wyszukiwaniem po nazwie
+  i e-mailu. Ról się tu nie nadaje. `CreateCompany` ustawia zalogowanego użytkownika jako właściciela
+  **tylko w panelu właściciela**.
+- **Tworzenie łowiska w `/admin` nie zakłada firmy.** Admin wybiera dowolną istniejącą firmę z płaskiego
+  formularza; gałąź „nowa firma" w `CreateFishery::handleRecordCreation()` działa wyłącznie w kreatorze
+  panelu właściciela. Nową firmę admin zakłada w `CompanyResource`.
+- **Pole właściciela łowiska jest tylko do odczytu**: przy tworzeniu go nie ma, w edycji jest zablokowane.
+  Właściciel wynika z firmy ([`autoryzacja.md`](autoryzacja.md) §8). „Kto wprowadził rekord" nie ma kolumny —
+  patrz [`dziennik-zmian.md`](dziennik-zmian.md) §7.

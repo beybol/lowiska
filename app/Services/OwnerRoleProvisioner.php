@@ -24,7 +24,7 @@ use Spatie\Permission\Models\Role;
  */
 final class OwnerRoleProvisioner
 {
-    private const ROLE = 'owner';
+    public const ROLE = 'owner';
 
     /**
      * Szablony dokumentów właściciel wyłącznie CZYTA — listę przy nowej wersji i podgląd

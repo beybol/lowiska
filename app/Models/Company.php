@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -29,9 +30,36 @@ class Company extends Model
         'cso_response',
     ];
 
+    /**
+     * ⚠️ Zmiana właściciela firmy przepina jej łowiska, także usunięte miękko (zadanie 054, R3).
+     * Przez `save()` na każdym łowisku, nie masowy `UPDATE` — inaczej zmiana nie trafiłaby do
+     * dziennika łowiska. Właściciela liczy hak `saving` w `Fishery`.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Company $company): void {
+            if (! $company->wasChanged('user_id')) {
+                return;
+            }
+
+            $company->fisheries()->withTrashed()->each(function (Fishery $fishery) use ($company): void {
+                $fishery->user_id = $company->user_id;
+                $fishery->save();
+            });
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<Fishery, $this>
+     */
+    public function fisheries(): HasMany
+    {
+        return $this->hasMany(Fishery::class);
     }
 
     public function state(): BelongsTo
