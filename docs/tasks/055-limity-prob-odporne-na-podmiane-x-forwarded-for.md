@@ -133,4 +133,4 @@ wersja tego zadania zaliczała je do podatnych.
 ## Powiązane ADR-y
 
 - [ADR-003 — Zaufanie do proxy](../adr/ADR-003-zaufanie-do-proxy-i-maska-naglowkow.md), sekcja „Aktualizacja — 2026-10-31,
-  zadanie 055”. **Decyzja do wypełnienia przez autora** (rekomendacja: opcja A2, `at: ['REMOTE_ADDR']`).
+  zadanie 055”. Decyzja autora: **A2**, `at: ['REMOTE_ADDR']`.

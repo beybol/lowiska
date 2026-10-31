@@ -7,6 +7,8 @@ use App\Models\ConsentEvent;
 use App\Models\PlatformDocument;
 use App\Models\User;
 use App\Services\AccountLoginThrottle;
+use Illuminate\Auth\Events\Lockout;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -163,6 +165,7 @@ test('portal registration has a request limit', function () {
 // ─── Limit per konto ze wszystkich IP ────────────────────────────────────────────
 
 test('ten failed portal logins from different addresses lock the account', function () {
+    Event::fake([Lockout::class]);
     $user = User::factory()->create();
 
     for ($i = 1; $i <= AccountLoginThrottle::MAX_FAILED_ATTEMPTS; $i++) {
@@ -177,6 +180,8 @@ test('ten failed portal logins from different addresses lock the account', funct
     $this->assertGuest();
     expect(throttleMessageShape(portalLoginError()))
         ->toBe(throttleMessageShape(trans('auth.throttle', ['seconds' => 1, 'minutes' => 1])));
+    // Limit konta jest widoczny dla słuchaczy tak samo jak limit e-mail|IP.
+    Event::assertDispatched(Lockout::class);
 });
 
 test('a successful portal login clears the account counter', function () {
@@ -245,6 +250,17 @@ test('ten failed panel logins from different addresses lock the account', functi
 
     expect($result['throttled'])->toBeTrue();
     $this->assertGuest();
+});
+
+test('attempts rejected by the panel address limit do not use up the account pool', function () {
+    $user = User::factory()->create();
+
+    // 5 prób wyczerpuje limit IP Filamenta; kolejne z tego adresu odbija sam ten limit.
+    for ($i = 1; $i <= 12; $i++) {
+        panelLoginOverHttp($user->email, 'wrong-password', ['REMOTE_ADDR' => '10.7.0.1'], 'owner');
+    }
+
+    expect(RateLimiter::attempts(AccountLoginThrottle::key($user->email)))->toBe(5);
 });
 
 test('a successful panel login clears the account counter', function () {

@@ -280,6 +280,14 @@ panele: `rateLimit()` Filamenta), nie zamiast nich.
   i `jöhn@…` do wiersza `john@…`, więc klucz z tekstu dawał każdemu wariantowi świeży licznik. Adres bez konta
   dostaje hash i **ten sam komunikat** co konto zablokowane.
 - Licznik rośnie **przed** próbą (`RateLimiter::hit()`), nie „sprawdź, potem zwiększ".
+  ⚠️ **Próba odrzucona już limitem per IP NIE zużywa puli konta** — w portalu `ensureIsNotRateLimited()` stoi przed
+  licznikiem konta, w panelu `Login::authenticate()` pomija licznik, gdy limit IP Filamenta jest wyczerpany. Bez tego
+  jeden adres blokował cudze konto w minutę.
+- ⚠️ **Świadomie przyjęty kompromis:** licznik rośnie także przed poprawnym hasłem i wtedy je blokuje, więc obcy, który
+  zna adres e-mail, może zablokować konto (także administratora) 10 złymi hasłami co 15 minut — z co najmniej dwóch
+  adresów, bo jeden wcześniej zatrzyma limit per IP. Wzór WorkSnapa: chwilowa niedostępność logowania jest tańsza niż
+  nieograniczone zgadywanie hasła z wielu adresów. Gdyby blokowanie cudzych kont stało się realnym problemem,
+  odpowiedzią jest osobna decyzja (np. CAPTCHA po progu), nie zdjęcie limitu.
 - ⚠️ **Testy logowania panelu z innym adresem IP — prawdziwym żądaniem do endpointu Livewire**, nie przez
   `Livewire::test()`: nagłówki z `Livewire::withHeaders()` nie docierają do wywołań metod. Wzorzec:
   `panelLoginOverHttp()` w [`ForwardedForThrottleTest`](../../tests/Feature/ForwardedForThrottleTest.php).
@@ -391,5 +399,9 @@ Zadania źródłowe: 012, 028, 043, 047, 049, 055; security-review 2026-09-20.
 - Łowisko bez firmy (`company_id = NULL`, `set null` po usunięciu firmy) zachowuje dotychczasowego właściciela.
 - ⚠️ **Po tej regule `company_id` łowiska decyduje o właścicielu.** W panelu właściciela wybór firmy musi zostać
   zawężony do firm zalogowanego operatora (`FisheryResource::companyField()`) — podmiana `company_id` na cudzą
-  firmę oddawałaby łowisko obcemu właścicielowi. Pilnuje tego `FisheryOwnershipTest`.
+  firmę oddawałaby łowisko obcemu właścicielowi. Pilnuje tego `FisheryOwnershipTest` — w kreatorze i w edycji
+  łowiska w panelu właściciela.
+  ⚠️ Zawężenie działa jako walidacja tylko dlatego, że pole ma `options()` — Filament dokłada wtedy regułę `in`
+  (sprawdzone w `Select::getInValidationRuleValues()`). Przeróbka na `searchable()` z `getSearchResultsUsing()` bez
+  `options()` tę regułę zdejmuje: wtedy dopisz jawną walidację przynależności firmy do zalogowanego.
 - Fabryka trzyma tę samą spójność: domyślna firma łowiska należy do jego `user_id` (`FisheryFactory`).

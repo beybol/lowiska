@@ -305,6 +305,27 @@ test('wizard rejects a company of another owner smuggled into the form state', f
     expect(Fishery::where('user_id', $stranger->id)->exists())->toBeFalse();
 });
 
+/**
+ * Edycja w `/owner` ma pole firmy (`FisheryResource::form()`, `withCompany: true`), a firma wyznacza właściciela.
+ * Dziś chroni zawężenie opcji z walidacją `in` — ten test pilnuje, żeby przeróbka pola tego nie zgubiła.
+ */
+test('owner panel edit rejects a company of another owner smuggled into the form state', function () {
+    $operator = ownershipOwner();
+    $stranger = ownershipOwner('Obcy');
+    $fishery = Fishery::factory()->forUser($operator)->create();
+    $foreign = Company::factory()->forUser($stranger)->create();
+    test()->actingAs($operator);
+    Filament::setCurrentPanel('owner');
+
+    Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['company_id' => $foreign->id])
+        ->call('save')
+        ->assertHasFormErrors(['company_id']);
+
+    expect($fishery->fresh()->company_id)->not->toBe($foreign->id);
+    expect($fishery->fresh()->user_id)->toBe($operator->id);
+});
+
 test('wizard gives the owner both the new company and the fishery', function () {
     $operator = ownershipOwner();
     test()->actingAs($operator);

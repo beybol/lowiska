@@ -10,6 +10,7 @@ use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Facades\Filament;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\RateLimiter;
 
 class Login extends \Filament\Auth\Pages\Login
 {
@@ -21,13 +22,19 @@ class Login extends \Filament\Auth\Pages\Login
         ];
     }
 
+    /** Lustro `rateLimit(5)` z `Filament\Auth\Pages\Login::authenticate()` — limit prób z jednego IP. */
+    private const PANEL_IP_ATTEMPTS = 5;
+
     public function authenticate(): ?LoginResponse
     {
-        // Limit na konto ze wszystkich IP (zadanie 055) — przed limitem per IP Filamenta w `parent::authenticate()`.
+        // Limit na konto ze wszystkich IP (zadanie 055). ⚠️ Próba odrzucona już limitem IP Filamenta nie zużywa
+        // puli konta — jak w portalu, gdzie `ensureIsNotRateLimited()` stoi przed licznikiem konta. Inaczej z jednego
+        // IP blokowało się cudze konto w minutę, a nie w 10 prób (`autoryzacja.md` §6).
         $email = $this->data['email'] ?? null;
         $accountKey = AccountLoginThrottle::key(is_string($email) ? $email : '');
+        $ipLimited = RateLimiter::tooManyAttempts($this->getRateLimitKey('authenticate'), self::PANEL_IP_ATTEMPTS);
 
-        if (! AccountLoginThrottle::attempt($accountKey)) {
+        if (! $ipLimited && ! AccountLoginThrottle::attempt($accountKey)) {
             // Ten sam komunikat co przy limicie per IP Filamenta — nie zdradza, czy konto istnieje.
             $this->getRateLimitedNotification(new TooManyRequestsException(
                 static::class,

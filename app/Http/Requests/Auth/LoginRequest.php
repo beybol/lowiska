@@ -47,6 +47,8 @@ class LoginRequest extends FormRequest
         $accountKey = AccountLoginThrottle::key($this->string('email')->toString());
 
         if (! AccountLoginThrottle::attempt($accountKey)) {
+            event(new Lockout($this));
+
             $this->throwThrottled(AccountLoginThrottle::availableIn($accountKey));
         }
 
