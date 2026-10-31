@@ -33,6 +33,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Logowanie dostało limit nieudanych prób na konto: po 10 nieudanych próbach w 15 minut, z dowolnych adresów,
   konto było chwilowo blokowane — także wtedy, gdy adres e-mail wpisano z akcentami albo znakami pełnej szerokości.
 - Rejestracja w portalu dostała limit liczby prób.
+- biblioteka składania wiadomości e-mail zaktualizowana do wersji z poprawką podatności, przez którą do wysyłanej
+  wiadomości dało się wstrzyknąć dodatkowe nagłówki (CVE-2026-45070)
 
 ### Poprawione
 - Administrator mógł utworzyć łowisko w panelu administratora dla dowolnej firmy — wcześniej zapis kończył
