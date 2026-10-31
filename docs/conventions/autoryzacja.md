@@ -265,6 +265,25 @@ pojedynczo:
 2. licznik nieudanych prób w `TwoFactorController` (`RateLimiter`, klucz per użytkownik), który
    po pięciu pudłach **unieważnia kod**, a nie tylko odracza kolejną próbę.
 
+⚠️ **Adres klienta wyłącznie przez `$request->ip()` — i jest nim najprawszy wpis `X-Forwarded-For`**
+([ADR-003, aktualizacja z 2026-10-31](../adr/ADR-003-zaufanie-do-proxy-i-maska-naglowkow.md), zadanie 055).
+`bootstrap/app.php` ufa tylko bieżącemu peerowi (`trustProxies(at: ['REMOTE_ADDR'])`), bo front Google dokleja
+prawdziwy adres na końcu nagłówka, a wpisy przed nim podaje klient. **Nie wracaj do `at: '*'`** — Laravel ufa wtedy
+`0.0.0.0/0` i `ip()` zwraca pierwszy wpis, podrobiony. Nie czytaj nagłówka ręcznie. Zmiana ingressu (load
+balancer, CDN) dokłada hop i wymaga przeglądu tej reguły.
+
+⚠️ **Limit nieudanych logowań per KONTO** — [`AccountLoginThrottle`](../../app/Services/AccountLoginThrottle.php),
+jedyny dom reguły, wołany z `LoginRequest` (portal) i `App\Filament\Pages\Auth\Login` (oba panele): 10 prób
+na 15 minut ze wszystkich adresów IP, udane logowanie zeruje. Działa **obok** limitów per IP (portal: `e-mail|IP`,
+panele: `rateLimit()` Filamenta), nie zamiast nich.
+- **Klucz to konto dopasowane w bazie**, nie wpisany tekst — kolacja `utf8mb4_unicode_ci` loguje `ｊohn@…`
+  i `jöhn@…` do wiersza `john@…`, więc klucz z tekstu dawał każdemu wariantowi świeży licznik. Adres bez konta
+  dostaje hash i **ten sam komunikat** co konto zablokowane.
+- Licznik rośnie **przed** próbą (`RateLimiter::hit()`), nie „sprawdź, potem zwiększ".
+- ⚠️ **Testy logowania panelu z innym adresem IP — prawdziwym żądaniem do endpointu Livewire**, nie przez
+  `Livewire::test()`: nagłówki z `Livewire::withHeaders()` nie docierają do wywołań metod. Wzorzec:
+  `panelLoginOverHttp()` w [`ForwardedForThrottleTest`](../../tests/Feature/ForwardedForThrottleTest.php).
+
 ⚠️ **Logowanie społecznościowe rozpoznaje konto najpierw po TOŻSAMOŚCI DOSTAWCY**
 (`users.provider` + `users.provider_id`, **unikalny indeks**, jedno powiązanie na konto), a adres
 e-mail służy wyłącznie **dowiązaniu** do konta, które dostawcy jeszcze nie ma
@@ -337,7 +356,7 @@ braku, bo pusty kod traktuje jako „brak oczekującego wyzwania".
   poprawka adresu wygrywa z potwierdzeniem. Kolumna jest ukryta (`$hidden`) i nie trafia do dziennika.
   Te same warunki pod blokadą sprawdza połączenie z kontem (`link()`, `registerAndLink()`).
 
-Zadania źródłowe: 012, 028, 043, 047, 049; security-review 2026-09-20.
+Zadania źródłowe: 012, 028, 043, 047, 049, 055; security-review 2026-09-20.
 
 ---
 

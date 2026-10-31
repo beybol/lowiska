@@ -131,3 +131,56 @@ ponownie, bo klient mógłby wtedy podszyć się pod dowolny adres IP.
 Decyzja: A
 
 Uzasadnienie: zadziałało dobrze w innym projekcie
+
+## Aktualizacja — 2026-10-31, zadanie 055: `X-Forwarded-For` przy `at: '*'` jest podmienialne
+
+**Kontekst.** „Ryzyko rezydualne" wyżej zakłada, że skoro ruch przechodzi wyłącznie przez front Google,
+`X-Forwarded-For` jest bezpieczne. **To założenie jest błędne.** Front Google nie zastępuje nagłówka,
+tylko **dokleja** adres łączącego się klienta na końcu. Laravel realizuje `at: '*'` jako zakresy `0.0.0.0/0`
+i `::/0`, więc Symfony uznaje każdy wpis za zaufane proxy, usuwa je od prawej i oddaje **pierwszy**, czyli
+wpisany przez klienta. `$request->ip()` zależy więc od jednego nagłówka żądania. Skutki: limity prób
+kluczowane po IP (logowanie portalu i paneli, strony pod tokenem rezerwacji) dostają świeży licznik przy
+każdym żądaniu, a dowody zgód zapisują adres wybrany przez klienta. Maska nagłówków (sedno decyzji A) zostaje
+bez zmian — `X-Forwarded-Host` nadal jest odcięty. Zmienia się tylko odpowiedź na pytanie **komu** ufamy.
+
+**Warunki wspólne dla wszystkich opcji:** na Cloud Run jedynym hopem przed kontenerem jest front Google,
+więc wiarygodny jest **najprawszy** wpis `X-Forwarded-For`. Zmiana ingressu (load balancer, CDN) wymaga
+przejrzenia tej reguły w każdej opcji.
+
+### Opcja A2 — `trustProxies(at: ['REMOTE_ADDR'], headers: …)` (wzór ArticlePublishera)
+
+Laravel podstawia pod `REMOTE_ADDR` adres bieżącego peera, więc zaufane jest wyłącznie połączenie, które
+faktycznie przyszło. Symfony zdejmuje z prawej tylko adresy zaufane, zatem `ip()` zwraca ostatni wpis —
+doklejony przez front Google. Maska bez zmian.
+
+- **Zalety:** jedna linijka, zero własnego kodu; wbudowana w framework obsługa portu i IPv6.
+- **Wady:** zakłada, że peerem kontenera jest zawsze front Google. Przy kontenerze wystawionym bezpośrednio
+  (lokalny Docker, inny hosting) klient sam jest peerem i znów dyktuje adres — tak jak w każdej opcji
+  opartej na najprawszym wpisie, ale tu nie widać tego w kodzie.
+
+### Opcja B2 — middleware normalizujący `X-Forwarded-For` + klasa `ClientIp` (wzór WorkSnapa, zadanie 127)
+
+Globalny middleware dodany na początku stosu (`prepend`, przed `TrustProxies`) przepisuje nagłówek na
+ostatni wpis, wybrany przez `ClientIp` (jedyny dom reguły); przy niepoprawnym ostatnim wpisie usuwa nagłówek.
+`at: '*'` zostaje.
+
+- **Zalety:** reguła nazwana i testowalna jednostkowo; jawna obsługa niepoprawnych wpisów; sprawdzona
+  produkcyjnie w WorkSnapie.
+- **Wady:** dwie klasy własnego kodu i zależność od kolejności w stosie middleware — przesunięcie
+  `prepend` po cichu przywraca lukę; to samo założenie o infrastrukturze co A2.
+
+### Opcja C2 — bez zmian, limity per konto zamiast per IP
+
+- **Zalety:** zero zmian w zaufaniu.
+- **Wady:** nie naprawia zapisu adresu w dowodach zgód ani limitu stron pod tokenem; każdy kolejny limit
+  per IP odziedziczy lukę.
+
+### Rekomendacja
+
+**Opcja A2.** Daje ten sam wynik co B2 przy jednej linijce i bez zależności od kolejności middleware;
+założenie o infrastrukturze jest identyczne w obu opcjach, więc dodatkowy kod B2 nie kupuje bezpieczeństwa,
+tylko obsługę niepoprawnego wpisu, którego front Google nie generuje. Komentarz przy `trustProxies` ma nazwać
+założenie wprost. Niezmiennik decyzji A zostaje: `trustProxies` nigdy bez argumentu `headers:`.
+
+### Decyzja
+Decyzja: A2

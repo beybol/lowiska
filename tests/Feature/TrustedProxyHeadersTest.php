@@ -7,10 +7,11 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Regresja dla ADR-003 / zadanie 002: trustProxies(at: '*') musi zawsze mieć jawną
- * maskę headers:. Bez niej domyślna maska Laravela ufa X-Forwarded-Host, co przy
- * at: '*' pozwala dowolnemu klientowi dyktować host, z którego budowane są adresy
- * absolutne i podpisy URL-i (zatrucie hosta, CWE-644).
+ * Regresja dla ADR-003 / zadanie 002: trustProxies() musi zawsze mieć jawną
+ * maskę headers:. Bez niej domyślna maska Laravela ufa X-Forwarded-Host, co pozwala
+ * zaufanemu peerowi (a przy dawnym at: '*' — dowolnemu klientowi) dyktować host, z którego
+ * budowane są adresy absolutne i podpisy URL-i (zatrucie hosta, CWE-644).
+ * Który wpis X-Forwarded-For jest adresem klienta: `ForwardedForThrottleTest` (zadanie 055).
  *
  * ⚠️ Zweryfikowane negatywnie: po tymczasowym cofnięciu maski (dopisaniu
  * Request::HEADER_X_FORWARDED_HOST do argumentu headers: w bootstrap/app.php)

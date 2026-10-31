@@ -26,6 +26,14 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   do nowego właściciela, a pola „Łowisko wprowadzone przez” i „Firma wprowadzona przez” zastąpiło pole
   „Właściciel”.
 
+### Bezpieczeństwo
+- Limity prób logowania w portalu i panelach, limit stron otwieranych z linków o rezerwacji oraz adres IP
+  zapisywany przy zgodach przestały polegać na adresie, który przeglądarka mogła sama podać — dotąd dało się
+  je obejść, podając za każdym razem inny adres.
+- Logowanie dostało limit nieudanych prób na konto: po 10 nieudanych próbach w 15 minut, z dowolnych adresów,
+  konto było chwilowo blokowane — także wtedy, gdy adres e-mail wpisano z akcentami albo znakami pełnej szerokości.
+- Rejestracja w portalu dostała limit liczby prób.
+
 ### Poprawione
 - Administrator mógł utworzyć łowisko w panelu administratora dla dowolnej firmy — wcześniej zapis kończył
   się błędem, a łowisko utworzone przez administratora nie pojawiało się w panelu właściciela firmy.

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Services\AccountLoginThrottle;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -42,6 +43,13 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
+        // Limit na konto ze wszystkich IP (zadanie 055) — obok limitu e-mail|IP niżej, nie zamiast niego.
+        $accountKey = AccountLoginThrottle::key($this->string('email')->toString());
+
+        if (! AccountLoginThrottle::attempt($accountKey)) {
+            $this->throwThrottled(AccountLoginThrottle::availableIn($accountKey));
+        }
+
         if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
@@ -51,6 +59,7 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+        AccountLoginThrottle::clear($accountKey);
     }
 
     /**
@@ -66,8 +75,16 @@ class LoginRequest extends FormRequest
 
         event(new Lockout($this));
 
-        $seconds = RateLimiter::availableIn($this->throttleKey());
+        $this->throwThrottled(RateLimiter::availableIn($this->throttleKey()));
+    }
 
+    /**
+     * Ten sam komunikat dla obu limitów — po treści nie da się odróżnić, który zadziałał ani czy konto istnieje.
+     *
+     * @throws ValidationException
+     */
+    private function throwThrottled(int $seconds): never
+    {
         throw ValidationException::withMessages([
             'email' => trans('auth.throttle', [
                 'seconds' => $seconds,

@@ -4,7 +4,7 @@ Obowiązuje przy zmianach w `routes/**`, widokach Breeze i `resources/views/**` 
 `resources/views/filament/**` — w szczególności w portalu wędkarza (`resources/views/portal/**`,
 `app/Http/Controllers/Portal/**`, `App\Services\Portal*`).
 
-Zadania źródłowe: 029, 031, 032, 033, 034, 036, 037, 038, 040, 043, 046, 049. Uzasadnienia: [ADR-020](../adr/ADR-020-tailwind-portalu-i-potok-zasobow.md)
+Zadania źródłowe: 029, 031, 032, 033, 034, 036, 037, 038, 040, 043, 046, 049, 055. Uzasadnienia: [ADR-020](../adr/ADR-020-tailwind-portalu-i-potok-zasobow.md)
 (potok stylów), [ADR-021](../adr/ADR-021-schemat-adresow-portalu.md) (schemat adresów).
 Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 
@@ -256,6 +256,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   łączenia (`PanelHome::redirectAfterSignIn()`, §8).
 - **Rejestracja (`/register`) i ekran zgód przed kontem z Google (`auth/consents`)** pokazują pola wymaganych
   dokumentów Fisherya (`auth.partials.consents`); trasa zgód stoi PRZED `auth/{provider}`.
+- **`POST /register` ma `throttle:6,1`** (zadanie 055) — jak pozostałe trasy auth w `routes/auth.php`; rejestracja
+  w panelach ma własny limit Filamenta. Limity per IP liczą się po adresie z [`autoryzacja.md`](autoryzacja.md) §6.
 - **Regulamin i polityka prywatności portalu** pokazują wersję obowiązującą dokumentu Fisherya w języku
   odwiedzającego (`PortalController::platformDocument()`, treść przez `Str::sanitizeHtml()`), bez niej —
   „Treść w przygotowaniu".
@@ -270,7 +272,7 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 - ⚠️ **GET tylko pokazuje, stan zmienia wyłącznie POST z CSRF** — skanery linków i podglądy w klientach
   pocztowych otwierają adres GET-em; potwierdzenie GET-em potwierdzałoby rezerwację bez wędkarza.
 - **Limit prób**: `throttle` na wszystkich trasach tokenowych (`ReservationLinkController::ATTEMPTS_PER_MINUTE`
-  na adres IP). Token nieznany albo zużyty → 404 z komunikatem, wygasły → 410.
+  na adres IP — najprawszy wpis `X-Forwarded-For`, [`autoryzacja.md`](autoryzacja.md) §6). Token nieznany albo zużyty → 404 z komunikatem, wygasły → 410.
 - **Widoki z `noCanonical`** — canonical i `hreflang` nie mogą nieść tokenu. Przełącznik języka zostaje na tej
   samej stronie (`PortalRoutes::counterpart()`).
 - **Strona łączenia konta `/{język}/rezerwacja/konto` (en: `reservation/account`) NIE ma tokenu w adresie**
