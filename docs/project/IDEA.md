@@ -25,8 +25,8 @@ Zasada przewodnia przy projektowaniu: **łowiska bardzo się od siebie różnią
 - **Stanowisko**: wyznaczone miejsce do łowienia na danym łowisku (np. konkretny pomost, plaża, zatoczka lub wejście do wody). Ma własne atrybuty — dojazd autem, parking, miejsce do wodowania łodzi, prąd, miejsce na namiot, odległość do toalety — bo wędkarz pyta o konkretne miejsce, a nie o cały akwen (patrz [ANKIETA-WNIOSKI.md](badania/ANKIETA-WNIOSKI.md), 4.1).
 - **Pozwolenie**: uprawnienie nabywane komercyjnie, pozwalające na korzystanie z Łowiska i/lub Stanowiska.
 - **Pozwolenie długookresowe**: Pozwolenie na sezon lub kilka miesięcy. Pozwala na korzystanie z Łowiska w okresie, który obejmuje. Nie gwarantuje wolnego Stanowiska.
-- **Pozwolenie jednorazowe**: Pozwolenie na godziny lub dni, zawsze powiązane z konkretnym Stanowiskiem.
-- **Rezerwacja**: zamówienie konkretnego Stanowiska — element nierozłączny dla Pozwoleń jednorazowych. Może być też tworzona za opłatą lub bez w przypadku korzystania z Łowiska w oparciu o Pozwolenie długookresowe — Wędkarz ma prawo łowienia na danym Łowisku, ale rezerwuje sobie konkretny dzień i konkretne Stanowisko.
+- **Pozwolenie jednorazowe**: Pozwolenie na godziny lub dni. Zwykle powiązane z konkretnym Stanowiskiem przez Rezerwację, ale Łowisko może też sprzedawać pozwolenia dobowe bez Stanowiska — na miejsca, które nie podlegają rezerwacji (patrz [POZWOLENIA-DLUGOOKRESOWE.md](POZWOLENIA-DLUGOOKRESOWE.md)).
+- **Rezerwacja**: zamówienie konkretnego Stanowiska — element nierozłączny dla Pozwoleń jednorazowych ze Stanowiskiem. Może być też tworzona za opłatą lub bez w przypadku korzystania z Łowiska w oparciu o Pozwolenie długookresowe — Wędkarz ma prawo łowienia na danym Łowisku, ale rezerwuje sobie konkretny dzień i konkretne Stanowisko.
 - **Okres sprzedaży** (dawniej: jednostka czasu): definiowany przez Operatora sposób sprzedaży czasu na Stanowisku — doba wędkarska od stałej godziny, przedział godzinowy, turnus o stałych ramach. ⚠️ **Stan na dziś (zrealizowane zadanie 015):** Łowisko ma **jeden** tryb sprzedaży — dobę od stałej godziny, liczoną w strefie czasowej Łowiska. Kilka typów naraz pozostaje kierunkiem rozwoju, nie stanem systemu.
 - **Uczestnik**: osoba objęta Rezerwacją, w roli **łowiącego** lub **osoby towarzyszącej**. Rola wpływa na cenę.
 - **Usługa dodatkowa**: każda usługa, która może uzupełniać ofertę Łowiska i która może być dosprzedana do Pozwolenia lub Rezerwacji. Przykłady: namiot, łódka, grill.
@@ -142,12 +142,14 @@ Reguły dostępności ustalane przez Operatora: horyzont rezerwacji (jak daleko 
 
 ### 4.3 Pozwolenia długookresowe a Rezerwacje
 
-Relacja Pozwolenia długookresowego do Rezerwacji jest **konfigurowana przez Łowisko**, bo praktyka rynkowa jest tu bardzo różna. System musi obsłużyć wszystkie warianty:
+Relacja Pozwolenia długookresowego do Rezerwacji jest **konfigurowana przez Łowisko**, bo praktyka rynkowa jest tu bardzo różna. Szczegółowe założenia: [POZWOLENIA-DLUGOOKRESOWE.md](POZWOLENIA-DLUGOOKRESOWE.md).
+
+Rezerwacja może składać się z opłaty stanowiskowej i opłaty rezerwacyjnej. Posiadacz Pozwolenia długookresowego zawsze płaci opłatę rezerwacyjną (jeśli Łowisko ją pobiera), a warianty poniżej dotyczą opłaty stanowiskowej:
 
 1. Rezerwacja darmowa i bez limitu.
-2. Rezerwacja darmowa z limitem ilościowym (np. najwyżej 2 aktywne rezerwacje naraz albo X dni w miesiącu).
-3. Rezerwacja darmowa do limitu, płatna po jego przekroczeniu.
-4. Rezerwacja zawsze dodatkowo płatna (zwykle wg obniżonego cennika).
+2. Rezerwacja darmowa z limitem ilościowym (np. najwyżej 2 aktywne rezerwacje naraz albo X dni w miesiącu). Limit jest wspólny dla całego Łowiska, niezależnie od rodzaju Pozwolenia.
+3. ~~Rezerwacja darmowa do limitu, płatna po jego przekroczeniu.~~ **Zawieszone** — po wyczerpaniu limitu rezerwacja nie jest możliwa.
+4. Rezerwacja dodatkowo płatna — opłata stanowiskowa obniżona procentowo lub kwotowo.
 
 Pozwolenie długookresowe jest imienne i nieprzenoszalne.
 
