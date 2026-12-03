@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w `app/Filament/Resources/**`,
 `app/Providers/Filament/AdminPanelProvider.php`.
 
-Zadania źródłowe: 005, 009, 011, 013, 014, 020, 021, 022, 028, 029, 030, 031, 054. Uzasadnienia w ADR-0013/ADR-0014 (`gcp-foundation`, cross-repo).
+Zadania źródłowe: 005, 009, 011, 013, 014, 020, 021, 022, 028, 029, 030, 031, 054, 056. Uzasadnienia w ADR-0013/ADR-0014 (`gcp-foundation`, cross-repo).
 
 ---
 
@@ -411,16 +411,23 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
 
 ---
 
-## 12. Firma i łowisko zakładane przez admina (zadanie 054)
+## 12. Firma i łowisko zakładane przez admina (zadania 054, 056)
 
-- **Admin wybiera właściciela firmy** w `CompanyResource` (tworzenie i edycja): pole `user_id` „Owner" jest
-  wymagane, **bez wartości domyślnej** (domyślny „zalogowany admin" dawał łowiska niewidoczne dla operatora)
-  i obejmuje wyłącznie konta z rolą `owner` (`OwnerRoleProvisioner::ROLE`), z wyszukiwaniem po nazwie
-  i e-mailu. Ról się tu nie nadaje. `CreateCompany` ustawia zalogowanego użytkownika jako właściciela
-  **tylko w panelu właściciela**.
+- **Admin wybiera KONTO właściciela firmy, a zapis wyznacza jego organizację** (`CompanyResource`, tworzenie
+  i edycja). Pole „Owner" (`CompanyResource::OWNER_FIELD`) nie jest kolumną: w edycji pokazuje konto z rolą
+  `owner` w organizacji firmy, przy zapisie `CompanyResource::assignOrganization()` ustawia `organization_id`
+  na organizację wybranego konta — zakładając ją, gdy konto jej nie ma ([`autoryzacja.md`](autoryzacja.md) §8).
+  Konto, które już należy do organizacji firmy, firmy nie przenosi; inne konto przepina firmę razem z jej
+  łowiskami. Pole jest wymagane, **bez wartości domyślnej** (domyślny „zalogowany admin" dawał łowiska
+  niewidoczne dla operatora) i obejmuje wyłącznie konta z rolą `owner` (`OwnerRoleProvisioner::ROLE`),
+  z wyszukiwaniem po nazwie i e-mailu. Ról się tu nie nadaje.
+  ⚠️ Pole szuka przez `getSearchResultsUsing()` bez `options()`, więc przynależność wartości do listy sprawdza
+  jawna reguła w polu, nie reguła `in` Filamenta — nie zdejmuj jej.
+- W panelu właściciela pola nie ma, a firma trafia do organizacji zalogowanego (ta sama metoda).
 - **Tworzenie łowiska w `/admin` nie zakłada firmy.** Admin wybiera dowolną istniejącą firmę z płaskiego
   formularza; gałąź „nowa firma" w `CreateFishery::handleRecordCreation()` działa wyłącznie w kreatorze
   panelu właściciela. Nową firmę admin zakłada w `CompanyResource`.
-- **Pole właściciela łowiska jest tylko do odczytu**: przy tworzeniu go nie ma, w edycji jest zablokowane.
-  Właściciel wynika z firmy ([`autoryzacja.md`](autoryzacja.md) §8). „Kto wprowadził rekord" nie ma kolumny —
+- **Pole właściciela łowiska jest tylko do odczytu**: przy tworzeniu go nie ma, w edycji jest zablokowane
+  i pokazuje konto z rolą `owner` w organizacji łowiska (nie jest kolumną). Właściciel wynika z firmy
+  ([`autoryzacja.md`](autoryzacja.md) §8). „Kto wprowadził rekord" nie ma kolumny —
   patrz [`dziennik-zmian.md`](dziennik-zmian.md) §7.

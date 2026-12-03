@@ -32,7 +32,6 @@ test('the additional services list starts empty so a position can be saved witho
     $company = Company::factory()->forUser($owner)->create();
     $fishery = Fishery::factory()->create([
         'company_id' => $company->id,
-        'user_id' => $owner->id,
     ]);
 
     $component = Livewire::withQueryParams(['fishery' => $fishery->id])
@@ -51,7 +50,6 @@ test('a position without additional services saves successfully', function () {
     $company = Company::factory()->forUser($owner)->create();
     $fishery = Fishery::factory()->create([
         'company_id' => $company->id,
-        'user_id' => $owner->id,
     ]);
 
     $position = Position::factory()->make(['fishery_id' => $fishery->id]);
@@ -83,7 +81,7 @@ test('a pinned inactive service stays on the position form and survives saving i
     Filament::setCurrentPanel('owner');
 
     $company = Company::factory()->forUser($owner)->create();
-    $fishery = Fishery::factory()->create(['company_id' => $company->id, 'user_id' => $owner->id]);
+    $fishery = Fishery::factory()->create(['company_id' => $company->id]);
     $position = Position::factory()->create(['fishery_id' => $fishery->id, 'max_anglers' => 2]);
     $dormant = AdditionalService::factory()->create([
         'fishery_id' => $fishery->id, 'name' => 'Lodka zimowa', 'is_active' => false,

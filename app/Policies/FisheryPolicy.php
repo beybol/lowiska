@@ -35,7 +35,7 @@ class FisheryPolicy
         }
 
         if ($user->hasRole('owner') && ! $user->is_admin) {
-            return $fishery->user_id === $user->id;
+            return $user->belongsToOrganization($fishery->organization_id);
         }
 
         return true;
@@ -65,7 +65,7 @@ class FisheryPolicy
         }
 
         if ($user->hasRole('owner') && ! $user->is_admin) {
-            return $fishery->user_id === $user->id;
+            return $user->belongsToOrganization($fishery->organization_id);
         }
 
         return true;
@@ -110,7 +110,7 @@ class FisheryPolicy
         }
 
         if ($user->hasRole('owner') && ! $user->is_admin) {
-            return $fishery->user_id === $user->id;
+            return $user->belongsToOrganization($fishery->organization_id);
         }
 
         return true;

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Company;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
@@ -253,9 +254,9 @@ final class SharedFormComponents
         if ($company) {
             if (! $record || $company->id !== $record->id) {
                 $currentUser = Filament::auth()->user();
-                $companyUser = $company->user;
 
-                if ($companyUser->is($currentUser)) {
+                // Firma „moja", gdy należy do organizacji zalogowanego (zadanie 056).
+                if ($currentUser instanceof User && $currentUser->belongsToOrganization($company->organization_id)) {
                     $set(
                         'error',
                         __('You have already entered the company.'),

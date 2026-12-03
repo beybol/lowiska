@@ -32,7 +32,7 @@ class AvailabilityBlockPolicy
     public function view(User $user, AvailabilityBlock $availabilityBlock): bool
     {
         return $user->can('view:availability_block') ||
-               ($user->hasRole('owner') && $availabilityBlock->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($availabilityBlock->fishery->organization_id));
     }
 
     /**
@@ -49,7 +49,7 @@ class AvailabilityBlockPolicy
     public function update(User $user, AvailabilityBlock $availabilityBlock): bool
     {
         return $user->can('update:availability_block') ||
-               ($user->hasRole('owner') && $availabilityBlock->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($availabilityBlock->fishery->organization_id));
     }
 
     /**
@@ -58,7 +58,7 @@ class AvailabilityBlockPolicy
     public function delete(User $user, AvailabilityBlock $availabilityBlock): bool
     {
         return $user->can('delete:availability_block') ||
-               ($user->hasRole('owner') && $availabilityBlock->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($availabilityBlock->fishery->organization_id));
     }
 
     /**

@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Models\Company;
 use App\Models\Fish;
 use App\Models\Fishery;
+use App\Models\Organization;
 use App\Models\State;
 use App\Models\User;
 use App\Services\FisheryImages;
@@ -24,11 +25,13 @@ class FisheryFactory extends Factory
     public function definition(): array
     {
         return [
-            'user_id' => User::factory(),
-            // ⚠️ Firma należy do właściciela łowiska — hak `saving` w `Fishery` liczy `user_id` z firmy
-            // (zadanie 054), więc firma przypadkowego użytkownika przepisałaby łowisko na niego.
-            // `user_id` stoi wyżej, więc `forUser()` i `create(['user_id' => …])` dają firmę tego użytkownika.
-            'company_id' => fn (array $attributes) => Company::factory()->state(['user_id' => $attributes['user_id']]),
+            // ⚠️ Organizację łowiska liczy hak `saving` w `Fishery` z firmy (zadania 054, 056) — dlatego
+            // właściciela wskazuje się firmą: `forUser()` niżej albo `create(['company_id' => …])`.
+            'company_id' => Company::factory(),
+            // Pierwszeństwo ma organizacja firmy; własna wartość tylko dla łowiska tworzonego bez firmy.
+            'organization_id' => fn (array $attributes) => $attributes['company_id'] !== null
+                ? Company::query()->whereKey($attributes['company_id'])->value('organization_id')
+                : Organization::factory()->create()->id,
             'name' => $this->faker->company(),
             'street' => $this->faker->streetName(),
             'building_number' => $this->faker->buildingNumber(),
@@ -79,10 +82,13 @@ class FisheryFactory extends Factory
         });
     }
 
+    /**
+     * Łowisko przy firmie w organizacji konta (zadanie 056 R8).
+     */
     public function forUser(User $user): static
     {
         return $this->state(fn () => [
-            'user_id' => $user->id,
+            'company_id' => Company::factory()->forUser($user),
         ]);
     }
 }

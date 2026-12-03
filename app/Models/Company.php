@@ -16,7 +16,7 @@ class Company extends Model
     use HasFactory, LogsActivity;
 
     protected $fillable = [
-        'user_id',
+        'organization_id',
         'is_verified',
         'name',
         'tin',
@@ -31,27 +31,32 @@ class Company extends Model
     ];
 
     /**
-     * ⚠️ Zmiana właściciela firmy przepina jej łowiska, także usunięte miękko (zadanie 054, R3).
+     * ⚠️ Zmiana organizacji firmy przepina jej łowiska, także usunięte miękko (zadania 054 R3, 056).
      * Przez `save()` na każdym łowisku, nie masowy `UPDATE` — inaczej zmiana nie trafiłaby do
-     * dziennika łowiska. Właściciela liczy hak `saving` w `Fishery`.
+     * dziennika łowiska. Organizację łowiska liczy hak `saving` w `Fishery`.
      */
     protected static function booted(): void
     {
         static::updated(function (Company $company): void {
-            if (! $company->wasChanged('user_id')) {
+            if (! $company->wasChanged('organization_id')) {
                 return;
             }
 
             $company->fisheries()->withTrashed()->each(function (Fishery $fishery) use ($company): void {
-                $fishery->user_id = $company->user_id;
+                $fishery->organization_id = $company->organization_id;
                 $fishery->save();
             });
         });
     }
 
-    public function user(): BelongsTo
+    /**
+     * Właściciel firmy (ADR-030). Organizację wyznacza `OrganizationProvisioner`, nie formularz.
+     *
+     * @return BelongsTo<Organization, $this>
+     */
+    public function organization(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Organization::class);
     }
 
     /**
@@ -86,7 +91,9 @@ class Company extends Model
             return;
         }
 
-        $query->where('user_id', auth()->id());
+        // Zbiór organizacji konta — jeden dom tej odpowiedzi to `User::organizationIds()` (zadanie 056).
+        $user = auth()->user();
+        $query->whereIn('organization_id', $user instanceof User ? $user->organizationIds() : []);
     }
 
     #[Scope]

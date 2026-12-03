@@ -29,7 +29,6 @@ use App\Models\Fishery;
 use App\Models\FisheryType;
 use App\Models\FishingMethod;
 use App\Models\State;
-use App\Models\User;
 use App\Rules\FacebookUrl;
 use App\Rules\FisherySlugIsNotReserved;
 use App\Rules\IbanValidation;
@@ -253,15 +252,14 @@ class FisheryResource extends Resource
                     ->maxLength(255),
                 ...($withCompany ? [static::slugField()] : []),
                 // Tylko do odczytu: właściciel łowiska wynika z firmy (hak `saving` w `Fishery`,
-                // zadanie 054, R7), więc przy tworzeniu pola nie ma, a w edycji pokazuje bieżącego.
-                Select::make('user_id')
+                // zadania 054 R7, 056), więc przy tworzeniu pola nie ma, a w edycji pokazuje konto
+                // z rolą `owner` w organizacji łowiska. Nie jest kolumną — nie dehydratuje się.
+                TextInput::make('owner_name')
                     ->visible(fn (?Fishery $record): bool => $record !== null && ! FisheryAccess::isOwnerPanel())
                     ->label(__('Owner'))
                     ->disabled()
-                    ->relationship('user', 'name')
-                    ->getOptionLabelFromRecordUsing(function (User $user) {
-                        return $user->getFilamentName();
-                    }),
+                    ->dehydrated(false)
+                    ->formatStateUsing(fn (?Fishery $record): ?string => $record?->organization?->owner()?->getFilamentName()),
             ],
             FisherySection::Description->value => [
                 RichEditor::make('description')
@@ -665,6 +663,6 @@ class FisheryResource extends Resource
             $scopedQuery->forCurrentUser();
         }
 
-        return $query->with('user', 'company', 'state');
+        return $query->with('company', 'state');
     }
 }

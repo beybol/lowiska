@@ -35,7 +35,7 @@ class CompanyPolicy
         }
 
         if ($user->hasRole('owner') && ! $user->is_admin) {
-            return $company->user_id === $user->id;
+            return $user->belongsToOrganization($company->organization_id);
         }
 
         return true;
@@ -65,7 +65,7 @@ class CompanyPolicy
         }
 
         if ($user->hasRole('owner') && ! $user->is_admin) {
-            return $company->user_id === $user->id;
+            return $user->belongsToOrganization($company->organization_id);
         }
 
         return true;
@@ -87,7 +87,7 @@ class CompanyPolicy
         }
 
         if ($user->hasRole('owner') && ! $user->is_admin) {
-            return $company->user_id === $user->id;
+            return $user->belongsToOrganization($company->organization_id);
         }
 
         return true;

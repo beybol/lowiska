@@ -2,7 +2,7 @@
 
 Obowiązuje przy zmianach w `app/Policies/**`, rolach i uprawnieniach Shielda, `User`.
 
-Zadania źródłowe: 008, 009, 012, 013, 015, 021, 025, 030, 031, 054; security-review 2026-09-20.
+Zadania źródłowe: 008, 009, 012, 013, 015, 021, 025, 030, 031, 054, 056; security-review 2026-09-20.
 
 ---
 
@@ -143,8 +143,9 @@ tej poprawki właśnie tak wyglądała i przerywała zapis błędem 404 — zła
 ⚠️ **Polityka bez sprawdzenia właściciela na rekordzie jest zerową warstwą, nie pierwszą.**
 `OwnerRoleProvisioner::addOwnerRole()` nadaje roli `owner` **pełny** zestaw `*:fishery` i `*:company`, więc
 samo `$user->can('update:fishery')` zwraca `true` dla cudzego rekordu. Polityka zasobu należącego
-do właściciela musi porównać `user_id` — wzorzec w `FisheryPolicy`/`CompanyPolicy`/`PositionPolicy`.
-Administrator (`is_admin`) zostaje poza zawężeniem także wtedy, gdy ma dodatkowo rolę `owner`.
+do właściciela musi sprawdzić **organizację rekordu**: `$user->belongsToOrganization($fishery->organization_id)`
+(zasób podrzędny — przez `->fishery->organization_id`) — wzorzec w `FisheryPolicy`/`CompanyPolicy`/`PositionPolicy`,
+§8. Administrator (`is_admin`) zostaje poza zawężeniem także wtedy, gdy ma dodatkowo rolę `owner`.
 
 ⚠️ **Nazwa cudzego rekordu też jest danymi.** Okruszki i tytuły stron `Create*` czytają `?fishery`
 wprost z żądania, a Filament przelicza je przy **każdym** renderze Livewire — bramka z `mount()`
@@ -241,8 +242,8 @@ Wzorzec: `tests/Feature/OwnerPanelTest.php`, przypadki „Owner can not…".
 - **Dzisiejsze metody z tej drogi** (bez nowego literału): `FisheryPolicy::publish()` = reguła
   `update()` — kto edytuje łowisko, ten je publikuje i wycofuje z portalu; `FisheryPolicy::updateSlug()`
   = `is_admin` **i** `update()` — slug łowiska zmienia wyłącznie administrator (zadanie 030).
-- **`ReservationPolicy`** (zadanie 041) — wzorzec `AvailabilityBlockPolicy`: właściciel po `fishery.user_id`,
-  admin po uprawnieniu Shielda. `update` obejmuje zmianę warunków, potwierdzenie, płatność, anulację
+- **`ReservationPolicy`** (zadanie 041) — wzorzec `AvailabilityBlockPolicy`: właściciel po organizacji łowiska
+  (§8), admin po uprawnieniu Shielda. `update` obejmuje zmianę warunków, potwierdzenie, płatność, anulację
   i „do kontaktu". Rezerwacji się nie usuwa (historia), więc `delete` wymaga uprawnienia, którego rola
   `owner` nie ma. `FisheryAngler`, `ReservationSlot`, `ReservationTerms`, `ReservationServiceItem` polityk nie mają.
 - **Zawężenie widoczności bierze się z rodzica.** Strona ustawień jest stroną `FisheryResource`,
@@ -389,19 +390,39 @@ Zadania źródłowe: 012, 028, 043, 047, 049, 055; security-review 2026-09-20.
 
 ---
 
-## 8. Właściciel łowiska = właściciel jego firmy (zadanie 054)
+## 8. Właścicielem łowisk i firm jest organizacja (zadania 054, 056; ADR-030)
 
-- ⚠️ **`fisheries.user_id` = `companies.user_id` firmy łowiska.** Własność łowiska nadal wyznacza
-  `fisheries.user_id` (`forCurrentUser()`, `FisheryPolicy`, `FisheryAccess`), ale kolumnę liczy hak `saving`
-  w `Fishery::booted()` z firmy odczytanej z bazy po `company_id`. **Nie ustawiaj `user_id` łowiska ręcznie** —
-  zostanie nadpisany, a wartość przysłana z formularza nie ma wpływu na wynik.
-- **Zmiana właściciela firmy przepina jej łowiska**, także usunięte miękko — hak `updated` w `Company::booted()`.
-- Łowisko bez firmy (`company_id = NULL`, `set null` po usunięciu firmy) zachowuje dotychczasowego właściciela.
+- **Właścicielem jest `Organization`, nie konto.** Łowisko i firma mają `organization_id` (NOT NULL); kolumn
+  `user_id` w `fisheries` i `companies` nie ma. Konto należy do organizacji przez członkostwo (`organization_user`,
+  rola — dziś tylko `Organization::ROLE_OWNER`). Organizacja nie ma nazwy, ekranu ani polityki (§5).
+- ⚠️ **Jeden dom pytania „czy konto ma dostęp do rekordu": `User::organizationIds()`** i oparte na nim
+  `User::belongsToOrganization()`. Korzystają z nich wyłącznie polityki, `FisheryAccess` (przez `forCurrentUser()`)
+  i zakresy `forCurrentUser()` w `Fishery`/`Company`. Nie porównuj w nowym kodzie konta z rekordem inaczej.
+  - Odpowiedź to **zbiór** organizacji (`whereIn`), nie „jedna organizacja konta" — konto będzie należeć do kilku
+    i przełączać się między nimi. Zawężenie do organizacji bieżącej, gdy dojdzie przełącznik, zmienia tę metodę,
+    nie klucze ani polityki. W bazie unikalna jest tylko para (`organization_id`, `user_id`).
+  - Wynik jest pamiętany na instancji `User` (polityka pyta o każdy wiersz tabeli). Kod zakładający członkostwo
+    woła `forgetOrganizationIds()` — robi to `OrganizationProvisioner`.
+- **Rola członkostwa i rola Shielda `owner` to dwa pojęcia**: Shield mówi, co wolno robić w panelu, członkostwo —
+  czyje dane. Polityka zasobu właściciela sprawdza oba: `hasRole('owner')` **i** organizację rekordu.
+- **Organizację wyznacza i zakłada wyłącznie `OrganizationProvisioner::forOwner()`** — jedyne miejsce, które zakłada
+  „konto ma najwyżej jedną organizację". Firmie przypisuje ją `CompanyResource::assignOrganization()` (oba panele
+  i gałąź „nowa firma" kreatora): poza panelem admina — organizacja zalogowanego (pyta `! isAdminPanel()`), w `/admin`
+  — organizacja konta z pola „Owner" ([`panel-admina.md`](panel-admina.md) §12). `organization_id` przysłane
+  w danych formularza jest odrzucane.
+- ⚠️ **`fisheries.organization_id` = `companies.organization_id` firmy łowiska.** Kolumnę liczy hak `saving`
+  w `Fishery::booted()` z firmy odczytanej z bazy po `company_id`. **Nie ustawiaj `organization_id` łowiska
+  ręcznie** — zostanie nadpisany, a wartość przysłana z formularza nie ma wpływu na wynik.
+- **Zmiana organizacji firmy przepina jej łowiska**, także usunięte miękko — hak `updated` w `Company::booted()`.
+- Łowisko bez firmy (`company_id = NULL`, `set null` po usunięciu firmy) zachowuje dotychczasową organizację.
 - ⚠️ **Po tej regule `company_id` łowiska decyduje o właścicielu.** W panelu właściciela wybór firmy musi zostać
   zawężony do firm zalogowanego operatora (`FisheryResource::companyField()`) — podmiana `company_id` na cudzą
-  firmę oddawałaby łowisko obcemu właścicielowi. Pilnuje tego `FisheryOwnershipTest` — w kreatorze i w edycji
+  firmę oddawałaby łowisko obcej organizacji. Pilnuje tego `FisheryOwnershipTest` — w kreatorze i w edycji
   łowiska w panelu właściciela.
   ⚠️ Zawężenie działa jako walidacja tylko dlatego, że pole ma `options()` — Filament dokłada wtedy regułę `in`
   (sprawdzone w `Select::getInValidationRuleValues()`). Przeróbka na `searchable()` z `getSearchResultsUsing()` bez
-  `options()` tę regułę zdejmuje: wtedy dopisz jawną walidację przynależności firmy do zalogowanego.
-- Fabryka trzyma tę samą spójność: domyślna firma łowiska należy do jego `user_id` (`FisheryFactory`).
+  `options()` tę regułę zdejmuje: wtedy dopisz jawną walidację przynależności firmy do zalogowanego (tak robi pole
+  „Owner" firmy w `/admin`).
+- Fabryki trzymają tę samą spójność: `Company::factory()->forUser($user)` i `Fishery::factory()->forUser($user)`
+  dają rekordy w organizacji konta (przez `OrganizationProvisioner`); domyślnie — w organizacji nowego konta.
+  Testy dostępu: `OrganizationAccessTest`, `FisheryOwnershipTest`.

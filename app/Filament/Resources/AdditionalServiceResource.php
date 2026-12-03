@@ -219,7 +219,7 @@ class AdditionalServiceResource extends Resource
         FisheryAccess::scopeToOwnedFisheries($query);
 
         // ⚠️ Eager-load jest tu WYMAGANY, nie kosmetyczny: `visible()` akcji wiersza
-        // pyta politykę, a ta dla właściciela sięga po `$record->fishery->user_id` —
+        // pyta politykę, a ta dla właściciela sięga po `$record->fishery->organization_id` —
         // bez tego każdy wiersz tabeli dociąga własne zapytanie o łowisko. Waluta i licznik
         // przypięć idą z tego samego powodu: kolumny ceny i zasięgu czytają je na każdym wierszu.
         return $query->with('fishery.currency')->withCount('positions');

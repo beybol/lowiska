@@ -183,7 +183,7 @@ test('creating a fishery through the wizard assigns the chosen existing company'
 
     expect($fishery)->not->toBeNull();
     expect($fishery->company_id)->toBe($company->id);
-    expect($fishery->user_id)->toBe($owner->id);
+    expect($owner->fresh()->belongsToOrganization($fishery->organization_id))->toBeTrue();
 });
 
 test('a fishery can be created without a building number', function () {
@@ -289,7 +289,7 @@ test('creating a fishery through the wizard also creates the new company and lin
     expect($company->name)->toBe('Nowa Firma');
     // Firma założona w kreatorze musi należeć do właściciela, nie zawisnąć bez
     // przypisania — inaczej zniknęłaby z jego listy firm.
-    expect($company->user_id)->toBe($owner->id);
+    expect($owner->fresh()->belongsToOrganization($company->organization_id))->toBeTrue();
     expect($fishery->company_id)->toBe($company->id);
 });
 
@@ -321,7 +321,7 @@ test('owner who already has companies can still create a fishery for a brand new
 
     $fishery = Fishery::latest('id')->first();
 
-    expect(Company::query()->where('user_id', $owner->id)->count())->toBe(2);
+    expect(Company::query()->whereIn('organization_id', $owner->fresh()->organizationIds())->count())->toBe(2);
     expect($fishery->company_id)->not->toBe($existing->id);
     expect(Company::find($fishery->company_id)->name)->toBe('Druga Firma');
 });

@@ -51,7 +51,7 @@ final class ReservationFixtures
             'nights' => $nights,
             'angler' => new AnglerDetails('Jan Kowalski', 'jan@example.com', '+48500100200'),
             'source' => ReservationSource::Operator,
-            'actor' => $position->fishery?->user,
+            'actor' => $position->fishery?->organization?->owner(),
         ], $overrides));
     }
 

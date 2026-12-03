@@ -220,7 +220,7 @@ class PositionGroupResource extends Resource
         FisheryAccess::scopeToOwnedFisheries($query);
 
         // Eager-load wymagany: `visible()` akcji wiersza pyta politykę, a ta sięga
-        // po `$record->fishery->user_id` — bez tego N+1 na całą tabelę.
+        // po `$record->fishery->organization_id` — bez tego N+1 na całą tabelę.
         return $query->with('fishery');
     }
 }

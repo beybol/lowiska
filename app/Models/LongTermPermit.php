@@ -60,6 +60,9 @@ class LongTermPermit extends Model
         return $value;
     }
 
+    /**
+     * @return BelongsTo<Fishery, $this>
+     */
     public function fishery(): BelongsTo
     {
         return $this->belongsTo(Fishery::class);

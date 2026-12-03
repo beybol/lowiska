@@ -24,7 +24,7 @@ class PositionPolicy
     public function view(User $user, Position $position): bool
     {
         return $user->can('view:position') ||
-               ($user->hasRole('owner') && $position->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($position->fishery->organization_id));
     }
 
     /**
@@ -41,7 +41,7 @@ class PositionPolicy
     public function update(User $user, Position $position): bool
     {
         return $user->can('update:position') ||
-               ($user->hasRole('owner') && $position->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($position->fishery->organization_id));
     }
 
     /**
@@ -50,7 +50,7 @@ class PositionPolicy
     public function delete(User $user, Position $position): bool
     {
         return $user->can('delete:position') ||
-               ($user->hasRole('owner') && $position->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($position->fishery->organization_id));
     }
 
     /**

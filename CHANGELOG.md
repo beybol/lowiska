@@ -25,6 +25,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Właściciel łowiska wynikał z jego firmy — zmiana firmy łowiska albo właściciela firmy przenosiła łowiska
   do nowego właściciela, a pola „Łowisko wprowadzone przez” i „Firma wprowadzona przez” zastąpiło pole
   „Właściciel”.
+- Łowiska, których właściciel różnił się od właściciela ich firmy, przeszły po aktualizacji do właściciela
+  firmy — operator widział je w panelu razem z tą firmą.
 
 ### Bezpieczeństwo
 - Limity prób logowania w portalu i panelach, limit stron otwieranych z linków o rezerwacji oraz adres IP

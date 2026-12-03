@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\CompanyResource\Pages;
 
 use App\Filament\Resources\CompanyResource;
-use App\Services\FisheryAccess;
 use Filament\Resources\Pages\CreateRecord;
 
 /**
@@ -18,15 +17,12 @@ class CreateCompany extends CreateRecord
     protected static string $resource = CompanyResource::class;
 
     /**
-     * Właściciel zakłada firmę dla siebie. Admin wybiera właściciela w formularzu (zadanie 054).
+     * Właściciel zakłada firmę w swojej organizacji; admin wybiera konto właściciela w formularzu
+     * (zadania 054, 056 R7). Reguła: `CompanyResource::assignOrganization()`.
      */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        if (FisheryAccess::isOwnerPanel()) {
-            $data['user_id'] = auth()->id();
-        }
-
-        return $data;
+        return CompanyResource::assignOrganization($data);
     }
 
     protected function getFormActions(): array

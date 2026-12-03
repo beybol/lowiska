@@ -226,12 +226,12 @@ class CreateFishery extends CreateRecord
             && (! $this->ownerHasCompanies() || $mode === self::COMPANY_MODE_NEW);
 
         if ($wantsNewCompany) {
-            $companyData['user_id'] = auth()->id();
-            $data['company_id'] = Company::create($companyData)->id;
+            // Organizacja zalogowanego — ta sama reguła co w `CreateCompany` (zadanie 056 R6).
+            $data['company_id'] = Company::create(CompanyResource::assignOrganization($companyData))->id;
         }
 
-        // `user_id` łowiska liczy hak `saving` w `Fishery` z właściciela firmy (zadanie 054).
-        unset($data['user_id']);
+        // `organization_id` łowiska liczy hak `saving` w `Fishery` z firmy (zadania 054, 056).
+        unset($data['organization_id']);
 
         return static::getModel()::create($data);
     }

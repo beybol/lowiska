@@ -31,7 +31,8 @@ class Fishery extends Model implements HasMedia
         // do dziennika — ale pole istnieje WYŁĄCZNIE w schemacie panelu admina, więc Filament
         // nie przyjmie tej wartości od właściciela (zadanie 030).
         'slug',
-        'user_id',
+        // Liczona z firmy przez hak `saving` niżej — wypełnialna tylko po to, żeby trafiała do dziennika.
+        'organization_id',
         'state_id',
         'company_id',
         'town',
@@ -112,19 +113,19 @@ class Fishery extends Model implements HasMedia
             }
         });
 
-        // ⚠️ Właściciel łowiska = właściciel jego firmy (zadanie 054). Wartość czytana z bazy po
-        // `company_id`, więc `user_id` przysłany z formularza nie ma wpływu na wynik. Łowisko bez
-        // firmy (`set null` po jej usunięciu) zachowuje dotychczasowego właściciela.
+        // ⚠️ Organizacja łowiska = organizacja jego firmy (zadania 054, 056). Wartość czytana z bazy
+        // po `company_id`, więc `organization_id` przysłany z formularza nie ma wpływu na wynik.
+        // Łowisko bez firmy (`set null` po jej usunięciu) zachowuje dotychczasową organizację.
         static::saving(function (Fishery $fishery): void {
             if ($fishery->company_id === null
-                || ($fishery->exists && ! $fishery->isDirty(['company_id', 'user_id']))) {
+                || ($fishery->exists && ! $fishery->isDirty(['company_id', 'organization_id']))) {
                 return;
             }
 
-            $ownerId = Company::query()->whereKey($fishery->company_id)->value('user_id');
+            $organizationId = Company::query()->whereKey($fishery->company_id)->value('organization_id');
 
-            if ($ownerId !== null) {
-                $fishery->user_id = $ownerId;
+            if ($organizationId !== null) {
+                $fishery->organization_id = $organizationId;
             }
         });
     }
@@ -212,9 +213,14 @@ class Fishery extends Model implements HasMedia
         }
     }
 
-    public function user(): BelongsTo
+    /**
+     * Właściciel łowiska (ADR-030) — zawsze organizacja jego firmy (hak `saving` wyżej).
+     *
+     * @return BelongsTo<Organization, $this>
+     */
+    public function organization(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Organization::class);
     }
 
     /**
@@ -295,7 +301,9 @@ class Fishery extends Model implements HasMedia
             return;
         }
 
-        $query->where('user_id', auth()->id());
+        // Zbiór organizacji konta — jeden dom tej odpowiedzi to `User::organizationIds()` (zadanie 056).
+        $user = auth()->user();
+        $query->whereIn('organization_id', $user instanceof User ? $user->organizationIds() : []);
     }
 
     /**

@@ -9,9 +9,11 @@ use App\Models\Company;
 use App\Models\User;
 use App\Services\DictionaryOptions;
 use App\Services\FisheryAccess;
+use App\Services\OrganizationProvisioner;
 use App\Services\OwnerRoleProvisioner;
 use App\Services\SharedFormComponents;
 use App\Support\RowActions;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -33,6 +35,9 @@ use Illuminate\Database\Eloquent\Builder;
 class CompanyResource extends Resource
 {
     protected static ?string $model = Company::class;
+
+    /** Pole „Owner" w `/admin` — konto, z którego zapis wyznacza organizację firmy (zadanie 056 R7). */
+    public const OWNER_FIELD = 'owner_id';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-building-office';
 
@@ -61,25 +66,37 @@ class CompanyResource extends Resource
             Toggle::make('is_verified')
                 ->hidden(fn () => FisheryAccess::isOwnerPanel())
                 ->label(__('Verified')),
-            // Właściciela firmy wybiera admin; za nim idą łowiska firmy (hak `updated` w `Company`,
-            // zadanie 054). Bez wartości domyślnej — „zalogowany admin" dawał łowiska niewidoczne
-            // dla operatora (R2). Lista: tylko konta z rolą właściciela, ról się tu nie nadaje (R1).
-            Select::make('user_id')
+            // Właściciela firmy wybiera admin — KONTO, a zapis wyznacza jego organizację
+            // (`assignOrganization()`, zadanie 056 R7); za organizacją idą łowiska firmy (hak `updated`
+            // w `Company`). Pole nie jest kolumną modelu. Bez wartości domyślnej — „zalogowany admin"
+            // dawał łowiska niewidoczne dla operatora (054 R2). Lista: tylko konta z rolą właściciela,
+            // ról się tu nie nadaje (054 R1).
+            // ⚠️ Wyszukiwanie bez `options()`, więc Filament nie dokłada reguły `in` — przynależność
+            // wartości do listy sprawdza jawna reguła niżej.
+            Select::make(self::OWNER_FIELD)
                 ->required()
                 ->hidden(fn () => FisheryAccess::isOwnerPanel())
                 ->label(__('Owner'))
-                ->relationship(
-                    'user',
-                    'name',
-                    modifyQueryUsing: fn (Builder $query) => $query->whereHas(
-                        'roles',
-                        fn (Builder $roles) => $roles->where('name', OwnerRoleProvisioner::ROLE),
-                    ),
-                )
-                ->searchable(['name', 'email'])
-                ->getOptionLabelFromRecordUsing(function (User $user) {
-                    return $user->getFilamentName();
-                }),
+                ->searchable()
+                ->getSearchResultsUsing(fn (string $search): array => self::ownerAccountsQuery()
+                    ->where(fn (Builder $query) => $query
+                        ->where('name', 'like', self::likePattern($search))
+                        ->orWhere('email', 'like', self::likePattern($search)))
+                    ->orderBy('name')
+                    ->limit(50)
+                    ->get()
+                    ->mapWithKeys(fn (User $user): array => [$user->id => $user->getFilamentName()])
+                    ->all())
+                ->getOptionLabelUsing(fn (mixed $value): ?string => self::ownerAccountsQuery()
+                    ->find($value)
+                    ?->getFilamentName())
+                ->rules([
+                    fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                        if (! is_numeric($value) || ! self::ownerAccountsQuery()->whereKey((int) $value)->exists()) {
+                            $fail(__('validation.exists', ['attribute' => __('Owner')]));
+                        }
+                    },
+                ]),
             Section::make(__('Get data from CSO'))
                 ->schema([
                     Placeholder::make('Enter CSO/RENAE number below.')
@@ -145,6 +162,65 @@ class CompanyResource extends Resource
                 ->searchable()
                 ->required(),
         ];
+    }
+
+    private static function likePattern(string $search): string
+    {
+        return '%'.addcslashes($search, '\\%_').'%';
+    }
+
+    /**
+     * Konta, które admin może wskazać jako właściciela firmy — tylko z rolą `owner` Shielda.
+     *
+     * @return Builder<User>
+     */
+    public static function ownerAccountsQuery(): Builder
+    {
+        return User::query()->whereHas(
+            'roles',
+            fn (Builder $roles) => $roles->where('name', OwnerRoleProvisioner::ROLE),
+        );
+    }
+
+    /**
+     * Wyznacza `organization_id` firmy przy zapisie formularza (zadanie 056 R6, R7) — jedno miejsce dla
+     * `CreateCompany`, `EditCompany` i gałęzi „nowa firma" kreatora łowiska.
+     *
+     * - Poza panelem admina firma trafia do organizacji ZALOGOWANEGO (tylko przy tworzeniu; edycja
+     *   organizacji nie zmienia). ⚠️ Pyta `! isAdminPanel()`, nie `isOwnerPanel()` — o tym, czyje są
+     *   dane, decyduje zawężenie fail-closed (`autoryzacja.md` §4).
+     * - W panelu admina organizację wyznacza konto z pola „Owner"; gdy konto już należy do bieżącej
+     *   organizacji firmy, firma zostaje, gdzie jest.
+     * - `organization_id` przysłane w danych formularza jest zawsze odrzucane.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function assignOrganization(array $data, ?Company $record = null): array
+    {
+        $ownerId = $data[self::OWNER_FIELD] ?? null;
+        unset($data[self::OWNER_FIELD], $data['organization_id']);
+
+        if (! FisheryAccess::isAdminPanel()) {
+            $user = auth()->user();
+
+            if ($record === null && $user instanceof User) {
+                $data['organization_id'] = OrganizationProvisioner::forOwner($user)->id;
+            }
+
+            return $data;
+        }
+
+        $owner = is_numeric($ownerId) ? self::ownerAccountsQuery()->find((int) $ownerId) : null;
+
+        if (! $owner instanceof User
+            || ($record !== null && $owner->belongsToOrganization($record->organization_id))) {
+            return $data;
+        }
+
+        $data['organization_id'] = OrganizationProvisioner::forOwner($owner)->id;
+
+        return $data;
     }
 
     public static function table(Table $table): Table
@@ -230,6 +306,6 @@ class CompanyResource extends Resource
             $scopedQuery->forCurrentUser();
         }
 
-        return $query->with('user', 'state');
+        return $query->with('state');
     }
 }

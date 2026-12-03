@@ -9,7 +9,7 @@ use Filament\Panel;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -146,8 +146,51 @@ class User extends Authenticatable implements FilamentUser, HasName, MustVerifyE
             ->logOnlyDirty();
     }
 
-    public function companies(): HasMany
+    /**
+     * Organizacje, do których konto należy (ADR-030, zadanie 056).
+     *
+     * @return BelongsToMany<Organization, $this>
+     */
+    public function organizations(): BelongsToMany
     {
-        return $this->hasMany(Company::class);
+        return $this->belongsToMany(Organization::class)
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    /**
+     * @var list<int>|null
+     */
+    private ?array $organizationIdsMemo = null;
+
+    /**
+     * ⚠️ JEDYNY dom odpowiedzi „do których organizacji konto ma dostęp" (zadanie 056 R6) — czytają go
+     * polityki, `FisheryAccess` i zakresy `forCurrentUser()`. Zwraca ZBIÓR, nie jedną organizację:
+     * konto będzie należeć do kilku (R5); zawężenie do organizacji bieżącej, gdy dojdzie przełącznik,
+     * zmienia tylko tę metodę.
+     *
+     * Pamiętane na instancji: polityka pyta o każdy wiersz tabeli, a bez tego każde pytanie byłoby
+     * osobnym zapytaniem. `OrganizationProvisioner` czyści pamięć po założeniu członkostwa.
+     *
+     * @return list<int>
+     */
+    public function organizationIds(): array
+    {
+        return $this->organizationIdsMemo ??= $this->organizations()
+            ->pluck('organizations.id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    public function belongsToOrganization(int|string|null $organizationId): bool
+    {
+        return $organizationId !== null
+            && in_array((int) $organizationId, $this->organizationIds(), true);
+    }
+
+    public function forgetOrganizationIds(): void
+    {
+        $this->organizationIdsMemo = null;
     }
 }

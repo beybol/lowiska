@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w modelach z traitem `LogsActivity`
 (`Spatie\Activitylog\Models\Concerns\LogsActivity`) i w `config/activitylog.php`.
 
-Zadania źródłowe: 010, 020, 021, 039, 054.
+Zadania źródłowe: 010, 020, 021, 039, 054, 056.
 
 ---
 
@@ -92,9 +92,10 @@ Zadania źródłowe: 010, 020, 021, 039, 054.
   zajętością, a historię niesie rezerwacja. Tokeny (`link_token_hash`, `manage_token_hash`) nie są
   wypełnialne, więc nie trafiają do wpisów.
 
-## 7. „Kto wprowadził" łowisko i firmę (zadanie 054)
+## 7. Właściciel i „kto wprowadził" łowisko i firmę (zadania 054, 056)
 
-- **Kolumny „kto wprowadził” nie ma.** `fisheries.user_id` i `companies.user_id` to właściciel, nie autor wpisu;
-  autora odtwarza się z dziennika: `causer` wpisu `created` danego rekordu.
-- ⚠️ **Przepięcie łowisk przy zmianie właściciela firmy idzie przez `save()` na każdym łowisku**
-  (`Company::booted()`), nie masowym `UPDATE` — inaczej zmiana `user_id` łowiska nie trafiłaby do dziennika.
+- **Własność to `organization_id`** łowiska i firmy — kolumna jest w `$fillable`, więc każda jej zmiana trafia do
+  dziennika rekordu (`old`/`attributes`). Członkostwo w organizacji (`organization_user`) dziennika nie ma.
+- **Kolumny „kto wprowadził” nie ma.** Autora odtwarza się z dziennika: `causer` wpisu `created` danego rekordu.
+- ⚠️ **Przepięcie łowisk przy zmianie organizacji firmy idzie przez `save()` na każdym łowisku**
+  (`Company::booted()`), nie masowym `UPDATE` — inaczej zmiana `organization_id` łowiska nie trafiłaby do dziennika.

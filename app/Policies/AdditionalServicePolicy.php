@@ -24,7 +24,7 @@ class AdditionalServicePolicy
     public function view(User $user, AdditionalService $additionalService): bool
     {
         return $user->can('view:additional_service') ||
-               ($user->hasRole('owner') && $additionalService->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($additionalService->fishery->organization_id));
     }
 
     /**
@@ -41,7 +41,7 @@ class AdditionalServicePolicy
     public function update(User $user, AdditionalService $additionalService): bool
     {
         return $user->can('update:additional_service') ||
-               ($user->hasRole('owner') && $additionalService->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($additionalService->fishery->organization_id));
     }
 
     /**
@@ -50,7 +50,7 @@ class AdditionalServicePolicy
     public function delete(User $user, AdditionalService $additionalService): bool
     {
         return $user->can('delete:additional_service') ||
-               ($user->hasRole('owner') && $additionalService->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($additionalService->fishery->organization_id));
     }
 
     /**

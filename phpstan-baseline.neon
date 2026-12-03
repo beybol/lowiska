@@ -85,12 +85,6 @@ parameters:
 			path: app/Models/User.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$user_id\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Policies/LongTermPermitPolicy.php
-
-		-
 			message: '#^Binary operation "\*" between non\-empty\-string and 2\|3\|4\|5\|6\|7 results in an error\.$#'
 			identifier: binaryOp.invalid
 			count: 1

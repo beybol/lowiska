@@ -32,7 +32,7 @@ function serviceOwnerFishery(): Fishery
 
     $company = Company::factory()->forUser($owner)->create();
 
-    return Fishery::factory()->create(['company_id' => $company->id, 'user_id' => $owner->id]);
+    return Fishery::factory()->create(['company_id' => $company->id]);
 }
 
 function pinnedService(Fishery $fishery, int $positions): AdditionalService

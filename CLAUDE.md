@@ -17,7 +17,9 @@ opcjonalny: wejście w powierzchnię bez przeczytania jej pliku jest błędem pr
 łowiskami wędkarskimi. Model domenowy widoczny w kodzie: `Fishery` (łowisko) z `Position`
 (stanowiska), `FisheryType`, `Convenience`, `AdditionalService`, `Fish`, `FishingMethod`,
 `LongTermPermit` (zezwolenia długoterminowe), `Company` (podmiot gospodarczy) oraz słowniki
-`Country`/`State`/`Currency`.
+`Country`/`State`/`Currency`. **Właścicielem łowisk i firm jest `Organization`**, nie konto użytkownika —
+konto należy do organizacji przez członkostwo z rolą ([ADR-030](docs/adr/ADR-030-wlasciciel-jako-byt.md),
+`docs/conventions/autoryzacja.md` §8).
 
 **Kontekst produktowy:** Aplikacja jest adresowana do dwóch grup użytkowników:
 Właścicieli/operatorów łowisk komercyjnych oraz wędkarzy. Operatorzy, dzięki aplikacji, mogą zarządzać łowiskami i sprzedawać online pozwolenia dla wędkarzy.

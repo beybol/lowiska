@@ -241,8 +241,9 @@ class ManageFishery extends ViewRecord
                     ->helperText(fn (): ?string => FisheryAccess::isOwnerPanel()
                         ? __('Set once, from the fishery name. Only the portal administrator can change it.')
                         : null),
-                TextEntry::make('user.name')
+                TextEntry::make('owner_name')
                     ->label(__('Owner'))
+                    ->state(fn (Fishery $record): ?string => $record->organization?->owner()?->name)
                     ->hidden(fn (): bool => FisheryAccess::isOwnerPanel()),
                 TextEntry::make('published_at')
                     ->label(__('In the portal'))

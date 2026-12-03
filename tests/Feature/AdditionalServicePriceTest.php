@@ -49,7 +49,6 @@ function priceTestFishery(): Fishery
 
     return Fishery::factory()->create([
         'company_id' => $company->id,
-        'user_id' => $owner->id,
     ]);
 }
 

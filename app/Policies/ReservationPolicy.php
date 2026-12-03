@@ -85,6 +85,6 @@ class ReservationPolicy
 
     private function ownsFishery(User $user, Reservation $reservation): bool
     {
-        return $user->hasRole('owner') && $reservation->fishery?->user_id === $user->id;
+        return $user->hasRole('owner') && $user->belongsToOrganization($reservation->fishery?->organization_id);
     }
 }

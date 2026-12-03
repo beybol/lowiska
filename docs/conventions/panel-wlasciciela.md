@@ -131,8 +131,10 @@ i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
   `FisheryResource::fisheryDetailComponents()` i `CompanyResource::formComponents()`.
   ⚠️ **Rozgałęzia się też ZAPIS, nie tylko formularz.** Gałąź „nowa firma" w
   `CreateFishery::handleRecordCreation()` pyta `isOwnerPanel()` — bez tego admin bez własnych firm
-  wpadał w nią z płaskiego formularza i wstawiał pusty rekord `Company` (zadanie 054). Właściciela
-  łowiska i tak liczy model z firmy ([`autoryzacja.md`](autoryzacja.md) §8), więc strona go nie ustawia.
+  wpadał w nią z płaskiego formularza i wstawiał pusty rekord `Company` (zadanie 054). Nowa firma trafia do
+  organizacji zalogowanego przez `CompanyResource::assignOrganization()` — tę samą metodę co `CreateCompany`;
+  pierwsza firma operatora zakłada mu organizację, kolejne do niej dołączają. Organizację łowiska i tak liczy
+  model z firmy ([`autoryzacja.md`](autoryzacja.md) §8), więc strona jej nie ustawia.
 - ⚠️ **`unique()` osadzone w cudzym formularzu musi mieć jawną tabelę.** Filament wnioskuje ją
   z modelu formularza — pola firmy renderowane wewnątrz kreatora łowiska sprawdzałyby
   unikalność w tabeli `fisheries`. Stąd `->unique(table: Company::class, …)`

@@ -14,7 +14,7 @@ use Illuminate\Auth\Access\HandlesAuthorization;
  *
  * ⚠️ Sama polityka jest ZEROWĄ warstwą, nie pierwszą: `OwnerRoleProvisioner::addOwnerRole()` nadaje
  * roli `owner` pełny zestaw uprawnień, więc `$user->can('update:position_group')` jest
- * prawdą także dla cudzego rekordu. Dlatego metody na rekordzie porównują `user_id`,
+ * prawdą także dla cudzego rekordu. Dlatego metody na rekordzie sprawdzają organizację łowiska (`User::belongsToOrganization()`),
  * a zasób dokłada `FisheryAccess::scopeToOwnedFisheries()` (`autoryzacja.md` §4).
  */
 class PositionGroupPolicy
@@ -35,7 +35,7 @@ class PositionGroupPolicy
     public function view(User $user, PositionGroup $positionGroup): bool
     {
         return $user->can('view:position_group') ||
-               ($user->hasRole('owner') && $positionGroup->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($positionGroup->fishery->organization_id));
     }
 
     /**
@@ -52,7 +52,7 @@ class PositionGroupPolicy
     public function update(User $user, PositionGroup $positionGroup): bool
     {
         return $user->can('update:position_group') ||
-               ($user->hasRole('owner') && $positionGroup->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($positionGroup->fishery->organization_id));
     }
 
     /**
@@ -61,7 +61,7 @@ class PositionGroupPolicy
     public function delete(User $user, PositionGroup $positionGroup): bool
     {
         return $user->can('delete:position_group') ||
-               ($user->hasRole('owner') && $positionGroup->fishery->user_id === $user->id);
+               ($user->hasRole('owner') && $user->belongsToOrganization($positionGroup->fishery->organization_id));
     }
 
     /**
