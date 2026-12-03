@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w `app/Filament/Resources/**`,
 `app/Providers/Filament/AdminPanelProvider.php`.
 
-Zadania źródłowe: 005, 009, 011, 013, 014, 020, 021, 022, 028, 029, 030, 031, 054, 056. Uzasadnienia w ADR-0013/ADR-0014 (`gcp-foundation`, cross-repo).
+Zadania źródłowe: 005, 009, 011, 013, 014, 020, 021, 022, 028, 029, 030, 031, 054, 056, 057. Uzasadnienia w ADR-0013/ADR-0014 (`gcp-foundation`, cross-repo).
 
 ---
 
@@ -208,8 +208,9 @@ i hub „Zarządzaj łowiskiem", ADR-006).
     zakładania (ADR-006, [`panel-wlasciciela.md`](panel-wlasciciela.md) §1).
     ⚠️ Dawny przepływ `?wizard=true` (Company → verify-company → Fishery) **już nie istnieje** —
     zadanie 012 usunęło `VerifyCompany` i parametr `wizard`.
-  - `LongTermPermitResource` — już zgodny z regułą od zanim reguła powstała; to on był wzorcem
-    dla zasobów podrzędnych, zanim zadanie 012 przeniosło ich cel na zakładkę huba.
+  - `LongTermPermitResource` — pozwolenie nie ma `fishery_id`, więc cel liczy się z łowiska-kontekstu
+    zweryfikowanego przy zapisie, nie z rekordu; w `/admin` bez kontekstu — lista zasobu
+    ([`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11).
 - ⚠️ **Zasób z `ManageRecords` nie ma czego przekierowywać** — `ManageRecords` obsługuje
   tworzenie i edycję w MODALU, więc zarejestrowana obok strona `create` jest nieosiągalna
   i jej `getRedirectUrl()` nigdy się nie wykona. Reguła: albo `ManageRecords` **bez** stron
@@ -293,8 +294,13 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
 
 ## 6. Nawigacja panelu: grupy i kolejność
 
-- **Pozycje bez grupy są pierwsze i są celowo nieliczne**: Panel, Firmy, Łowiska. To są ekrany
-  codziennej pracy; reszta jest konfiguracją albo administracją i idzie do grup.
+- **Pozycje bez grupy są pierwsze i są celowo nieliczne**: Panel, Firmy, Łowiska, Pozwolenia długoterminowe. To są
+  ekrany codziennej pracy; reszta jest konfiguracją albo administracją i idzie do grup.
+- **Pozwolenia długookresowe mają pozycję wyłącznie w `/admin`** (`LongTermPermitResource::shouldRegisterNavigation()`):
+  lista wszystkich organizacji z kolumną zakresu, **bez filtra po łowisku** (organizacja nie ma nazwy). Tworzenie bez
+  `?fishery` zaczyna się od wyboru łowiska — wyznacza organizację i listę łowisk zakresu; edycja bez łowiska nie blokuje
+  żadnego łowiska, ale zakres zostaje niepusty i w obrębie organizacji. W panelu właściciela pozwolenia żyją w sub-nawigacji
+  łowiska.
 - **Grupa „Słowniki"** zbiera słowniki wspólne dla portalu (udogodnienia, rodzaje łowisk, metody
   łowienia, ryby, cechy stanowisk, kraje, województwa, waluty). **Grupa „Dostępy"** — użytkowników
   i role.

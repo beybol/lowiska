@@ -3,11 +3,16 @@
 namespace App\Filament\Resources\LongTermPermitResource\Pages;
 
 use App\Filament\Resources\LongTermPermitResource;
+use App\Models\LongTermPermit;
 use App\Services\FisheryAccess;
 use App\Services\FisheryNavigation;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Database\Eloquent\Builder;
 
+/**
+ * Lista pozwoleń: w `/admin` bez `?fishery` — wszystkie pozwolenia (R7, bez filtra po łowisku);
+ * z `?fishery` — pozwolenia obejmujące łowisko. W panelu właściciela łowisko jest obowiązkowe.
+ */
 class ListLongTermPermits extends ListRecords
 {
     protected static string $resource = LongTermPermitResource::class;
@@ -20,11 +25,14 @@ class ListLongTermPermits extends ListRecords
 
     public function mount(): void
     {
-        // ⚠️ Przypisanie idzie PO bramce, bo `$fisheryId` jest typowane `?int`,
-        // a `request()->get()` daje string — `?fishery=abc` wywalało `TypeError`
-        // (500) jeszcze zanim bramka zdążyła zwrócić 404. Bramka normalizuje
-        // wartość i zwraca zweryfikowany `int`.
-        $this->fisheryId = FisheryAccess::assertFisheryAccessOrAbort(request()->get('fishery'));
+        // ⚠️ Przypisanie idzie PO bramce, bo `$fisheryId` jest typowane `?int`, a `request()->get()`
+        // daje string — bramka normalizuje wartość i zwraca zweryfikowany `int`.
+        $requested = request()->get('fishery');
+
+        $this->fisheryId = FisheryAccess::isAdminPanel() && blank($requested)
+            ? null
+            : FisheryAccess::assertFisheryAccessOrAbort($requested);
+
         parent::mount();
     }
 
@@ -40,14 +48,16 @@ class ListLongTermPermits extends ListRecords
 
     protected function getTableQuery(): ?Builder
     {
-        // ⚠️ Bramka na każdym żądaniu, nie tylko w `mount()` — patrz komentarz
-        // w `ListPositions::getTableQuery()`.
+        // ⚠️ Bramka na każdym żądaniu, nie tylko w `mount()` — `$fisheryId` jest publiczną
+        // właściwością Livewire, czyli danymi od klienta.
+        /** @var Builder<LongTermPermit> $query */
         $query = parent::getTableQuery();
 
-        return $query->where(
-            'fishery_id',
-            FisheryAccess::assertFisheryAccessOrAbort($this->fisheryId),
-        );
+        if ($this->fisheryId === null && FisheryAccess::isAdminPanel()) {
+            return $query;
+        }
+
+        return $query->forFishery(FisheryAccess::assertFisheryAccessOrAbort($this->fisheryId));
     }
 
     public function getBreadcrumbs(): array

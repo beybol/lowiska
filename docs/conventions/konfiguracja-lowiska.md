@@ -1,14 +1,14 @@
 # Konwencje: ekrany konfiguracji łowiska
 
 Obowiązuje przy zmianach w stronach konfiguracji jednego łowiska — `FisheryResource\Pages\Manage*` (ustawienia sprzedaży,
-reguły, stanowiska i grupy, cechy, dokumenty, polityka zwrotu, publikacja) — w obu panelach.
+reguły, stanowiska i grupy, cechy, dokumenty, polityka zwrotu, publikacja, rodzaje pozwoleń) — w obu panelach.
 
 Wydzielone 12.10.2026 z [`panel-wlasciciela.md`](panel-wlasciciela.md) (limit ~40 KB). **Numeracja sekcji §6–§10 jest
 zachowana** — odsyłacze „`panel-wlasciciela.md` §N" w kodzie i w zrealizowanych zadaniach prowadzą przez krótkie
 odsyłacze w tamtym pliku tutaj. Reguły ogólne panelu (natywne komponenty, sub-nawigacja, formularze współdzielone,
 skrypty, testy) zostają w `panel-wlasciciela.md` §1–§5.
 
-Zadania źródłowe: 014, 015, 016, 019, 020, 021, 030. Uzasadnienia w [ADR-006](../adr/ADR-006-natywne-komponenty-filamenta-zamiast-recznych-przeplywow.md)
+Zadania źródłowe: 014, 015, 016, 019, 020, 021, 030, 057. Uzasadnienia w [ADR-006](../adr/ADR-006-natywne-komponenty-filamenta-zamiast-recznych-przeplywow.md)
 i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
 
 ---
@@ -311,3 +311,31 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   niczego nie zmienia — ukryte pole nie jest dehydratowane.
 - **Liczby stanowisk nie ma w danych łowiska** — „Stanowiska w sprzedaży" to liczba wyliczana
   z `Position::available()`. ⚠️ Nie wracaj do kolumny `positions_count`: była drugą prawdą obok tabeli stanowisk.
+
+---
+
+## 11. Rodzaje pozwoleń długookresowych (zadanie 057, ADR-031)
+
+- **Pozwolenie należy do organizacji i obejmuje zakres łowisk tej organizacji** (`fishery_long_term_permit`). Pozwolenie
+  zwykłe ma jedno łowisko w zakresie, pozwolenie na wiele łowisk kilka — **bez osobnej flagi**; „wiele łowisk" na liście
+  wynika z liczby łowisk zakresu. Bramki dostępu: [`autoryzacja.md`](autoryzacja.md) §4, „Zasób bez `fishery_id`".
+- **Zakres zapisuje wyłącznie `LongTermPermitScope`** (`resolve()` → `validate()` → `sync()`) — z formularza, nigdy relacją
+  Filamenta. Formularz: przełącznik „Obejmuje wiele łowisk" (stan formularza, nie kolumna); łowisko-kontekst jest zawsze
+  w zakresie i **nie ma go na liście do odznaczenia** — odpina się je z formularza otwartego z innego łowiska zakresu.
+  Wyłączenie przełącznika przy innych zaznaczonych łowiskach idzie przez potwierdzenie (akcja `limitScope`). Lista do wyboru
+  to łowiska organizacji (z nazwą firmy), bez usuniętych.
+- ⚠️ **Pusty zakres jest LICZONY, nie zapisywany.** Wiersze zakresu przeżywają miękkie usunięcie łowiska, a pozwolenie
+  bez nieusuniętego łowiska jest nieaktywne i ukryte — przez zakresy `LongTermPermit::withLiveScope()` i `isActive()`, jedyny
+  dom tej reguły. `is_active` się nie zmienia; po przywróceniu łowiska pozwolenie wraca. Bez haka przy usuwaniu łowiska.
+  `LongTermPermitScope::sync()` zachowuje wiersze łowisk usuniętych miękko — edycja pozwolenia ich nie odpina.
+- **Aktywność wyłącznie ręczna** — sezon w przeszłości niczego nie wyszarza. Kolejność list: `LongTermPermit::ordered()`
+  (aktywne, początek sezonu malejąco, nazwa).
+- **Cena to liczba** (cast `decimal:2`), tekst przez `LongTermPermit::priceLabel()` → `AmountFormatter`
+  ([`cennik.md`](cennik.md)). **Limit sprzedaży: puste = bez limitu (`NULL`), wartość od 1**; limit liczy się łącznie dla zakresu.
+- **„Pozwolenie dla dziecka" (`is_for_child`) nie niesie wieku** — definicję dziecka określa regulamin łowiska. Nazwa
+  pozwolenia jest jednojęzyczna (D8).
+- **Pozwolenie nie jest powiązane ze stanowiskami** — dawne `long_term_permit_position` usunięto; zastrzeżenia stanowisk
+  powstaną w ustawieniach pozwoleń łowiska. `additional_service_long_term_permit` zostaje bez znaczenia do czasu zadania
+  o usługach wymagających pozwolenia.
+- Strona łowiska (`ManageLongTermPermits`) i lista admina delegują tabelę i formularz do `LongTermPermitResource`;
+  eager-load `fisheries.currency` jest wymagany (kolumny zakresu i ceny).

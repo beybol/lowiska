@@ -47,7 +47,7 @@ class ManageLongTermPermits extends ManageRelatedRecords
     }
 
     /**
-     * Plakietka liczy pozwolenia aktywne.
+     * Plakietka liczy pozwolenia aktywne obejmujące łowisko (zakres N:M, zadanie 057).
      *
      * ⚠️ Plakietka liczy się z rekordu PRZEKAZANEGO przez sub-nawigację, nie z trasy.
      * `Page::getNavigationBadge()` nie dostaje żadnych parametrów, więc rekord trzeba
@@ -82,10 +82,10 @@ class ManageLongTermPermits extends ManageRelatedRecords
     public function table(Table $table): Table
     {
         return LongTermPermitResource::table($table)
-            // ⚠️ Strona jedzie po relacji `ownerRecord`, więc NIE przechodzi przez
-            // `getEloquentQuery()` zasobu i nie dziedziczy stamtąd eager-loadu. Bez tego
-            // `visible()` akcji pyta politykę per wiersz, a ta sięga po `$record->fishery`.
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('fishery'))
+            // ⚠️ Strona jedzie po relacji `ownerRecord` (pozwolenia, których zakres obejmuje łowisko),
+            // więc NIE przechodzi przez `getEloquentQuery()` zasobu i nie dziedziczy stamtąd eager-loadu.
+            // Bez tego kolumny zakresu i ceny dociągają łowiska i walutę per wiersz.
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('fisheries.currency'))
             ->headerActions([
                 Action::make('create')
                     ->label(__('Create'))
@@ -96,8 +96,8 @@ class ManageLongTermPermits extends ManageRelatedRecords
                     ])),
             ])
             // ⚠️ Zwykłe `Action` z adresem pełnej strony, nie akcje CRUD-owe z modalami.
-            // Pełne strony niosą bramkę dostępu do łowiska, wymuszenie `fishery_id` przy
-            // zapisie i własne przekierowania — modal omijałby te trzy warstwy.
+            // Pełne strony niosą bramkę dostępu do łowiska-kontekstu, regułę zakresu przy
+            // zapisie i własne przekierowania — modal omijałby te warstwy (R-B1).
             ->recordActions([RowActions::menu([
                 Action::make('edit')
                     ->label(__('Edit'))
@@ -105,6 +105,7 @@ class ManageLongTermPermits extends ManageRelatedRecords
                     ->visible(fn (LongTermPermit $record): bool => Gate::allows('update', $record))
                     ->url(fn (LongTermPermit $record): string => LongTermPermitResource::getUrl('edit', [
                         'record' => $record,
+                        'fishery' => $this->getOwnerRecord()->getKey(),
                     ])),
             ])]);
     }

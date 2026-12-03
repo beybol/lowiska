@@ -232,7 +232,7 @@ test('saving the service keeps the requirement of a soft-deleted attribute', fun
 test('links to long-term permits survive and are not removed by a soft delete', function () {
     $fishery = serviceOwnerFishery();
     $service = pinnedService($fishery, 1);
-    $permit = LongTermPermit::factory()->create(['fishery_id' => $fishery->id]);
+    $permit = LongTermPermit::factory()->forFishery($fishery)->create();
 
     DB::table('additional_service_long_term_permit')->insert([
         'additional_service_id' => $service->id,

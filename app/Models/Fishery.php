@@ -315,11 +315,13 @@ class Fishery extends Model implements HasMedia
     }
 
     /**
-     * @return HasMany<LongTermPermit, $this>
+     * Pozwolenia długookresowe obejmujące łowisko — przez zakres (zadanie 057, ADR-031).
+     *
+     * @return BelongsToMany<LongTermPermit, $this>
      */
-    public function longTermPermits(): HasMany
+    public function longTermPermits(): BelongsToMany
     {
-        return $this->hasMany(LongTermPermit::class);
+        return $this->belongsToMany(LongTermPermit::class);
     }
 
     /**

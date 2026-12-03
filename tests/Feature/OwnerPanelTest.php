@@ -10,10 +10,6 @@ use App\Filament\Resources\AdditionalServiceResource\Pages\ListAdditionalService
 use App\Filament\Resources\FisheryResource\Pages\ManageAdditionalServices;
 use App\Filament\Resources\FisheryResource\Pages\ManageLongTermPermits;
 use App\Filament\Resources\FisheryResource\Pages\ManagePositions;
-use App\Filament\Resources\LongTermPermitResource;
-use App\Filament\Resources\LongTermPermitResource\Pages\CreateLongTermPermit;
-use App\Filament\Resources\LongTermPermitResource\Pages\EditLongTermPermit;
-use App\Filament\Resources\LongTermPermitResource\Pages\ListLongTermPermits;
 use App\Filament\Resources\PositionResource;
 use App\Filament\Resources\PositionResource\Pages\CreatePosition;
 use App\Filament\Resources\PositionResource\Pages\EditPosition;
@@ -210,7 +206,6 @@ test('Section pages render sub-resource records inline.', function (
 })->with([
     [ManagePositions::class, Position::class, 'positions', ['name' => 'Stanowisko ABC'], 'Stanowisko ABC'],
     [ManageAdditionalServices::class, AdditionalService::class, 'additional-services', ['name' => 'Usluga ABC'], 'Usluga ABC'],
-    [ManageLongTermPermits::class, LongTermPermit::class, 'long-term-permits', ['description' => 'Pozwolenie ABC'], 'Pozwolenie ABC'],
 ]);
 
 test('Section URL built by the helper opens that section.', function () {
@@ -281,7 +276,6 @@ test('Saving a sub-resource returns to its tab in the fishery hub.', function (
 })->with([
     [CreatePosition::class, EditPosition::class, Position::class, ManagePositions::class],
     [CreateAdditionalService::class, EditAdditionalService::class, AdditionalService::class, ManageAdditionalServices::class],
-    [CreateLongTermPermit::class, EditLongTermPermit::class, LongTermPermit::class, ManageLongTermPermits::class],
 ]);
 
 test('Fishery edit page keeps the record sub-navigation.', function () {
@@ -304,16 +298,11 @@ test('Owner can see only active long term permits count on manage fishery page.'
     $owner = User::factory()->create();
     OwnerRoleProvisioner::addOwnerRole($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
-    LongTermPermit::factory()
-        ->create([
-            'is_active' => true,
-            'fishery_id' => $fishery->id,
-        ]);
-    LongTermPermit::factory()
-        ->create([
-            'is_active' => false,
-            'fishery_id' => $fishery->id,
-        ]);
+    // Pozwolenia przez zakres (zadanie 057): także to na wiele łowisk liczy się w każdym z nich.
+    LongTermPermit::factory()->forFisheries([$fishery, Fishery::factory()->forUser($owner)->create()])
+        ->create(['is_active' => true]);
+    LongTermPermit::factory()->forFishery($fishery)
+        ->create(['is_active' => false]);
 
     $this->actingAs($owner)
         ->get("/owner/fisheries/{$fishery->id}/manage")
@@ -420,7 +409,6 @@ test('Sub-resource queries exclude fisheries the owner does not own.', function 
 })->with([
     [PositionResource::class, Position::class],
     [AdditionalServiceResource::class, AdditionalService::class],
-    [LongTermPermitResource::class, LongTermPermit::class],
 ]);
 
 test('Owner can not open the edit page of a sub-resource he does not own.', function (
@@ -441,7 +429,6 @@ test('Owner can not open the edit page of a sub-resource he does not own.', func
 })->with([
     ['positions', Position::class],
     ['additional-services', AdditionalService::class],
-    ['long-term-permits', LongTermPermit::class],
 ]);
 
 test('Non-numeric fishery parameter gives 404, not a server error.', function (string $path) {
@@ -503,7 +490,6 @@ test('Owner can not list sub-resources of a fishery he does not own by tampering
 })->with([
     [ListPositions::class, Position::class, ['name' => 'Cudze stanowisko'], 'Cudze stanowisko'],
     [ListAdditionalServices::class, AdditionalService::class, ['name' => 'Cudza usluga'], 'Cudza usluga'],
-    [ListLongTermPermits::class, LongTermPermit::class, ['description' => 'Cudze pozwolenie'], 'Cudze pozwolenie'],
 ]);
 
 test('Owner can not move a sub-resource under a fishery he does not own by editing it.', function (
@@ -551,10 +537,6 @@ test('Owner can not move a sub-resource under a fishery he does not own by editi
 })->with([
     [EditPosition::class, Position::class, []],
     [EditAdditionalService::class, AdditionalService::class, []],
-    [EditLongTermPermit::class, LongTermPermit::class, [
-        'valid_from' => '2030-01-01',
-        'valid_to' => '2030-12-31',
-    ]],
 ]);
 
 test('Owner can not create a sub-resource under a fishery he does not own.', function (
@@ -598,5 +580,4 @@ test('Owner can not create a sub-resource under a fishery he does not own.', fun
     // kontrola POZYTYWNA tego testu czerwienieje na walidacji, a nie na bramce.
     [CreatePosition::class, Position::class, ['name' => 'Podmienione stanowisko', 'status' => 'available', 'max_anglers' => 2]],
     [CreateAdditionalService::class, AdditionalService::class, ['name' => 'Podmieniona usługa', 'is_active' => true, 'price' => '10']],
-    [CreateLongTermPermit::class, LongTermPermit::class, ['description' => 'Podmienione pozwolenie', 'is_active' => true, 'price' => '10']],
 ]);

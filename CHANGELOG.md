@@ -18,6 +18,10 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 ### Dodane
 - Administrator wybierał właściciela firmy przy jej zakładaniu i edycji; lista obejmowała wyłącznie konta
   właścicieli łowisk, z wyszukiwaniem po nazwie i adresie e-mail.
+- Pozwolenia długoterminowe dostały nazwę i flagę „Pozwolenie dla dziecka”; jedno pozwolenie mogło obejmować kilka
+  łowisk tego samego właściciela (przełącznik „Obejmuje wiele łowisk”) i było widoczne oraz edytowalne z każdego z nich.
+- Administrator miał listę pozwoleń długoterminowych wszystkich właścicieli w menu panelu, a zakładając pozwolenie,
+  wybierał najpierw łowisko.
 
 ### Zmienione
 - Numer budynku w adresie łowiska stał się opcjonalny — łowisko bez numeru dało się zapisać, a adres
@@ -27,6 +31,15 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   „Właściciel”.
 - Łowiska, których właściciel różnił się od właściciela ich firmy, przeszły po aktualizacji do właściciela
   firmy — operator widział je w panelu razem z tą firmą.
+- Formularz pozwolenia długoterminowego: sezon (od–do) stał się wymagany, opis opcjonalny, a puste pole limitu
+  sprzedaży oznaczało brak limitu (wartość 0 przestała być przyjmowana).
+- Lista pozwoleń długoterminowych pokazywała zakres łowisk, sezon, cenę w formacie kwoty, limit i flagę „dla dziecka”;
+  aktywne pozwolenia były na początku listy.
+- Pozwolenie, którego wszystkie łowiska usunięto, znikało z list i liczników, a po przywróceniu łowiska wracało
+  w niezmienionym stanie.
+
+### Usunięte
+- Pole „Pozwolenia długoterminowe” w formularzu stanowiska razem z dotychczasowymi przypisaniami stanowisk do pozwoleń.
 
 ### Bezpieczeństwo
 - Limity prób logowania w portalu i panelach, limit stron otwieranych z linków o rezerwacji oraz adres IP

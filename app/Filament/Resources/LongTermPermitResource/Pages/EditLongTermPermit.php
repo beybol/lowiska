@@ -2,21 +2,90 @@
 
 namespace App\Filament\Resources\LongTermPermitResource\Pages;
 
-use App\Filament\Resources\FisheryResource\Pages\ManageLongTermPermits;
 use App\Filament\Resources\LongTermPermitResource;
+use App\Filament\Resources\LongTermPermitResource\Pages\Concerns\ManagesPermitScope;
+use App\Models\LongTermPermit;
 use App\Services\FisheryAccess;
 use App\Services\FisheryNavigation;
+use App\Services\LongTermPermitScope;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
+/**
+ * @property LongTermPermit $record
+ */
 class EditLongTermPermit extends EditRecord
 {
+    use ManagesPermitScope;
+
     protected static string $resource = LongTermPermitResource::class;
 
-    public function mount(string|int $record): void
+    /**
+     * Łowisko z `?fishery`, zweryfikowane w `mount()` (dostęp + bieżący zakres). Pusty wyłącznie w `/admin`.
+     * Przy zapisie liczy się wartość z pola formularza, ponownie zweryfikowana.
+     */
+    public ?int $contextFisheryId = null;
+
+    public function mount(int|string $record): void
     {
+        $permit = $this->resolveRecord($record);
+
+        if ($permit instanceof LongTermPermit) {
+            $this->contextFisheryId = self::verifiedContext($permit, request()->get('fishery'));
+        }
+
         parent::mount($record);
-        FisheryAccess::assertFisheryAccessOrAbort($this->record->fishery_id);
+    }
+
+    /**
+     * ⚠️ R-B1 warstwa 2: łowisko-kontekst to dane od klienta — przechodzi przez bramkę dostępu i musi
+     * należeć do BIEŻĄCEGO zakresu pozwolenia, inaczej 404. W panelu właściciela jest obowiązkowe;
+     * w `/admin` edycja bez łowiska jest dozwolona (R7).
+     */
+    private static function verifiedContext(LongTermPermit $permit, mixed $fisheryId): ?int
+    {
+        if (blank($fisheryId) && FisheryAccess::isAdminPanel()) {
+            return null;
+        }
+
+        $fisheryId = FisheryAccess::assertFisheryAccessOrAbort(is_numeric($fisheryId) ? $fisheryId : 'invalid');
+
+        if (! LongTermPermitScope::covers($permit, $fisheryId)) {
+            abort(404);
+        }
+
+        return $fisheryId;
+    }
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $live = LongTermPermitScope::liveFisheryIds($this->record);
+        $context = $this->contextFisheryId;
+
+        $data[LongTermPermitScope::CONTEXT] = $context;
+        $data[LongTermPermitScope::TOGGLE] = $context !== null && count($live) > 1;
+        $data[LongTermPermitScope::FIELD] = array_values(array_filter($live, fn (int $id): bool => $id !== $context));
+
+        return $data;
+    }
+
+    /**
+     * ⚠️ R-B1 warstwa 3: bramka przy zapisie, bezstanowa — kontekst z pola formularza weryfikowany
+     * PONOWNIE (żądanie Livewire nie niesie `?fishery`). Organizacja pozwolenia się nie zmienia.
+     */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $context = self::verifiedContext($this->record, $data[LongTermPermitScope::CONTEXT] ?? null);
+
+        $data = $this->resolveScope($data, $context, (int) $this->record->organization_id);
+        unset($data['organization_id']);
+
+        return $data;
+    }
+
+    protected function afterSave(): void
+    {
+        LongTermPermitScope::sync($this->record, $this->resolvedScope);
     }
 
     protected function getHeaderActions(): array
@@ -33,42 +102,27 @@ class EditLongTermPermit extends EditRecord
 
     protected function getFormActions(): array
     {
-        return FisheryNavigation::getEditFormActionsForFishery(
-            $this->record,
-            $this->getSaveFormAction(),
-            $this->getCancelFormAction(),
-        );
+        $cancel = $this->getCancelFormAction();
+
+        if ($this->contextFisheryId !== null) {
+            $cancel = FisheryNavigation::getBackToFisheryManagementAction($this->contextFisheryId, 'cancel')($cancel);
+        }
+
+        return [$this->getSaveFormAction(), $cancel];
     }
 
     public function getBreadcrumbs(): array
     {
-        $fisheryId = $this->record->fishery_id ?? null;
-
         return FisheryNavigation::fisheryBreadcrumbs(
-            $fisheryId,
+            $this->contextFisheryId,
             __('Long term permits'),
-            self::sectionUrl($fisheryId),
+            self::permitSectionUrl($this->contextFisheryId),
             __('Edit'),
         );
     }
 
-    protected function mutateFormDataBeforeSave(array $data): array
-    {
-        // ⚠️ Bramka MUSI działać także przy edycji — patrz komentarz w `EditPosition`.
-        return FisheryAccess::forceVerifiedFishery($data);
-    }
-
     public function getRedirectUrl(): string
     {
-        return self::sectionUrl($this->record->fishery_id ?? null);
-    }
-
-    private static function sectionUrl(int|string|null $fisheryId): string
-    {
-        return FisheryNavigation::fisherySectionUrl(
-            LongTermPermitResource::class,
-            ManageLongTermPermits::class,
-            $fisheryId,
-        );
+        return self::permitSectionUrl($this->contextFisheryId);
     }
 }

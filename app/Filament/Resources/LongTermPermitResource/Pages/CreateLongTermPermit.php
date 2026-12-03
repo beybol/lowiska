@@ -2,20 +2,53 @@
 
 namespace App\Filament\Resources\LongTermPermitResource\Pages;
 
-use App\Filament\Resources\FisheryResource\Pages\ManageLongTermPermits;
 use App\Filament\Resources\LongTermPermitResource;
+use App\Filament\Resources\LongTermPermitResource\Pages\Concerns\ManagesPermitScope;
+use App\Models\LongTermPermit;
 use App\Services\FisheryAccess;
 use App\Services\FisheryNavigation;
+use App\Services\LongTermPermitScope;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateLongTermPermit extends CreateRecord
 {
+    use ManagesPermitScope;
+
     protected static string $resource = LongTermPermitResource::class;
+
+    /**
+     * Administrator bez łowiska w adresie wybiera je w formularzu (R7). Wyłącznie wygoda interfejsu:
+     * pole działa tylko w `/admin` (`LongTermPermitResource::choosesFishery()`), a łowisko i tak
+     * przechodzi przez bramkę przy zapisie.
+     */
+    public bool $choosesFishery = false;
+
+    /**
+     * Łowisko z `?fishery`, zweryfikowane w `mount()`. Wypełnia formularz (także po „Utwórz i dodaj
+     * kolejne", którego żądanie nie niesie `?fishery`); przy zapisie liczy się wyłącznie wartość z pola,
+     * ponownie zweryfikowana.
+     */
+    public ?int $contextFisheryId = null;
 
     public function mount(): void
     {
-        FisheryAccess::assertFisheryAccessOrAbort();
+        // R-B1: łowisko-kontekst obowiązkowe w panelu właściciela; w `/admin` — wybierane w formularzu.
+        if (FisheryAccess::isAdminPanel() && blank(request()->get('fishery'))) {
+            $this->choosesFishery = true;
+        } else {
+            $this->contextFisheryId = FisheryAccess::assertFisheryAccessOrAbort();
+        }
+
         parent::mount();
+    }
+
+    protected function fillForm(): void
+    {
+        parent::fillForm();
+
+        if (! $this->choosesFishery) {
+            $this->data[LongTermPermitScope::CONTEXT] = $this->contextFisheryId;
+        }
     }
 
     public function getTitle(): string
@@ -25,22 +58,37 @@ class CreateLongTermPermit extends CreateRecord
 
     public function getBreadcrumbs(): array
     {
-        $fisheryId = request()->get('fishery');
+        $fisheryId = $this->contextFisheryId;
 
         return FisheryNavigation::fisheryBreadcrumbs(
             $fisheryId,
             __('Long term permits'),
-            self::sectionUrl($fisheryId),
+            self::permitSectionUrl($fisheryId),
             __('Create'),
         );
     }
 
+    /**
+     * ⚠️ R-B1 warstwa 3: łowisko-kontekst z pola formularza przechodzi PONOWNIE przez bramkę — żądanie
+     * zapisu nie niesie `?fishery`. Organizację pozwolenia ustawia serwer z tego łowiska.
+     */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        // ⚠️ Wcześniej nadpisanie było warunkowe (`if ($fisheryId)`), więc w żądaniu
-        // zapisu — które nie niesie `?fishery` — wracała nietknięta wartość z pola
-        // `Hidden`, czyli od klienta. Teraz każda wartość przechodzi przez bramkę.
-        return FisheryAccess::forceVerifiedFishery($data);
+        $contextFisheryId = FisheryAccess::assertFisheryAccessOrAbort($data[LongTermPermitScope::CONTEXT] ?? null);
+        $organizationId = (int) FisheryAccess::findFishery($contextFisheryId)?->organization_id;
+
+        $data = $this->resolveScope($data, $contextFisheryId, $organizationId);
+        $data['organization_id'] = $organizationId;
+
+        return $data;
+    }
+
+    protected function afterCreate(): void
+    {
+        /** @var LongTermPermit $permit */
+        $permit = $this->record;
+
+        LongTermPermitScope::sync($permit, $this->resolvedScope);
     }
 
     protected function getFormActions(): array
@@ -55,19 +103,7 @@ class CreateLongTermPermit extends CreateRecord
 
     public function getRedirectUrl(): string
     {
-        // Źródłem prawdy jest ZAPISANY rekord, nie parametr URL — przy właścicielu
-        // dwóch łowisk rekord mógł wylądować w B, a przekierowanie prowadzić do A.
-        $fisheryId = $this->record->fishery_id ?? request()->get('fishery');
-
-        return self::sectionUrl($fisheryId);
-    }
-
-    private static function sectionUrl(int|string|null $fisheryId): string
-    {
-        return FisheryNavigation::fisherySectionUrl(
-            LongTermPermitResource::class,
-            ManageLongTermPermits::class,
-            $fisheryId,
-        );
+        // Lista łowiska, z którego utworzono — zweryfikowane przy zapisie, w zakresie z definicji.
+        return self::permitSectionUrl($this->resolvedScope[0] ?? $this->contextFisheryId);
     }
 }

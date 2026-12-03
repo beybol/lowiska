@@ -13,12 +13,6 @@ parameters:
 			path: app/Filament/Resources/AdditionalServiceResource/Pages/EditAdditionalService.php
 
 		-
-			message: '#^Cannot access property \$fishery_id on Illuminate\\Database\\Eloquent\\Model\|int\|string\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: app/Filament/Resources/LongTermPermitResource/Pages/EditLongTermPermit.php
-
-		-
 			message: '#^Method Filament\\Forms\\Components\\Select\:\:disableOptionsWhenSelectedInSiblingRepeaterItems\(\) invoked with 1 parameter, 0 required\.$#'
 			identifier: arguments.count
 			count: 1

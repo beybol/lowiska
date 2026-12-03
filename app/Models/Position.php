@@ -56,14 +56,6 @@ class Position extends Model
     }
 
     /**
-     * @return BelongsToMany<LongTermPermit, $this>
-     */
-    public function longTermPermits(): BelongsToMany
-    {
-        return $this->belongsToMany(LongTermPermit::class);
-    }
-
-    /**
      * @return BelongsToMany<AdditionalService, $this>
      */
     public function additionalServices(): BelongsToMany

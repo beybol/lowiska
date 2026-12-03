@@ -8,7 +8,6 @@ use App\Filament\Resources\PositionResource\Pages\CreatePosition;
 use App\Filament\Resources\PositionResource\Pages\EditPosition;
 use App\Filament\Resources\PositionResource\Pages\ListPositions;
 use App\Models\AdditionalService;
-use App\Models\LongTermPermit;
 use App\Models\Position;
 use App\Models\PositionAttribute;
 use App\Models\PositionGroup;
@@ -26,7 +25,6 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
@@ -132,58 +130,6 @@ class PositionResource extends Resource
                 RichEditor::make('description')
                     ->label(__('Description'))
                     ->toolbarButtons(SharedFormComponents::getRichEditorOptions()),
-                CheckboxList::make('long_term_permit_id')
-                    ->relationship('longTermPermits', 'description')
-                    ->label(__('Long term permits'))
-                    ->options(function (callable $get) {
-                        $fisheryId = $get('fishery_id');
-
-                        // ⚠️ `is_numeric`, nie samo `if (! $fisheryId)` — wartość jest
-                        // klienckim stanem pola `Hidden`, a `forFishery()` typuje `int`,
-                        // więc `"abc"` dawało TypeError (500) zamiast pustej listy.
-                        if (! is_numeric($fisheryId)) {
-                            return [];
-                        }
-
-                        // ⚠️ `fishery_id` pochodzi z pola `Hidden`, czyli od klienta —
-                        // bez zawężenia podmiana stanu wyrenderowała opisy pozwoleń
-                        // CUDZEGO łowiska. Zapis był bezpieczny, odczyt nie.
-                        $query = LongTermPermit::query()
-                            ->forFishery($fisheryId)
-                            ->isActive();
-                        FisheryAccess::scopeToOwnedFisheries($query);
-
-                        return $query
-                            ->get()
-                            ->mapWithKeys(function ($item) {
-                                return [$item->id => strip_tags($item->description)];
-                            })
-                            ->toArray();
-                    })
-                    ->reactive()
-                    ->columnSpan('full')
-                    ->visible(function (callable $get) {
-                        $fisheryId = $get('fishery_id');
-
-                        if (! is_numeric($fisheryId)) {
-                            return false;
-                        }
-
-                        $query = LongTermPermit::query()
-                            ->forFishery($fisheryId)
-                            ->isActive();
-                        FisheryAccess::scopeToOwnedFisheries($query);
-
-                        return $query->exists();
-                    })
-                    // ⚠️ Reguła, NIE samo zawężenie opcji — identyfikatory pozwoleń
-                    // przychodzą od klienta jak każdy inny stan komponentu.
-                    ->rules([
-                        fn (callable $get): RecordsBelongToFishery => new RecordsBelongToFishery(
-                            LongTermPermit::class,
-                            $get('fishery_id'),
-                        ),
-                    ]),
                 Repeater::make('additionalServices')
                     ->statePath('additionalServices')
                     ->schema([

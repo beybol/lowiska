@@ -2,7 +2,7 @@
 
 Obowiązuje przy zmianach w `app/Policies/**`, rolach i uprawnieniach Shielda, `User`.
 
-Zadania źródłowe: 008, 009, 012, 013, 015, 021, 025, 030, 031, 054, 056; security-review 2026-09-20.
+Zadania źródłowe: 008, 009, 012, 013, 015, 021, 025, 030, 031, 054, 056, 057; security-review 2026-09-20.
 
 ---
 
@@ -104,8 +104,8 @@ zawężone" **tylko w panelu**; wołając je spoza panelu, podaj `$scopedToCurre
 Gdyby zawężenie miało obowiązywać także tam, trzeba pytać `getCurrentPanel()` bez fallbacku —
 to zmienia zachowanie kolejek i komend, więc jest osobną decyzją, nie poprawką przy okazji.
 
-Stanowiska, usługi dodatkowe i pozwolenia należą do łowiska, a ich polityki **przy tworzeniu nie
-widzą rekordu nadrzędnego** — `PositionPolicy::create()` dostaje sam typ i przepuszcza każdego
+Stanowiska i usługi dodatkowe należą do łowiska (pozwolenia długookresowe — niżej, „Zasób bez `fishery_id`"),
+a ich polityki **przy tworzeniu nie widzą rekordu nadrzędnego** — `PositionPolicy::create()` dostaje sam typ i przepuszcza każdego
 z rolą `owner`. Dlatego przynależność do łowiska pilnują trzy warstwy naraz i **żadnej nie wolno
 zdejmować pojedynczo** (zadanie 012, sekcje 15 i 16):
 
@@ -175,12 +175,37 @@ Dom reguły: [`RecordsBelongToFishery`](../../app/Rules/RecordsBelongToFishery.p
 pustą wartość przepuszcza. Gdy zbiór ma być **niepusty**, użyj
 [`PositionsBelongToFishery`](../../app/Rules/PositionsBelongToFishery.php), która dokłada ten
 warunek i deleguje samą przynależność do tej pierwszej. Dzisiejsze zastosowania:
-`PositionGroupResource::positions`, `PositionResource::groups`, `PositionResource::long_term_permit_id`,
-`AvailabilityBlockResource::positions`.
+`PositionGroupResource::positions`, `PositionResource::groups`, `AvailabilityBlockResource::positions`.
+Zakres łowisk pozwolenia ma własną regułę — [`FisheriesBelongToOrganization`](../../app/Rules/FisheriesBelongToOrganization.php)
+(niżej).
 
 ⚠️ **Repeater nie ma pola, do którego dałoby się przypiąć błąd** — dla usług dodatkowych bramka
 stoi w [`AdditionalServiceSync`](../../app/Services/AdditionalServiceSync.php), czyli w jedynym
 wejściu zapisu tej relacji, i **pomija** pozycje spoza łowiska zamiast wywracać cały zapis.
+
+### Zasób bez `fishery_id`: pozwolenia długookresowe (zadanie 057, ADR-031)
+
+Pozwolenie należy do **organizacji** (`organization_id`) i obejmuje **zakres** łowisk (N:M,
+`fishery_long_term_permit`), więc trzy warstwy wyżej mają tu inny kształt — wszystkie cztery obowiązują naraz:
+
+1. **Zawężenie zapytania zasobu** — `LongTermPermitResource::getEloquentQuery()`: poza panelem admina
+   `LongTermPermit::forCurrentUser()` (po `organization_id`, zbiór z `User::organizationIds()`, §8), **nie**
+   `scopeToOwnedFisheries()` — pozwolenie nie ma kolumny `fishery_id`.
+2. **Łowisko-kontekst** (`?fishery`) to dane od klienta: na tworzeniu i edycji przechodzi przez
+   `assertFisheryAccessOrAbort()`, a w edycji musi dodatkowo należeć do **bieżącego** zakresu pozwolenia
+   (`LongTermPermitScope::covers()`), inaczej 404. W panelu właściciela kontekst jest obowiązkowy; w `/admin` —
+   tylko przy tworzeniu (wybierany w formularzu, gdy adres go nie niesie). Lista z `?fishery` zawęża przez
+   `forFishery()` na każdym żądaniu, jak warstwa 2.
+3. **Bramka przy zapisie, bezstanowa** — kontekst z pola formularza (`LongTermPermitScope::CONTEXT`) jest
+   weryfikowany **ponownie** w `mutateFormDataBeforeCreate`/`BeforeSave`. Organizację pozwolenia przy tworzeniu
+   ustawia serwer z tego łowiska; w edycji się nie zmienia. `organization_id` z danych formularza jest odrzucane.
+4. **Reguła na wartościach zakresu** — `FisheriesBelongToOrganization`: zbiór niepusty, każde łowisko
+   (nieusunięte) należy do organizacji pozwolenia, łowisko-kontekst — gdy jest — należy do zbioru. Sprawdzana na
+   zakresie **złożonym** do zapisu (`LongTermPermitScope::resolve()` → `validate()`), więc obejmuje też łowisko-kontekst,
+   którego nie ma w polu wyboru.
+
+Polityka `LongTermPermitPolicy` sprawdza organizację pozwolenia (`belongsToOrganization($permit->organization_id)`).
+Testy: `LongTermPermitResourceTest`.
 
 ### Rola nadawana przy zakładaniu konta, uprawnienia definiowane osobno
 

@@ -24,7 +24,7 @@ class LongTermPermitPolicy
     public function view(User $user, LongTermPermit $longTermPermit): bool
     {
         return $user->can('view:long_term_permit') ||
-               ($user->hasRole('owner') && $user->belongsToOrganization($longTermPermit->fishery->organization_id));
+               ($user->hasRole('owner') && $user->belongsToOrganization($longTermPermit->organization_id));
     }
 
     /**
@@ -41,7 +41,7 @@ class LongTermPermitPolicy
     public function update(User $user, LongTermPermit $longTermPermit): bool
     {
         return $user->can('update:long_term_permit') ||
-               ($user->hasRole('owner') && $user->belongsToOrganization($longTermPermit->fishery->organization_id));
+               ($user->hasRole('owner') && $user->belongsToOrganization($longTermPermit->organization_id));
     }
 
     /**
@@ -50,7 +50,7 @@ class LongTermPermitPolicy
     public function delete(User $user, LongTermPermit $longTermPermit): bool
     {
         return $user->can('delete:long_term_permit') ||
-               ($user->hasRole('owner') && $user->belongsToOrganization($longTermPermit->fishery->organization_id));
+               ($user->hasRole('owner') && $user->belongsToOrganization($longTermPermit->organization_id));
     }
 
     /**

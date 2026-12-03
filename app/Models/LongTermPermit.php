@@ -2,33 +2,47 @@
 
 namespace App\Models;
 
+use App\Services\AmountFormatter;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
+/**
+ * Rodzaj pozwolenia długookresowego (zadanie 057, ADR-031 opcja C).
+ *
+ * Należy do organizacji (`organization_id`) i obejmuje ZAKRES łowisk tej organizacji
+ * (`fishery_long_term_permit`) — pozwolenie zwykłe ma jedno łowisko, pozwolenie na wiele łowisk kilka.
+ * Niezmienniki zakresu: `docs/conventions/konfiguracja-lowiska.md` §6.
+ */
 class LongTermPermit extends Model
 {
     use HasFactory, LogsActivity, SoftDeletes;
 
     protected $fillable = [
+        'organization_id',
+        'name',
         'is_active',
         'description',
         'valid_from',
         'valid_to',
-        'fishery_id',
         'price',
         'sales_limit',
+        'is_for_child',
     ];
 
     protected $casts = [
         'valid_from' => 'date',
         'valid_to' => 'date',
         'is_active' => 'boolean',
+        'is_for_child' => 'boolean',
+        'price' => 'decimal:2',
+        'sales_limit' => 'integer',
     ];
 
     public function getActivitylogOptions(): LogOptions
@@ -36,47 +50,107 @@ class LongTermPermit extends Model
         return LogOptions::defaults()->logOnly($this->fillable);
     }
 
-    public function setPriceAttribute($value)
+    /**
+     * @return BelongsTo<Organization, $this>
+     */
+    public function organization(): BelongsTo
     {
-        if ($value !== null && is_string($value)) {
-            $this->attributes['price'] = str_replace(',', '.', $value);
-        } else {
-            $this->attributes['price'] = $value;
-        }
-    }
-
-    public function getPriceAttribute($value)
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $language = app()->getLocale();
-
-        if ($language === 'pl') {
-            return str_replace('.', ',', $value);
-        }
-
-        return $value;
+        return $this->belongsTo(Organization::class);
     }
 
     /**
-     * @return BelongsTo<Fishery, $this>
+     * Zakres łowisk.
+     *
+     * ⚠️ Łowiska usunięte miękko odpadają tu same (globalny zakres `SoftDeletes` łowiska), choć ich
+     * wiersze zakresu zostają — „zakres" to łowiska nieusunięte, a po przywróceniu łowiska wraca (R3).
+     * Pełny zbiór wierszy, z usuniętymi, daje `LongTermPermitScope::storedFisheryIds()`.
+     *
+     * @return BelongsToMany<Fishery, $this>
      */
-    public function fishery(): BelongsTo
+    public function fisheries(): BelongsToMany
     {
-        return $this->belongsTo(Fishery::class);
+        return $this->belongsToMany(Fishery::class);
     }
 
+    /**
+     * Cena w groszach.
+     */
+    public function priceInCents(): ?int
+    {
+        $raw = $this->attributes['price'] ?? null;
+
+        return $raw === null ? null : (int) round((float) $raw * 100);
+    }
+
+    /**
+     * Cena jako tekst dla operatora — przez `AmountFormatter`, jedyny dom formatu kwoty (R1).
+     */
+    public function priceLabel(?string $currency = null): string
+    {
+        $cents = $this->priceInCents();
+
+        return $cents === null ? '—' : AmountFormatter::cents($cents, $currency);
+    }
+
+    /**
+     * Pozwolenia organizacji zalogowanego konta — zawężenie zasobu poza panelem admina (R-B1, warstwa 1).
+     *
+     * Fail-closed jak `Fishery::forCurrentUser()`; zbiór organizacji z `User::organizationIds()`.
+     */
+    #[Scope]
+    protected function forCurrentUser(Builder $query): void
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            $query->whereRaw('0 = 1');
+
+            return;
+        }
+
+        $query->whereIn('organization_id', $user->organizationIds());
+    }
+
+    /**
+     * Pozwolenia z niepustym zakresem — co najmniej jednym łowiskiem nieusuniętym.
+     *
+     * ⚠️ Jedyny dom reguły „pozwolenie bez zakresu jest nieaktywne i ukryte" (R3): stan jest liczony,
+     * nie zapisywany, więc każda lista i licznik pozwoleń idzie przez ten zakres (albo przez `isActive()`).
+     */
+    #[Scope]
+    protected function withLiveScope(Builder $query): void
+    {
+        $query->whereHas('fisheries');
+    }
+
+    /**
+     * Pozwolenia obejmujące łowisko.
+     */
     #[Scope]
     protected function forFishery(Builder $query, int $fisheryId): void
     {
-        $query->where('fishery_id', $fisheryId);
+        $query->whereHas('fisheries', fn (Builder $fisheries) => $fisheries->whereKey($fisheryId));
     }
 
+    /**
+     * Pozwolenia aktywne: włączone ręcznie (R4) i z niepustym zakresem (R3).
+     */
     #[Scope]
     protected function isActive(Builder $query): void
     {
-        $query->where('is_active', true);
+        $query->where('is_active', true)->whereHas('fisheries');
+    }
+
+    /**
+     * Kolejność list: aktywne przed nieaktywnymi, początek sezonu malejąco, nazwa (R4).
+     */
+    #[Scope]
+    protected function ordered(Builder $query): void
+    {
+        $table = $this->getTable();
+
+        $query->orderByDesc("{$table}.is_active")
+            ->orderByDesc("{$table}.valid_from")
+            ->orderBy("{$table}.name");
     }
 }

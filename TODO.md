@@ -133,3 +133,29 @@ sprawdzenia względem `config/permission.php`) są aktualne.
 **Warunek powrotu:** pierwszy test lub zadanie dotykające zarządzania rolami w panelu admina
 (np. zasób `RoleResource` z `filament-shield`) jako super admin — wtedy dopisać
 `$rolePermissions` do `createSuperAdmin()` tym samym wzorcem co pozostałe zasoby.
+
+---
+
+## Cykliczne wygaszanie obiektów po końcu ich okresu ważności
+
+**Co:** zadanie uruchamiane cyklicznie (harmonogram Laravela, wzorem `reservations:expire`
+w `routes/console.php`), które ustawia `is_active = false` na obiektach, których okres ważności
+minął. Pierwszy przypadek: **rodzaj pozwolenia długookresowego po końcu sezonu**
+(`long_term_permits.valid_to` w przeszłości). To samo zadanie ma objąć **inne obiekty o tej
+charakterystyce** (flaga aktywności + data końca ważności), zamiast osobnej komendy dla każdego.
+
+**Dlaczego odłożone:** zadanie 057 (R4) świadomie zostawiło aktywność pozwolenia wyłącznie ręczną —
+o tym, czy pozwolenie da się kupić po sezonie, rozstrzygnie zakup (etap 4.2). Decyzja autora
+z 2026-12-03.
+
+**Do ustalenia przy podjęciu:**
+- lista obiektów objętych regułą (dziś: pozwolenia długookresowe; sprawdzić pozostałe modele
+  z `is_active` i datą końca);
+- jedno źródło reguły „okres minął" dla wszystkich obiektów (np. interfejs/kontrakt modelu
+  zamiast warunku przeklejanego per model) — `CLAUDE.md`: logika ma jeden dom;
+- strefa czasowa „końca dnia" (łowisko ma własną `timezone`) i pora uruchomienia;
+- wpis w dzienniku zmian przy automatycznej zmianie (przez `save()` na modelu, nie masowy `UPDATE`
+  — `dziennik-zmian.md` §7, ten sam powód co przy przepięciu łowisk);
+- czy ręczne włączenie pozwolenia po sezonie ma być potem blokowane.
+
+**Warunek powrotu:** zadanie zakupu pozwoleń (etap 4.2) albo wcześniejsza potrzeba operatora.

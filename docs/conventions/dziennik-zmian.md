@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w modelach z traitem `LogsActivity`
 (`Spatie\Activitylog\Models\Concerns\LogsActivity`) i w `config/activitylog.php`.
 
-Zadania źródłowe: 010, 020, 021, 039, 054, 056.
+Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057.
 
 ---
 
@@ -61,7 +61,10 @@ Zadania źródłowe: 010, 020, 021, 039, 054, 056.
   Wzorce: wymagane cechy usługi (`AdditionalServiceSync::syncRequiredAttributes()`), odpięcie
   usługi przy zmianie zasięgu (`AdditionalService::dropPins()`) oraz przypięcie i odpięcie akcją
   zbiorczą (`AdditionalServiceSync::pin()`/`unpin()` — wpis na stanowisku, tylko przy zmianie),
-  zadanie 020.
+  zadanie 020; zakres łowisk pozwolenia długookresowego (`LongTermPermitScope::sync()` — wpis `updated`
+  na pozwoleniu pod kluczem `fisheries`, lista ID z łowiskami usuniętymi miękko, tylko przy zmianie; zadanie 057).
+- Kolumny pozwolenia długookresowego (`name`, `is_for_child`, `organization_id` i pozostałe z `$fillable`)
+  logują się automatycznie.
 - **Nowe modele z danymi operatora dostają `LogsActivity`** z `getActivitylogOptions()` wg §1 —
   tak jest przy `Document` i `DocumentTemplate` (zadanie 021): dziennik pokazuje, kto zapisał wersję
   dokumentu. Wariant językowy wersji (`DocumentTranslation`, zadanie 049) — tak samo.

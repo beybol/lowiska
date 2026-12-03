@@ -8,7 +8,6 @@ use App\Filament\Resources\PositionGroupResource\Pages\EditPositionGroup;
 use App\Filament\Resources\PositionGroupResource\Pages\ListPositionGroups;
 use App\Models\AdditionalService;
 use App\Models\Fishery;
-use App\Models\LongTermPermit;
 use App\Models\Position;
 use App\Models\PositionGroup;
 use App\Models\User;
@@ -167,19 +166,17 @@ test('the duplicate guard names the offending labels instead of failing on a dat
         ->toContain('usuniętych miękko');
 });
 
-test('existing links to permits and services survive the new columns', function () {
+// Powiązanie stanowisko ↔ pozwolenie zniknęło w zadaniu 057 (R2) — zostaje sprawdzenie usług.
+test('existing links to services survive the new columns', function () {
     [, $fishery] = ownerWithFisheryForGroups();
     $position = Position::factory()->create(['fishery_id' => $fishery->id]);
-    $permit = LongTermPermit::factory()->create(['fishery_id' => $fishery->id]);
     $service = AdditionalService::factory()->create(['fishery_id' => $fishery->id]);
 
-    $position->longTermPermits()->attach($permit->id);
     $position->additionalServices()->attach($service->id, ['is_required' => true]);
 
     $fresh = $position->fresh();
 
-    expect($fresh->longTermPermits)->toHaveCount(1)
-        ->and($fresh->additionalServices)->toHaveCount(1)
+    expect($fresh->additionalServices)->toHaveCount(1)
         ->and($fresh->additionalServices->first()->pivot->is_required)->toBeTruthy();
 });
 
