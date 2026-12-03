@@ -63,27 +63,29 @@ przed zadaniami etapu 4, które go potrzebują ([ADR-030](../adr/ADR-030-wlascic
 
 ## Kryteria akceptacji
 
-- [ ] Każde łowisko i każda firma mają `organization_id`; po migracji operator widzi w panelu dokładnie
+- [x] Każde łowisko i każda firma mają `organization_id`; po migracji operator widzi w panelu dokładnie
       te same łowiska, firmy i rekordy podrzędne co przed nią — z wyjątkiem łowisk niespójnych ze swoją
       firmą (`fisheries.user_id` ≠ `companies.user_id`), które trafiają do organizacji firmy (R9).
-- [ ] Wszystkie scenariusze `tests/Feature/FisheryOwnershipTest.php` (zadanie 054) przechodzą po
+- [x] Wszystkie scenariusze `tests/Feature/FisheryOwnershipTest.php` (zadanie 054) przechodzą po
       przepisaniu asercji z `user_id` na `organization_id` — zachowanie z 054 się nie zmienia (R9).
-- [ ] Łowisko, którego firmę usunięto, zachowuje organizację i jest dalej widoczne dla jej operatora (R10).
-- [ ] Żadna polityka, `FisheryAccess` ani zakres `forCurrentUser()` nie porównuje już `fisheries.user_id`
+- [x] Łowisko, którego firmę usunięto, zachowuje organizację i jest dalej widoczne dla jej operatora (R10).
+- [x] Żadna polityka, `FisheryAccess` ani zakres `forCurrentUser()` nie porównuje już `fisheries.user_id`
       ani `companies.user_id`; sprawdzenie dostępu ma jeden dom.
-- [ ] Operator nie widzi ani nie edytuje łowisk, firm i rekordów podrzędnych innej organizacji
+- [x] Operator nie widzi ani nie edytuje łowisk, firm i rekordów podrzędnych innej organizacji
       (testy negatywne wg `autoryzacja.md` §4 — zepsuta bramka czerwieni test).
-- [ ] Hak modelu `Fishery` wyznacza `organization_id` z firmy; wartość przysłana od klienta nie ma wpływu.
-- [ ] Pierwsza firma operatora tworzy organizację; kolejne firmy trafiają do tej samej.
-- [ ] Łowisko utworzone przez admina dla firmy operatora jest widoczne dla tego operatora.
-- [ ] Admin wybierający w formularzu firmy konto bez organizacji zakłada mu organizację; konto
+- [x] Hak modelu `Fishery` wyznacza `organization_id` z firmy; wartość przysłana od klienta nie ma wpływu.
+- [x] Pierwsza firma operatora tworzy organizację; kolejne firmy trafiają do tej samej.
+- [x] Łowisko utworzone przez admina dla firmy operatora jest widoczne dla tego operatora.
+- [x] Admin wybierający w formularzu firmy konto bez organizacji zakłada mu organizację; konto
       z organizacją dostaje firmę w tej samej organizacji.
-- [ ] Kolumn `fisheries.user_id` i `companies.user_id` nie ma; `down` migracji odtwarza je
+- [x] Kolumn `fisheries.user_id` i `companies.user_id` nie ma; `down` migracji odtwarza je
       z właściciela organizacji.
-- [ ] Sprawdzenie dostępu nie robi zapytania na każdy wiersz tabeli (członkostwa pamiętane na
+      Sprawdzone na bazie roboczej (migrate → rollback → migrate): `down()` odtwarza kolumny i klucze obce;
+      łowisko poprawione przez korektę R9 wraca z właścicielem firmy, nie z dawnym `user_id` (świadomie).
+- [x] Sprawdzenie dostępu nie robi zapytania na każdy wiersz tabeli (członkostwa pamiętane na
       instancji `User` — R6); tabele zasobów podrzędnych bez N+1.
-- [ ] PHPStan bez nowych wpisów w baseline.
-- [ ] Zielony pełny pakiet testów (T3) i Pint.
+- [x] PHPStan bez nowych wpisów w baseline.
+- [x] Zielony pełny pakiet testów (T3) i Pint.
 
 ## Zakres testów
 
