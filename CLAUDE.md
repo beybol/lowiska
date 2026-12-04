@@ -268,7 +268,7 @@ wersji wymaga zmiany wszystkich naraz **oraz przegenerowania baseline'u**:
 | # | Plik | Wpis |
 |---|---|---|
 | 1 | `Dockerfile` | `php:8.4-cli-bookworm`, `dunglas/frankenphp:1-php8.4` |
-| 2 | `composer.json` | `config.platform.php` (dziś `8.4.24`) |
+| 2 | `composer.json` | `config.platform.php` (dziś `8.4.28`) |
 | 3 | `phpstan.neon` | `phpVersion` (dziś `80400`) |
 | 4 | `.github/workflows/deploy.yml` | krok `shivammathur/setup-php` |
 
@@ -276,7 +276,7 @@ Powód dla pozycji 2: Composer rozwiązuje zależności wobec wersji PHP **inter
 akurat działa**, nie wobec `require.php` — bez `config.platform` lock potrafi zawierać pakiety
 niewdrażalne w kontenerze (wywróciło to pierwsze wdrożenie bramki w bliźniaczym projekcie).
 
-⚠️ **`config.platform.php` trzyma PEŁNĄ wersję z łatką (`8.4.24`), nie sam próg `8.4.0`** —
+⚠️ **`config.platform.php` trzyma PEŁNĄ wersję z łatką (`8.4.28`), nie sam próg `8.4.0`** —
 i to jest świadome (zadanie 009). Zaniżony pin nie jest „bezpieczniejszy": blokuje pakiety
 wymagające nowszej łatki (`symfony/*` 8.1 wymaga ≥ 8.4.1), więc lock cicho zostaje na starszych
 wersjach, których `composer outdated` nie umie wytłumaczyć. Wartość ma odpowiadać temu, co

@@ -8,6 +8,11 @@
 # ---------------------------------------------------------------------------
 FROM php:8.4-cli-bookworm AS base
 
+# Ta sama bramka minimalnej wersji PHP co w celu `prod` — bez niej obraz deweloperski zbudowany ze starego
+# obrazu bazowego w cache'u zostawał po cichu na PHP bez łatek (było 8.4.26 przy progu 8.4.27).
+RUN php -r 'exit(version_compare(PHP_VERSION, "8.4.28", ">=") ? 0 : 1);' \
+    || { echo "PHP $(php -r 'echo PHP_VERSION;') < 8.4.28 — obraz bazowy bez łatki bezpieczeństwa" >&2; exit 1; }
+
 COPY --from=mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
 
 # soap jest wymagany przez gusapi/gusapi (CSOService), reszta to zestaw
@@ -107,11 +112,11 @@ CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
 # ---------------------------------------------------------------------------
 FROM dunglas/frankenphp:1-php8.4 AS prod
 
-# Minimalna wersja PHP z łatkami bezpieczeństwa (php2shell, CVE-2026-109618/109619 —
-# 8.4.27, 2026-10-21). Bez tej bramki przebudowa mogłaby po cichu zostać na starym PHP
-# (obraz bazowy z poprzednią łatką). Przy kolejnej krytycznej łatce PHP podnieś numer tutaj.
-RUN php -r 'exit(version_compare(PHP_VERSION, "8.4.27", ">=") ? 0 : 1);' \
-    || { echo "PHP $(php -r 'echo PHP_VERSION;') < 8.4.27 — obraz bazowy bez łatki bezpieczeństwa" >&2; exit 1; }
+# Minimalna wersja PHP z łatkami bezpieczeństwa (8.4.28, 2026-11-19: m.in. CVE-2026-115560, CVE-2026-129289,
+# CVE-2026-129496; wcześniej 8.4.27 — php2shell, CVE-2026-109618/109619). Bez tej bramki przebudowa mogłaby po cichu zostać na starym PHP
+# (obraz bazowy z poprzednią łatką). Przy kolejnej krytycznej łatce PHP podnieś numer tutaj I w etapie `base`.
+RUN php -r 'exit(version_compare(PHP_VERSION, "8.4.28", ">=") ? 0 : 1);' \
+    || { echo "PHP $(php -r 'echo PHP_VERSION;') < 8.4.28 — obraz bazowy bez łatki bezpieczeństwa" >&2; exit 1; }
 
 COPY --from=mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer

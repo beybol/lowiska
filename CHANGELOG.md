@@ -50,6 +50,10 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Rejestracja w portalu dostała limit liczby prób.
 - biblioteka składania wiadomości e-mail zaktualizowana do wersji z poprawką podatności, przez którą do wysyłanej
   wiadomości dało się wstrzyknąć dodatkowe nagłówki (CVE-2026-45070)
+- PHP zaktualizowany do wersji 8.4.28 z poprawkami krytycznych podatności (m.in. zdalnego wykonania kodu
+  przez obsługę sesji i stref czasowych — CVE-2026-115560, CVE-2026-129496).
+- Zaktualizowane biblioteki aplikacji (framework, panele administracyjne, komponenty obsługi żądań, tras, poczty
+  i oczyszczania treści HTML) do wersji z poprawkami zgłoszonych podatności.
 
 ### Poprawione
 - Administrator mógł utworzyć łowisko w panelu administratora dla dowolnej firmy — wcześniej zapis kończył

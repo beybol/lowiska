@@ -71,12 +71,14 @@ function panelLoginOverHttp(string $email, string $password, array $server, stri
 
     $component = $response->json('components.0');
     $errors = json_decode($component['snapshot'], true)['memo']['errors'] ?? [];
-    $dispatched = array_column($component['effects']['dispatches'] ?? [], 'name');
 
     return [
         'failed' => isset($errors['data.email']),
         // Limit Filamenta i limit konta kończą się tym samym: powiadomieniem, bez błędu formularza.
-        'throttled' => $errors === [] && in_array('notificationsSent', $dispatched, true),
+        // ⚠️ Od Filamenta 5.12 powiadomienie nie jest zdarzeniem `notificationsSent` w `effects.dispatches`:
+        // trafia do skrzynki (`NotificationMailbox`), a odpowiedź Livewire niesie identyfikator partii
+        // w nagłówku `X-Filament-Notifications` i w polu `filamentNotificationBatch`.
+        'throttled' => $errors === [] && filled($response->headers->get('X-Filament-Notifications')),
         'redirected' => false,
     ];
 }

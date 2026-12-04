@@ -22,6 +22,9 @@ vendor
 # Build artifacts — wchodzą z etapu `assets`
 public/build
 public/hot
+# Dowiązanie z `storage:link` utworzone w kontenerze deweloperskim (ścieżka bezwzględna z kontenera) —
+# lokalnie psuło kontekst budowania (`invalid file request public/storage`); prod trzyma pliki w GCS.
+public/storage
 
 # Development tools
 .vscode

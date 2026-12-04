@@ -112,25 +112,27 @@ To pierwsze zadanie etapu 4.1; buduje na organizacji z zadania 056.
 ## Kryteria akceptacji
 
 - [x] Makieta zaakceptowana przez autora przed `/implement-task` (03.12.2026, R8).
-- [ ] Pozwolenie zwykłe i pozwolenie na wiele łowisk tworzy się z tego samego formularza; oba widać
+- [x] Pozwolenie zwykłe i pozwolenie na wiele łowisk tworzy się z tego samego formularza; oba widać
       w każdym objętym łowisku.
-- [ ] Zakres nie może zawierać łowiska innej organizacji — także przy podmienionym stanie komponentu
+- [x] Zakres nie może zawierać łowiska innej organizacji — także przy podmienionym stanie komponentu
       (test negatywny).
-- [ ] Formularz nie pozwala zapisać pustego zakresu; bieżącego łowiska nie da się odznaczyć — także
+- [x] Formularz nie pozwala zapisać pustego zakresu; bieżącego łowiska nie da się odznaczyć — także
       przy podmienionym stanie komponentu (reguła po stronie serwera).
-- [ ] Usunięcie ostatniego łowiska zakresu dezaktywuje pozwolenie i ukrywa je z list.
-- [ ] Migracja przenosi istniejące pozwolenia bez utraty; wiersze `additional_service_long_term_permit`
+- [x] Usunięcie ostatniego łowiska zakresu dezaktywuje pozwolenie i ukrywa je z list.
+- [x] Migracja przenosi istniejące pozwolenia bez utraty; wiersze `additional_service_long_term_permit`
       przeżywają migrację (G13).
-- [ ] `long_term_permit_position` i pole w formularzu stanowiska nie istnieją.
-- [ ] Listy bez N+1 (eager-load zakresu i organizacji).
-- [ ] Pozwolenie, którego wszystkie łowiska usunięto miękko, znika z list i plakietek; po przywróceniu
+      _Baza robocza `lowiska` (03.12.2026): migrate → rollback → migrate; oba pozwolenia z organizacją, nazwą
+      i jednym łowiskiem w zakresie; `down()` odtwarza `fishery_id`, a `long_term_permit_position` wraca pusta (R2)._
+- [x] `long_term_permit_position` i pole w formularzu stanowiska nie istnieją.
+- [x] Listy bez N+1 (eager-load zakresu i organizacji).
+- [x] Pozwolenie, którego wszystkie łowiska usunięto miękko, znika z list i plakietek; po przywróceniu
       łowiska wraca z niezmienionym `is_active` (R3).
-- [ ] Łowisko-kontekst spoza zakresu edytowanego pozwolenia albo cudze łowisko w `?fishery` daje 404,
+- [x] Łowisko-kontekst spoza zakresu edytowanego pozwolenia albo cudze łowisko w `?fishery` daje 404,
       także w żądaniu zapisu (R-B1, test negatywny).
-- [ ] Zmiana zakresu zostawia wpis w dzienniku pozwolenia; zapis bez zmiany zakresu — nie.
-- [ ] Cena zapisana jako liczba i wyświetlana przez `AmountFormatter` w obu językach (R1); puste pole
+- [x] Zmiana zakresu zostawia wpis w dzienniku pozwolenia; zapis bez zmiany zakresu — nie.
+- [x] Cena zapisana jako liczba i wyświetlana przez `AmountFormatter` w obu językach (R1); puste pole
       limitu zapisuje `NULL`, `0` jest odrzucane (R5).
-- [ ] Zielony pełny pakiet testów (T3) i Pint.
+- [x] Zielony pełny pakiet testów (T3) i Pint.
 
 ## Zakres testów
 
