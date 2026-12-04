@@ -1,11 +1,12 @@
 ---
-description: Pełny pakiet testów + przegląd zmienionego kodu wg frameworka projektu (osobny agent na Opus) + testy mutacyjne Pesta i security-review uruchamiane sekwencyjnie — z potwierdzeniem przed i po każdym etapie.
+description: Analiza statyczna (PHPStan ze złożonością kognitywną) + pełny pakiet testów z raportem CRAP + przegląd zmienionego kodu wg frameworka projektu (osobny agent na Opus) + testy mutacyjne Pesta i security-review uruchamiane sekwencyjnie — z potwierdzeniem przed i po każdym etapie.
 argument-hint: "[commit-sha] [--security|--no-security]"
 ---
 
 # /review-implementation — przegląd zmienionego kodu
 
-Orchestrujesz **przegląd zmian w trzech krokach**: Krok 1 (pełny pakiet testów), Krok 2
+Orchestrujesz **przegląd zmian w trzech krokach**: Krok 1 (analiza statyczna ze złożonością
+kognitywną + pełny pakiet testów z raportem CRAP), Krok 2
 (przegląd wg frameworka) i Krok 3 (testy mutacyjne + security-review, uruchamiane **sekwencyjnie**,
 każde na osobnej zgodzie). Przed KAŻDYM etapem pytasz użytkownika, czy etap wykonać, czy pominąć.
 Po każdym etapie, jeśli są uwagi, pytasz co z nimi zrobić. **Żaden etap nie jest twardym gate** —
@@ -13,7 +14,8 @@ całość jest doradcza i interaktywna.
 
 Ta komenda jest **miejscem, w którym domyka się zakres testów odroczony w zadaniach**:
 `/implement-task` uruchamia testy w zadeklarowanym tierze (T1/T2/T3 wg `CLAUDE.md`), więc po
-serii drobnych zadań pełny pakiet zwykle nie poszedł ani razu. Stąd Krok 1.
+serii drobnych zadań pełny pakiet zwykle nie poszedł ani razu, a PHPStan lokalnie nie idzie
+w żadnym tierze. Stąd Krok 1.
 
 Argumenty (`$ARGUMENTS`):
 - opcjonalny `<commit-sha>` (pierwszy argument niebędący flagą) → pliki z tego commita,
@@ -115,32 +117,74 @@ Każdy z powyższych zestawów przepuść przez ten sam filtr:
 
 ---
 
-## Krok 1 — Etap „Pełny pakiet testów"
+## Krok 1 — Etap „Analiza statyczna + pełny pakiet testów”
 
-Ten etap idzie **przed** przeglądem kodu celowo: przegląd na czerwonym pakiecie generuje uwagi
-do kodu, który i tak trzeba ruszyć, a część uwag bywa echem realnej awarii.
+Ten etap domyka **mechaniczne bramki, które lokalny workflow pomija**: PHPStan (z regułą złożoności
+kognitywnej) nie idzie lokalnie w żadnym tierze zadań, a pełny pakiet — tylko w zadeklarowanym tierze.
+Etap idzie **przed** przeglądem kodu celowo: przegląd na czerwonym kodzie generuje uwagi do kodu,
+który i tak trzeba ruszyć. **PHPStan leci pierwszy** — deterministyczny, sekundowy, nie dotyka bazy.
 
-1. **Zapytaj przed etapem** (`AskUserQuestion`): „Uruchomić **pełny pakiet testów**, czy pominąć?"
-   → **Uruchom** / **Pomiń**. W opisie opcji podaj kontekst, który pomoże wybrać:
-   - jeśli wiadomo (z rozmowy albo z sekcji `## Zakres testów` implementowanych zadań), że
-     ostatnie zadania szły w tierze **T1/T2** → zaznacz, że **pełny pakiet nie był uruchamiany**,
-     i postaw **Uruchom** jako rekomendację;
-   - jeśli ostatnie zadanie miało tier **T3** i przeszło na zielono, albo użytkownik odpalił
-     pakiet ręcznie → zaznacz to i uczciwie postaw **Pomiń** jako sensowną opcję.
-   Pominąć → zapamiętaj `testy: pominięte (powód)`, przejdź do Kroku 2.
-2. Uruchom:
+### Krok 1A — Analiza statyczna (PHPStan + złożoność kognitywna)
+
+1. **Kiedy proponować** — gdy w przeglądanym zestawie jest jakikolwiek plik `*.php` albo zmienił się
+   `phpstan.neon` / `phpstan-baseline.neon` / `phpstan-complexity-baseline.neon`. Inaczej zapamiętaj
+   `phpstan: pominięte (brak zmian PHP)` i przejdź do 1B.
+2. **Zapytaj** (`AskUserQuestion`): „Uruchomić **PHPStan**, czy pominąć?” → **Uruchom** (rekomendacja,
+   gdy w zestawie jest PHP) / **Pomiń**.
+3. Uruchom:
    ```bash
-   docker compose exec app php artisan test
+   docker compose exec -T app vendor/bin/phpstan analyse --no-progress --memory-limit=1G
    ```
-3. **Zielono** → powiedz to (liczba testów/asercji) i przejdź do Kroku 2.
-4. **Czerwono** → pokaż failujące testy i **zapytaj**: „Pakiet jest czerwony — co dalej?"
-   - **Napraw teraz** (rekomendacja) → napraw przyczynę, uruchom pakiet ponownie, dopiero
-     potem Krok 2.
+4. **`[OK] No errors`** → powiedz to i przejdź do 1B.
+5. **Błędy** → pokaż je i **zapytaj**: „PHPStan jest czerwony — co dalej?”
+   - **Napraw teraz** (rekomendacja) → napraw, uruchom PHPStan ponownie, dopiero potem 1B.
+     ⚠️ Baseline'y **nigdy nie są regenerowane hurtem** — tylko punktowo zmniejszane.
+     Gdy błąd żyje w pliku, który się **przeniósł**, popraw **ścieżkę** istniejącego wpisu, nie dopisuj drugiego.
+     ⚠️ **Złożoność kognitywna** (`complexity.functionLike` / `complexity.classLike`, progi metoda 15 /
+     klasa 80): wpisy w `phpstan-complexity-baseline.neon` niosą **dokładną wartość**, więc to
+     prawdziwy ratchet. **Wzrost** ponad zamrożoną wartość = nowy błąd → naprawa to uproszczenie kodu
+     (wydzielenie metody / klasy), **nie** podbicie liczby we wpisie; „Kontynuuj mimo to” tylko za jawną
+     zgodą autora. **Spadek** = wpis „was not matched” → zmniejsz liczbę we wpisie (albo usuń wpis, gdy
+     próg nie jest już przekroczony) — ratchet się zaciska, to nie awaria.
+   - **Nowe zadanie** → `docs/tasks/…`, jeśli naprawa przerasta punktową.
+   - **Kontynuuj mimo to** → zapamiętaj czerwony stan i powtórz go w podsumowaniu (Krok 4).
+   - **Przerwij** → zakończ komendę, zostawiając naprawę użytkownikowi.
+
+### Krok 1B — Pełny pakiet testów z raportem CRAP
+
+Pakiet idzie **z pokryciem i raportem crap4j zamiast** zwykłego przebiegu — jeden przebieg daje i wynik
+testów, i CRAP. CRAP = złożoność² × (1 − pokrycie)³ + złożoność: wysoki dla kodu rozgałęzionego **i**
+słabo pokrytego, czyli najryzykowniejszego do zmiany. Metryka jest **doradcza** — niczego nie blokuje.
+
+1. **Zapytaj** (`AskUserQuestion`): „Uruchomić **pełny pakiet testów** (z raportem CRAP), czy pominąć?”
+   → **Uruchom** / **Pomiń**. W opisie opcji podaj kontekst: jeśli ostatnie zadania szły w tierze
+   **T1/T2** → pełny pakiet nie był uruchamiany, rekomendacja **Uruchom**; jeśli ostatnie zadanie miało
+   **T3** i przeszło na zielono → uczciwie postaw **Pomiń** jako sensowną opcję.
+   Pominąć → zapamiętaj `testy: pominięte (powód)`, przejdź do Kroku 2.
+2. **Sterownik pokrycia — miękki gate**: `docker compose exec -T app php -m | grep -iE 'pcov|xdebug'`. Brak → uruchom zwykły
+   `docker compose exec -T app php artisan test`, zapamiętaj `crap: pominięte (brak sterownika pokrycia)` i powiedz to w podsumowaniu.
+3. Uruchom (przebieg zwykle przekracza timeout narzędzia — puść go w tło i poczekaj na powiadomienie):
+   ```bash
+   docker compose exec -T app php artisan test --coverage-crap4j=storage/framework/testing/crap4j.xml
+   ```
+   Po dokończonym przebiegu policz raport dla **plików z Kroku 0**:
+   ```bash
+   <lista plików z Kroku 0> | docker compose exec -T app php scripts/crap-report.php storage/framework/testing/crap4j.xml 30
+   ```
+   Skrypt mapuje ścieżki na klasy przez PSR-4 z `composer.json` i wypisuje metody **zmienionych klas**
+   z CRAP > 30 (metoda · CRAP · złożoność · pokrycie · plik). Raport dotyczy całych klas, nie tylko
+   zmienionych linii, i **nie ma delty** względem stanu sprzed zmian — świadomie: drugi przebieg na
+   starym kodzie kosztowałby tyle co cały pakiet.
+4. **Zielono** → powiedz to (liczba testów/asercji) **i pokaż tabelę CRAP** (albo „brak metod ponad
+   progiem”). Metoda ponad progiem **nie jest błędem** — to wskazówka dla Kroku 2 (gdzie szukać
+   nietestowanych gałęzi) i ewentualny kandydat na zadanie refaktoru. Przejdź do Kroku 2.
+5. **Czerwono** → pokaż failujące testy i **zapytaj**: „Pakiet jest czerwony — co dalej?”
+   - **Napraw teraz** (rekomendacja) → napraw przyczynę, uruchom pakiet ponownie, dopiero potem Krok 2.
    - **Kontynuuj mimo to** → przejdź do Kroku 2, ale **zapamiętaj czerwony stan** i powtórz go
      w podsumowaniu (Krok 4); przekaż też agentowi przeglądu informację, które testy padają.
    - **Przerwij** → zakończ komendę, zostawiając naprawę użytkownikowi.
-5. ⚠️ **Przy powrocie w pętli** (po „Popraw teraz" w Kroku 2 lub 3) pytaj **ponownie**, a
-   domyślną rekomendacją jest wtedy **Uruchom**: poprawki nanoszone w tej komendzie nie mają
+6. ⚠️ **Przy powrocie w pętli** (po „Popraw teraz” w Kroku 2 lub 3) pytaj **ponownie** o oba pod-etapy
+   (1A i 1B), a domyślną rekomendacją jest wtedy **Uruchom**: poprawki nanoszone w tej komendzie nie mają
    zadeklarowanego tieru i mogły ruszyć coś poza przeglądanym zestawem.
 
 ---
@@ -151,7 +195,8 @@ do kodu, który i tak trzeba ruszyć, a część uwag bywa echem realnej awarii.
    na tych N plikach, czy pominąć?" → **Uruchom** / **Pomiń**. Pominąć → Krok 3.
 2. Wywołaj **Agent** tool z `subagent_type: "review-implementation"` (to wymusza Opus przez
    frontmatter agenta — niezależnie od modelu sesji), przekazując w prompcie: listę
-   plików, zakres i — jeśli wiadomo — numer powiązanego zadania. Uruchom **synchronicznie**
+   plików, zakres, — jeśli wiadomo — numer powiązanego zadania **oraz wynik metryk z Kroku 1**
+   (przekroczenia złożoności kognitywnej i tabelę CRAP; agent ich nie liczy sam). Uruchom **synchronicznie**
    (`run_in_background: false`) — potrzebujesz wyniku, zanim zapytasz użytkownika.
 3. Agent zwraca uwagi (jest read-only). Jeśli **brak uwag** → powiedz to i przejdź do Kroku 3.
 4. Jeśli są uwagi → pokaż je i **zapytaj** (`AskUserQuestion`): „Co z uwagami z przeglądu?"
@@ -305,7 +350,12 @@ Zwięźle wypisz: które etapy wykonano/pominięto, ile uwag w każdym i jak je 
 (poprawione / nowe zadanie `NNN` / zapisane do `docs/reviews/<plik>`). Jeśli powstał plik
 raportu — podaj do niego ścieżkę.
 
-⚠️ **Stan pełnego pakietu podaj zawsze i jednoznacznie** — zielony (z liczbą testów), czerwony
-(z listą failujących) albo pominięty (z powodem). To jedyne miejsce w całym workflow, w którym
+**Metryki** — osobny punkt podsumowania: złożoność kognitywna (nowe przekroczenia / zaciśnięty
+ratchet / bez zmian) i tabela CRAP zmienionych klas (albo „brak metod ponad progiem 30”, albo
+`crap: pominięte (powód)`). Doradczo, ale zawsze podane.
+
+⚠️ **Stan PHPStan i pełnego pakietu podaj zawsze i jednoznacznie** — każdy z osobna: zielony
+(PHPStan `[OK]`; pakiet z liczbą testów), czerwony (z listą błędów/failujących) albo pominięty
+(z powodem). To jedyne miejsce w całym workflow, w którym
 odroczone tiery T1/T2 z poszczególnych zadań są domykane; „nie wiadomo" jest tu najgorszą
 możliwą odpowiedzią.

@@ -262,6 +262,15 @@ Trzy warstwy, wszystkie blokujące, opisane w
 ⚠️ **Baseline PHPStana zmniejsza się, nigdy nie jest regenerowany hurtem** — regeneracja ukrywa
 świeżo wprowadzony błąd razem ze starym długiem.
 
+**Złożoność kognitywna** to reguła PHPStana (`tomasvotruba/cognitive-complexity`), progi **metoda 15 /
+klasa 80**. Przekroczenia zastane przy jej włączeniu żyją w osobnym `phpstan-complexity-baseline.neon`
+z **dokładną wartością** — ten sam ratchet: wzrost metody lub klasy ponad zamrożoną wartość czerwieni CI
+(naprawa = uproszczenie kodu, nie podbicie liczby), spadek daje „not matched” (naprawa = zmniejszenie
+wpisu). Migracje są z reguły wyłączone (`phpstan.neon`). Klasy już ponad progiem — m.in.
+`ReservationBooking`, `PortalCalendar`, `ManageCalendar` — **czerwienią CI przy każdym dołożeniu gałęzi**,
+dopóki logika nie zostanie wydzielona. **CRAP** (złożoność × brak pokrycia) jest wyłącznie doradczy:
+liczy go `/review-implementation` (Krok 1B, `scripts/crap-report.php`), bez bramki w CI.
+
 ⚠️ **PHP 8.4 jest przypięte w CZTERECH miejscach i zmienia się wyłącznie razem** — podniesienie
 wersji wymaga zmiany wszystkich naraz **oraz przegenerowania baseline'u**:
 

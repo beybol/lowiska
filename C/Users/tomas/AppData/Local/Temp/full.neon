@@ -1,0 +1,121 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Class cognitive complexity is 135, keep it under 80$#'
+			identifier: complexity.classLike
+			count: 1
+			path: ../../../../../../app/Filament/Resources/FisheryResource/Pages/ManageCalendar.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Filament\\Resources\\FisheryResource\\Pages\\ManageCalendar\:\:restoreWindow\(\)" is 16, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Filament/Resources/FisheryResource/Pages/ManageCalendar.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Filament\\Resources\\FisheryResource\\Pages\\ManageCalendar\:\:selectCell\(\)" is 23, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Filament/Resources/FisheryResource/Pages/ManageCalendar.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Filament\\Resources\\PositionResource\:\:form\(\)" is 17, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Filament/Resources/PositionResource.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Filament\\Resources\\ReservationResource\\ReservationFormQuote\:\:for\(\)" is 22, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Filament/Resources/ReservationResource/ReservationFormQuote.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Http\\Controllers\\SocialAuthController\:\:callback\(\)" is 21, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Http/Controllers/SocialAuthController.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Rules\\RefundTiersAreValid\:\:validate\(\)" is 16, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Rules/RefundTiersAreValid.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Rules\\SalePeriodsDoNotOverlap\:\:validate\(\)" is 16, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Rules/SalePeriodsDoNotOverlap.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Rules\\WholeTermPeriodsFitTheSeason\:\:validate\(\)" is 21, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Rules/WholeTermPeriodsFitTheSeason.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\ConfigurationCollisionService\:\:apply\(\)" is 39, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/ConfigurationCollisionService.php
+
+		-
+			message: '#^Class cognitive complexity is 150, keep it under 80$#'
+			identifier: complexity.classLike
+			count: 1
+			path: ../../../../../../app/Services/PortalCalendar.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\PortalCalendar\:\:stayBars\(\)" is 20, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/PortalCalendar.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\PositionServices\:\:forNights\(\)" is 23, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/PositionServices.php
+
+		-
+			message: '#^Class cognitive complexity is 168, keep it under 80$#'
+			identifier: complexity.classLike
+			count: 1
+			path: ../../../../../../app/Services/ReservationBooking.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\ReservationBooking\:\:write\(\)" is 95, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/ReservationBooking.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\ReservationCalendar\:\:blockBars\(\)" is 21, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/ReservationCalendar.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\ReservationCalendar\:\:grid\(\)" is 23, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/ReservationCalendar.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\SharedFormComponents\:\:fetchDataFromCSO\(\)" is 27, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/SharedFormComponents.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\StayPriceExplanation\:\:of\(\)" is 16, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/StayPriceExplanation.php
+
+		-
+			message: '#^Cognitive complexity for "App\\Services\\StayPricing\:\:breakdown\(\)" is 30, keep it under 15$#'
+			identifier: complexity.functionLike
+			count: 1
+			path: ../../../../../../app/Services/StayPricing.php

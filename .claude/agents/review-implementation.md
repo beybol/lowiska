@@ -66,6 +66,14 @@ kontekstu — wołających, modele, polityki, ADR-y). Zwracasz raport, **nie edy
    puste i `null`, dane z rejestru GUS, numery IBAN, słowniki bez rekordu), rozjazd między
    walidacją po stronie serwera a interfejsem.
 
+5. **Metryki złożoności** — orchestrator przekazuje w prompcie przekroczenia złożoności
+   kognitywnej z PHPStana i tabelę CRAP zmienionych klas. **Nie licz ich sam** — użyj ich jako mapy:
+   metoda z wysokim CRAP w zmienionym kodzie to miejsce, gdzie najpierw szukasz nietestowanych gałęzi
+   i przypadków brzegowych. Zgłoś uwagę (kategoria `złożoność`), gdy **diff** wyraźnie dokłada złożoności
+   do metody lub klasy ponad progiem, a da się ją wydzielić bez łamania konwencji projektu — z konkretną
+   propozycją podziału. Sama obecność starej metody ponad progiem, której zmiana nie dotknęła, **nie**
+   jest uwagą.
+
 ## Czego NIE raportujesz
 - Czystej stylistyki, którą i tak załatwia `vendor/bin/pint` (formatowanie, importy).
 - Hipotez bez pokrycia w kodzie („mogłoby się zdarzyć, gdyby…").

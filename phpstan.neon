@@ -1,9 +1,22 @@
 includes:
     - vendor/larastan/larastan/extension.neon
+    - vendor/tomasvotruba/cognitive-complexity/config/extension.neon
     - phpstan-baseline.neon
+    - phpstan-complexity-baseline.neon
 
 parameters:
     level: 5
+
+    # Złożoność kognitywna: progi metoda 15 (domyślny próg SonarQube), klasa 80
+    # (tylko naprawdę przerośnięte klasy). Przekroczenia zastane przy włączeniu
+    # reguły żyją w OSOBNYM phpstan-complexity-baseline.neon — ten sam ratchet
+    # co phpstan-baseline.neon: wolno mu tylko maleć, nigdy nie jest
+    # regenerowany hurtem. Wpisy niosą dokładną wartość, więc wzrost metody lub
+    # klasy czerwieni CI (naprawa = uproszczenie kodu), a spadek daje „not
+    # matched” (naprawa = zmniejszenie wpisu).
+    cognitive_complexity:
+        function: 15
+        class: 80
 
     paths:
         - app
@@ -21,3 +34,12 @@ parameters:
     #   4. .github/workflows/deploy.yml — krok `shivammathur/setup-php`
     # Zmiana wersji PHP wymaga też PRZEGENEROWANIA phpstan-baseline.neon.
     phpVersion: 80400
+
+    # Migracje są jednorazowe i niezmienne, a PHPStan nazywa ich anonimowe
+    # klasy hashem zależnym od ścieżki pliku — wpis baseline'u dopasowany
+    # w kontenerze nie dopasowałby się na biegaczu CI. Złożoność kognitywna
+    # dotyczy kodu, który się zmienia, więc migracje są z niej wyłączone.
+    ignoreErrors:
+        -
+            identifier: complexity.functionLike
+            path: database/migrations/*
