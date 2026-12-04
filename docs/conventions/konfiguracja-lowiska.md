@@ -323,11 +323,18 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   Filamenta. Formularz: przełącznik „Obejmuje wiele łowisk" (stan formularza, nie kolumna); łowisko-kontekst jest zawsze
   w zakresie i **nie ma go na liście do odznaczenia** — odpina się je z formularza otwartego z innego łowiska zakresu.
   Wyłączenie przełącznika przy innych zaznaczonych łowiskach idzie przez potwierdzenie (akcja `limitScope`). Lista do wyboru
-  to łowiska organizacji (z nazwą firmy), bez usuniętych.
+  to łowiska organizacji (z nazwą firmy), bez usuniętych. **Gdy organizacja ma tylko łowisko-kontekst, przełącznika nie
+  ma** — widoczność liczy się z tej samej listy opcji (`LongTermPermitResource::scopeOptions()`).
+- **Pozwolenia tworzy się i edytuje wyłącznie z poziomu łowiska, w obu panelach** — bez pozycji w menu głównym
+  i bez stron zasobu otwieranych bez `?fishery`.
 - ⚠️ **Pusty zakres jest LICZONY, nie zapisywany.** Wiersze zakresu przeżywają miękkie usunięcie łowiska, a pozwolenie
   bez nieusuniętego łowiska jest nieaktywne i ukryte — przez zakresy `LongTermPermit::withLiveScope()` i `isActive()`, jedyny
   dom tej reguły. `is_active` się nie zmienia; po przywróceniu łowiska pozwolenie wraca. Bez haka przy usuwaniu łowiska.
   `LongTermPermitScope::sync()` zachowuje wiersze łowisk usuniętych miękko — edycja pozwolenia ich nie odpina.
+- ⚠️ **Łowisko, które zmienia organizację, wypada z zakresu pozwoleń poprzedniej** (hak `updated` w `Fishery` →
+  `LongTermPermitScope::detachFromForeignPermits()`, z wpisem w dzienniku pozwolenia; ADR-031, aktualizacja). Niezależnie
+  od tego lista sekcji łowiska i jej plakietka filtrują po `organization_id` łowiska — relacja nie przechodzi przez
+  `forCurrentUser()`.
 - **Aktywność wyłącznie ręczna** — sezon w przeszłości niczego nie wyszarza. Kolejność list: `LongTermPermit::ordered()`
   (aktywne, początek sezonu malejąco, nazwa).
 - **Cena to liczba** (cast `decimal:2`), tekst przez `LongTermPermit::priceLabel()` → `AmountFormatter`
@@ -337,5 +344,5 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
 - **Pozwolenie nie jest powiązane ze stanowiskami** — dawne `long_term_permit_position` usunięto; zastrzeżenia stanowisk
   powstaną w ustawieniach pozwoleń łowiska. `additional_service_long_term_permit` zostaje bez znaczenia do czasu zadania
   o usługach wymagających pozwolenia.
-- Strona łowiska (`ManageLongTermPermits`) i lista admina delegują tabelę i formularz do `LongTermPermitResource`;
+- Strona łowiska (`ManageLongTermPermits`) i lista zasobu (z `?fishery`) delegują tabelę i formularz do `LongTermPermitResource`;
   eager-load `fisheries.currency` jest wymagany (kolumny zakresu i ceny).

@@ -10,8 +10,8 @@ use Filament\Resources\Pages\ListRecords;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Lista pozwoleń: w `/admin` bez `?fishery` — wszystkie pozwolenia (R7, bez filtra po łowisku);
- * z `?fishery` — pozwolenia obejmujące łowisko. W panelu właściciela łowisko jest obowiązkowe.
+ * Samodzielna lista pozwoleń obejmujących łowisko — `?fishery` obowiązkowe w obu panelach. Zapasowy cel
+ * `FisheryNavigation::fisherySectionUrl()`; na co dzień pozwolenia żyją w sub-nawigacji łowiska.
  */
 class ListLongTermPermits extends ListRecords
 {
@@ -27,11 +27,7 @@ class ListLongTermPermits extends ListRecords
     {
         // ⚠️ Przypisanie idzie PO bramce, bo `$fisheryId` jest typowane `?int`, a `request()->get()`
         // daje string — bramka normalizuje wartość i zwraca zweryfikowany `int`.
-        $requested = request()->get('fishery');
-
-        $this->fisheryId = FisheryAccess::isAdminPanel() && blank($requested)
-            ? null
-            : FisheryAccess::assertFisheryAccessOrAbort($requested);
+        $this->fisheryId = FisheryAccess::assertFisheryAccessOrAbort(request()->get('fishery'));
 
         parent::mount();
     }
@@ -52,10 +48,6 @@ class ListLongTermPermits extends ListRecords
         // właściwością Livewire, czyli danymi od klienta.
         /** @var Builder<LongTermPermit> $query */
         $query = parent::getTableQuery();
-
-        if ($this->fisheryId === null && FisheryAccess::isAdminPanel()) {
-            return $query;
-        }
 
         return $query->forFishery(FisheryAccess::assertFisheryAccessOrAbort($this->fisheryId));
     }

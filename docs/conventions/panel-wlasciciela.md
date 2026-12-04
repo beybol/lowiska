@@ -55,7 +55,7 @@ i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
 - **Wszystkie ekrany jednego łowiska — listy i ustawienia — są stronami `FisheryResource`**,
   wypisanymi w `getRecordSubNavigation()`. Pozwolenia długookresowe są tam stroną łowiska, choć pozwolenie
   może obejmować kilka łowisk — lista pokazuje pozwolenia, których zakres obejmuje łowisko, a adres edycji
-  niesie `?fishery` (obowiązkowy w tym panelu; [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11). Operator dostaje **jedną** nawigację, bez
+  niesie `?fishery` (obowiązkowy w obu panelach; [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11). Operator dostaje **jedną** nawigację, bez
   rozróżnienia na „listy" i „konfigurację".
   ⚠️ Kolejność w `getRecordSubNavigation()` jest jedyną definicją kolejności w interfejsie.
   Idzie od tego, co operator ustawia najpierw i najrzadziej zmienia, do tego, co dokłada

@@ -18,7 +18,6 @@ use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\RichEditor;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
@@ -49,11 +48,12 @@ class LongTermPermitResource extends Resource
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-identification';
 
     /**
-     * W panelu właściciela pozwolenia żyją w sub-nawigacji łowiska; w `/admin` lista wszystkich (R7).
+     * Pozwolenia tworzy się i edytuje wyłącznie z poziomu łowiska (sub-nawigacja) — w obu panelach,
+     * bez pozycji w menu głównym (decyzja autora, 04.12.2026).
      */
     public static function shouldRegisterNavigation(): bool
     {
-        return FisheryAccess::isAdminPanel();
+        return false;
     }
 
     public static function form(Schema $schema): Schema
@@ -121,24 +121,12 @@ class LongTermPermitResource extends Resource
     private static function scopeFields(): array
     {
         return [
-            // Administrator tworzący pozwolenie bez łowiska w adresie wybiera je najpierw (R7) —
-            // wyznacza organizację i listę łowisk zakresu. Strona i tak weryfikuje je przy zapisie.
-            Select::make(LongTermPermitScope::CONTEXT)
-                ->label(__('Fishery'))
-                ->options(fn (): array => self::fisheryOptions(
-                    Fishery::query()->when(! FisheryAccess::isAdminPanel(), fn (Builder $query) => $query->forCurrentUser()),
-                ))
-                ->searchable()
-                ->required()
-                ->live()
-                ->afterStateUpdated(fn (Set $set) => $set(LongTermPermitScope::FIELD, []))
-                ->visible(fn (Component $livewire): bool => self::choosesFishery($livewire)),
-            Hidden::make(LongTermPermitScope::CONTEXT)
-                ->visible(fn (Component $livewire): bool => ! self::choosesFishery($livewire)),
+            Hidden::make(LongTermPermitScope::CONTEXT),
             Toggle::make(LongTermPermitScope::TOGGLE)
                 ->label(__('Covers multiple fisheries'))
                 ->live()
-                ->visible(fn (Get $get): bool => filled($get(LongTermPermitScope::CONTEXT)))
+                // Właściciel z jednym łowiskiem nie ma czego dołączyć — przełącznik znika (decyzja autora, 04.12.2026).
+                ->visible(fn (Get $get, ?LongTermPermit $record): bool => self::scopeOptions($get, $record) !== [])
                 // R6: wyłączenie przy innych zaznaczonych łowiskach wymaga potwierdzenia — przełącznik
                 // wraca do „włączony", a decyzję podejmuje akcja strony `limitScope`.
                 ->afterStateUpdated(function (?bool $state, Get $get, Set $set, Component $livewire): void {
@@ -150,22 +138,12 @@ class LongTermPermitResource extends Resource
             Text::make(fn (Get $get): string => self::contextSummary($get))
                 ->visible(fn (Get $get): bool => filled($get(LongTermPermitScope::CONTEXT))),
             CheckboxList::make(LongTermPermitScope::FIELD)
-                ->label(fn (Get $get): string => filled($get(LongTermPermitScope::CONTEXT))
-                    ? __('Other fisheries')
-                    : __('Fisheries'))
+                ->label(__('Other fisheries'))
                 ->options(fn (Get $get, ?LongTermPermit $record): array => self::scopeOptions($get, $record))
-                ->required(fn (Get $get): bool => blank($get(LongTermPermitScope::CONTEXT)))
                 ->helperText(__('The permit will be visible and editable in every selected fishery.'))
-                ->visible(fn (Get $get): bool => blank($get(LongTermPermitScope::CONTEXT)) || (bool) $get(LongTermPermitScope::TOGGLE))
+                ->visible(fn (Get $get): bool => (bool) $get(LongTermPermitScope::TOGGLE))
                 ->columns(2),
         ];
-    }
-
-    public static function choosesFishery(Component $livewire): bool
-    {
-        return FisheryAccess::isAdminPanel()
-            && property_exists($livewire, 'choosesFishery')
-            && $livewire->choosesFishery === true;
     }
 
     /**
@@ -185,7 +163,7 @@ class LongTermPermitResource extends Resource
     /**
      * @return array<int, string>
      */
-    private static function scopeOptions(Get $get, ?LongTermPermit $record): array
+    public static function scopeOptions(Get $get, ?LongTermPermit $record): array
     {
         $organizationId = self::scopeOrganizationId($get, $record);
 
@@ -269,7 +247,7 @@ class LongTermPermitResource extends Resource
                     ->label(__('Is active')),
             ])
             ->recordActions([RowActions::menu([
-                // Edycja niesie łowisko-kontekst listy — w panelu właściciela jest obowiązkowy (R-B1).
+                // Edycja niesie łowisko-kontekst listy — obowiązkowy w obu panelach (R-B1).
                 EditAction::make()
                     ->url(fn (LongTermPermit $record, Component $livewire): string => self::getUrl('edit', array_filter([
                         'record' => $record,

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\PriceRuleKind;
 use App\Enums\SaleMode;
 use App\Services\FisheryImages;
+use App\Services\LongTermPermitScope;
 use App\Services\PortalSlugs;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -126,6 +127,14 @@ class Fishery extends Model implements HasMedia
 
             if ($organizationId !== null) {
                 $fishery->organization_id = $organizationId;
+            }
+        });
+
+        // ⚠️ Łowisko, które zmieniło organizację, wypada z zakresu pozwoleń poprzedniej
+        // (konfiguracja-lowiska.md §11) — zakres pozwolenia nie wychodzi poza jego organizację.
+        static::updated(function (Fishery $fishery): void {
+            if ($fishery->wasChanged('organization_id')) {
+                LongTermPermitScope::detachFromForeignPermits($fishery);
             }
         });
     }

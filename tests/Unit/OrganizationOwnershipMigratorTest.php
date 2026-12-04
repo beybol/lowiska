@@ -65,3 +65,18 @@ test('records without an account get their own organization without members', fu
     expect($plan['fisheries'])->toBe([100 => 'company:1', 101 => 'fishery:101']);
     expect($plan['mismatched_fisheries'])->toBe([]);
 });
+
+test('a fishery pointing at a missing company keeps the organization of its account, the next ones are still planned', function () {
+    $plan = OrganizationOwnershipMigrator::plan(
+        companies: [['id' => 1, 'user_id' => 10]],
+        fisheries: [
+            ['id' => 100, 'user_id' => 10, 'company_id' => 1],
+            ['id' => 101, 'user_id' => 30, 'company_id' => 999],
+            ['id' => 102, 'user_id' => 10, 'company_id' => 1],
+        ],
+    );
+
+    expect($plan['fisheries'])->toBe([100 => 'user:10', 101 => 'user:30', 102 => 'user:10']);
+    expect($plan['organizations'])->toBe(['user:10' => 10, 'user:30' => 30]);
+    expect($plan['mismatched_fisheries'])->toBe([]);
+});

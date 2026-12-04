@@ -21,7 +21,7 @@ class EditLongTermPermit extends EditRecord
     protected static string $resource = LongTermPermitResource::class;
 
     /**
-     * Łowisko z `?fishery`, zweryfikowane w `mount()` (dostęp + bieżący zakres). Pusty wyłącznie w `/admin`.
+     * Łowisko z `?fishery`, zweryfikowane w `mount()` (dostęp + bieżący zakres). Obowiązkowe w obu panelach.
      * Przy zapisie liczy się wartość z pola formularza, ponownie zweryfikowana.
      */
     public ?int $contextFisheryId = null;
@@ -39,15 +39,11 @@ class EditLongTermPermit extends EditRecord
 
     /**
      * ⚠️ R-B1 warstwa 2: łowisko-kontekst to dane od klienta — przechodzi przez bramkę dostępu i musi
-     * należeć do BIEŻĄCEGO zakresu pozwolenia, inaczej 404. W panelu właściciela jest obowiązkowe;
-     * w `/admin` edycja bez łowiska jest dozwolona (R7).
+     * należeć do BIEŻĄCEGO zakresu pozwolenia, inaczej 404. Obowiązkowe w obu panelach — pozwolenia
+     * edytuje się wyłącznie z poziomu łowiska.
      */
-    private static function verifiedContext(LongTermPermit $permit, mixed $fisheryId): ?int
+    private static function verifiedContext(LongTermPermit $permit, mixed $fisheryId): int
     {
-        if (blank($fisheryId) && FisheryAccess::isAdminPanel()) {
-            return null;
-        }
-
         $fisheryId = FisheryAccess::assertFisheryAccessOrAbort(is_numeric($fisheryId) ? $fisheryId : 'invalid');
 
         if (! LongTermPermitScope::covers($permit, $fisheryId)) {

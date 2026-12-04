@@ -29,7 +29,8 @@ final class LongTermPermitScope
 
     /**
      * Zakres do zapisu: łowisko-kontekst zawsze, pozostałe — tylko przy włączonym przełączniku.
-     * Bez kontekstu (edycja w `/admin`) zakresem są wybrane łowiska.
+     * Bez kontekstu zakresem są wybrane łowiska — gałąź obronna: strony zasobu zawsze niosą
+     * zweryfikowany kontekst (bez `?fishery` dają 404 w obu panelach).
      *
      * ⚠️ Wartości nieliczbowe przechodzą dalej nietknięte, żeby odrzuciła je reguła — nie znikają po cichu.
      *
@@ -103,6 +104,31 @@ final class LongTermPermitScope
     }
 
     /**
+     * Odpina łowisko od pozwoleń INNEJ organizacji niż jego własna — wołane, gdy łowisko zmienia
+     * organizację (przepięcie firmy albo zmiana firmy łowiska). Zakres pozwolenia nie może wychodzić
+     * poza organizację-właściciela (ADR-031, aktualizacja): inaczej nowy właściciel widziałby cudze
+     * pozwolenie w sekcji łowiska, a stary nie mógłby zapisać pozwolenia z łowiskiem, którego nie ma
+     * na liście opcji. Pozwolenie, któremu nie zostało żadne łowisko, znika z list (pusty zakres).
+     */
+    public static function detachFromForeignPermits(Fishery $fishery): void
+    {
+        $foreign = LongTermPermit::query()
+            ->whereIn('id', DB::table('fishery_long_term_permit')
+                ->where('fishery_id', $fishery->getKey())
+                ->select('long_term_permit_id'))
+            ->where('organization_id', '!=', $fishery->organization_id)
+            ->get();
+
+        foreach ($foreign as $permit) {
+            $before = self::storedFisheryIds($permit);
+            $after = array_values(array_filter($before, fn (int $id): bool => $id !== (int) $fishery->getKey()));
+
+            $permit->fisheries()->detach($fishery->getKey());
+            self::logScopeChange($permit, $before, $after);
+        }
+    }
+
+    /**
      * Zapisuje zakres i — gdy się zmienił — zostawia wpis `updated` w dzienniku pozwolenia.
      *
      * ⚠️ Wiersze łowisk usuniętych miękko ZOSTAJĄ, choć formularz ich nie pokazuje: inaczej edycja
@@ -128,7 +154,15 @@ final class LongTermPermitScope
         }
 
         $permit->fisheries()->sync($after);
+        self::logScopeChange($permit, $before, $after);
+    }
 
+    /**
+     * @param  list<int>  $before
+     * @param  list<int>  $after
+     */
+    private static function logScopeChange(LongTermPermit $permit, array $before, array $after): void
+    {
         activity()
             ->performedOn($permit)
             ->event('updated')

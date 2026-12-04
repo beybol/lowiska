@@ -193,9 +193,9 @@ Pozwolenie należy do **organizacji** (`organization_id`) i obejmuje **zakres** 
    `scopeToOwnedFisheries()` — pozwolenie nie ma kolumny `fishery_id`.
 2. **Łowisko-kontekst** (`?fishery`) to dane od klienta: na tworzeniu i edycji przechodzi przez
    `assertFisheryAccessOrAbort()`, a w edycji musi dodatkowo należeć do **bieżącego** zakresu pozwolenia
-   (`LongTermPermitScope::covers()`), inaczej 404. W panelu właściciela kontekst jest obowiązkowy; w `/admin` —
-   tylko przy tworzeniu (wybierany w formularzu, gdy adres go nie niesie). Lista z `?fishery` zawęża przez
-   `forFishery()` na każdym żądaniu, jak warstwa 2.
+   (`LongTermPermitScope::covers()`), inaczej 404. Kontekst jest obowiązkowy w obu panelach — także administrator
+   pracuje na pozwoleniach wyłącznie z poziomu łowiska. Lista zawęża przez `forFishery()` na każdym żądaniu,
+   jak warstwa 2.
 3. **Bramka przy zapisie, bezstanowa** — kontekst z pola formularza (`LongTermPermitScope::CONTEXT`) jest
    weryfikowany **ponownie** w `mutateFormDataBeforeCreate`/`BeforeSave`. Organizację pozwolenia przy tworzeniu
    ustawia serwer z tego łowiska; w edycji się nie zmienia. `organization_id` z danych formularza jest odrzucane.

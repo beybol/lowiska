@@ -73,7 +73,10 @@ class ManageLongTermPermits extends ManageRelatedRecords
 
     public static function badgeFor(Fishery $fishery): ?string
     {
-        $count = $fishery->longTermPermits()->isActive()->count();
+        $count = $fishery->longTermPermits()
+            ->where('long_term_permits.organization_id', $fishery->organization_id)
+            ->isActive()
+            ->count();
 
         // Pusta sekcja nie dostaje plakietki — „0" niesie tyle samo co jej brak.
         return $count > 0 ? (string) $count : null;
@@ -85,7 +88,11 @@ class ManageLongTermPermits extends ManageRelatedRecords
             // ⚠️ Strona jedzie po relacji `ownerRecord` (pozwolenia, których zakres obejmuje łowisko),
             // więc NIE przechodzi przez `getEloquentQuery()` zasobu i nie dziedziczy stamtąd eager-loadu.
             // Bez tego kolumny zakresu i ceny dociągają łowiska i walutę per wiersz.
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('fisheries.currency'))
+            // ⚠️ Drugi bezpiecznik granicy organizacji: relacja nie przechodzi przez `forCurrentUser()`,
+            // więc lista pokazuje wyłącznie pozwolenia organizacji łowiska (konfiguracja-lowiska.md §11).
+            ->modifyQueryUsing(fn (Builder $query) => $query
+                ->where('long_term_permits.organization_id', $this->getOwnerRecord()->getAttribute('organization_id'))
+                ->with('fisheries.currency'))
             ->headerActions([
                 Action::make('create')
                     ->label(__('Create'))

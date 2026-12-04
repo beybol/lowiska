@@ -19,9 +19,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Administrator wybierał właściciela firmy przy jej zakładaniu i edycji; lista obejmowała wyłącznie konta
   właścicieli łowisk, z wyszukiwaniem po nazwie i adresie e-mail.
 - Pozwolenia długoterminowe dostały nazwę i flagę „Pozwolenie dla dziecka”; jedno pozwolenie mogło obejmować kilka
-  łowisk tego samego właściciela (przełącznik „Obejmuje wiele łowisk”) i było widoczne oraz edytowalne z każdego z nich.
-- Administrator miał listę pozwoleń długoterminowych wszystkich właścicieli w menu panelu, a zakładając pozwolenie,
-  wybierał najpierw łowisko.
+  łowisk tego samego właściciela (przełącznik „Obejmuje wiele łowisk”, niewidoczny, gdy właściciel ma jedno łowisko)
+  i było widoczne oraz edytowalne z każdego z nich — w obu panelach wyłącznie z poziomu łowiska.
 
 ### Zmienione
 - Numer budynku w adresie łowiska stał się opcjonalny — łowisko bez numeru dało się zapisać, a adres

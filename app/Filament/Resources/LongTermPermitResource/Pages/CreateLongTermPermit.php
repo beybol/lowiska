@@ -17,13 +17,6 @@ class CreateLongTermPermit extends CreateRecord
     protected static string $resource = LongTermPermitResource::class;
 
     /**
-     * Administrator bez łowiska w adresie wybiera je w formularzu (R7). Wyłącznie wygoda interfejsu:
-     * pole działa tylko w `/admin` (`LongTermPermitResource::choosesFishery()`), a łowisko i tak
-     * przechodzi przez bramkę przy zapisie.
-     */
-    public bool $choosesFishery = false;
-
-    /**
      * Łowisko z `?fishery`, zweryfikowane w `mount()`. Wypełnia formularz (także po „Utwórz i dodaj
      * kolejne", którego żądanie nie niesie `?fishery`); przy zapisie liczy się wyłącznie wartość z pola,
      * ponownie zweryfikowana.
@@ -32,12 +25,8 @@ class CreateLongTermPermit extends CreateRecord
 
     public function mount(): void
     {
-        // R-B1: łowisko-kontekst obowiązkowe w panelu właściciela; w `/admin` — wybierane w formularzu.
-        if (FisheryAccess::isAdminPanel() && blank(request()->get('fishery'))) {
-            $this->choosesFishery = true;
-        } else {
-            $this->contextFisheryId = FisheryAccess::assertFisheryAccessOrAbort();
-        }
+        // R-B1: łowisko-kontekst obowiązkowe w obu panelach — pozwolenia tworzy się z poziomu łowiska.
+        $this->contextFisheryId = FisheryAccess::assertFisheryAccessOrAbort();
 
         parent::mount();
     }
@@ -46,9 +35,7 @@ class CreateLongTermPermit extends CreateRecord
     {
         parent::fillForm();
 
-        if (! $this->choosesFishery) {
-            $this->data[LongTermPermitScope::CONTEXT] = $this->contextFisheryId;
-        }
+        $this->data[LongTermPermitScope::CONTEXT] = $this->contextFisheryId;
     }
 
     public function getTitle(): string

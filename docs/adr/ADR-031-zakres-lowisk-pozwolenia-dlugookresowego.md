@@ -80,3 +80,15 @@ staje się wtedy nieaktywne i ukryte; formularz nie pozwala odpiąć wszystkich 
 
 ## Decyzja
 Decyzja: C
+
+## Aktualizacja — 2026-12-04, przegląd zadania 057: łowisko zmieniające organizację
+
+Zakres pozwolenia nie wychodzi poza jego organizację także po fakcie. Łowisko, które zmienia organizację
+(przepięcie firmy na inne konto albo zmiana firmy łowiska), **wypada z zakresu pozwoleń poprzedniej
+organizacji** — hak `updated` w `Fishery` woła `LongTermPermitScope::detachFromForeignPermits()`, który
+zostawia wpis w dzienniku każdego dotkniętego pozwolenia. Pozwolenie, któremu nie zostało żadne łowisko,
+znika z list jak przy usunięciu łowiska (pusty zakres liczony), ale nie wraca samo.
+
+Powód: bez tego nowy właściciel widział w sekcji łowiska cudze pozwolenie (z nazwami łowisk poprzedniej
+organizacji) i mógł przełączać jego aktywność z tabeli, a poprzedni nie mógł zapisać pozwolenia z łowiskiem,
+którego nie ma na liście opcji. Lista sekcji łowiska i jej plakietka dodatkowo filtrują po organizacji łowiska.

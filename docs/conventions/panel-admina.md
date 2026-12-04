@@ -209,8 +209,7 @@ i hub „Zarządzaj łowiskiem", ADR-006).
     ⚠️ Dawny przepływ `?wizard=true` (Company → verify-company → Fishery) **już nie istnieje** —
     zadanie 012 usunęło `VerifyCompany` i parametr `wizard`.
   - `LongTermPermitResource` — pozwolenie nie ma `fishery_id`, więc cel liczy się z łowiska-kontekstu
-    zweryfikowanego przy zapisie, nie z rekordu; w `/admin` bez kontekstu — lista zasobu
-    ([`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11).
+    zweryfikowanego przy zapisie, nie z rekordu ([`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11).
 - ⚠️ **Zasób z `ManageRecords` nie ma czego przekierowywać** — `ManageRecords` obsługuje
   tworzenie i edycję w MODALU, więc zarejestrowana obok strona `create` jest nieosiągalna
   i jej `getRedirectUrl()` nigdy się nie wykona. Reguła: albo `ManageRecords` **bez** stron
@@ -294,13 +293,12 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
 
 ## 6. Nawigacja panelu: grupy i kolejność
 
-- **Pozycje bez grupy są pierwsze i są celowo nieliczne**: Panel, Firmy, Łowiska, Pozwolenia długoterminowe. To są
-  ekrany codziennej pracy; reszta jest konfiguracją albo administracją i idzie do grup.
-- **Pozwolenia długookresowe mają pozycję wyłącznie w `/admin`** (`LongTermPermitResource::shouldRegisterNavigation()`):
-  lista wszystkich organizacji z kolumną zakresu, **bez filtra po łowisku** (organizacja nie ma nazwy). Tworzenie bez
-  `?fishery` zaczyna się od wyboru łowiska — wyznacza organizację i listę łowisk zakresu; edycja bez łowiska nie blokuje
-  żadnego łowiska, ale zakres zostaje niepusty i w obrębie organizacji. W panelu właściciela pozwolenia żyją w sub-nawigacji
-  łowiska.
+- **Pozycje bez grupy są pierwsze i są celowo nieliczne**: Panel, Firmy, Łowiska. To są ekrany
+  codziennej pracy; reszta jest konfiguracją albo administracją i idzie do grup.
+- **Pozwolenia długookresowe NIE mają pozycji w menu głównym** — także w `/admin`
+  (`LongTermPermitResource::shouldRegisterNavigation()` zwraca `false`). Administrator, tak jak operator, tworzy
+  i edytuje je wyłącznie z poziomu łowiska (sub-nawigacja); strony zasobu bez `?fishery` dają 404
+  ([`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11).
 - **Grupa „Słowniki"** zbiera słowniki wspólne dla portalu (udogodnienia, rodzaje łowisk, metody
   łowienia, ryby, cechy stanowisk, kraje, województwa, waluty). **Grupa „Dostępy"** — użytkowników
   i role.

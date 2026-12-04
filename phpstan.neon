@@ -16,7 +16,7 @@ parameters:
     #
     # PHP 8.4 jest przypięte w CZTERECH miejscach i zmienia się WYŁĄCZNIE razem:
     #   1. Dockerfile              — `php:8.4-cli-bookworm`, `dunglas/frankenphp:1-php8.4`
-    #   2. composer.json           — config.platform.php = "8.4.0"
+    #   2. composer.json           — config.platform.php = "8.4.28" (pełna wersja z łatką)
     #   3. phpstan.neon            — ta linia
     #   4. .github/workflows/deploy.yml — krok `shivammathur/setup-php`
     # Zmiana wersji PHP wymaga też PRZEGENEROWANIA phpstan-baseline.neon.

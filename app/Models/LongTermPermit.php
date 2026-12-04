@@ -18,7 +18,7 @@ use Spatie\Activitylog\Support\LogOptions;
  *
  * Należy do organizacji (`organization_id`) i obejmuje ZAKRES łowisk tej organizacji
  * (`fishery_long_term_permit`) — pozwolenie zwykłe ma jedno łowisko, pozwolenie na wiele łowisk kilka.
- * Niezmienniki zakresu: `docs/conventions/konfiguracja-lowiska.md` §6.
+ * Niezmienniki zakresu: `docs/conventions/konfiguracja-lowiska.md` §11.
  */
 class LongTermPermit extends Model
 {

@@ -439,7 +439,7 @@ test('the fishery list of permits has no N+1 on the scope and price columns', fu
     expect($withFive)->toBe($withOne);
 });
 
-test('an admin picks the fishery first, which sets the organization', function () {
+test('an admin works on permits only from a fishery, like the owner', function () {
     $admin = permitAdmin();
     $owner = permitOperator();
     $first = Fishery::factory()->forUser($owner)->create();
@@ -448,10 +448,9 @@ test('an admin picks the fishery first, which sets the organization', function (
     $this->actingAs($admin);
     Filament::setCurrentPanel('admin');
 
-    Livewire::test(CreateLongTermPermit::class)
-        ->assertSet('choosesFishery', true)
+    Livewire::withQueryParams(['fishery' => $first->id])
+        ->test(CreateLongTermPermit::class)
         ->fillForm(permitFormData([
-            LongTermPermitScope::CONTEXT => $first->id,
             LongTermPermitScope::TOGGLE => true,
             LongTermPermitScope::FIELD => [$second->id],
         ]))
@@ -463,37 +462,157 @@ test('an admin picks the fishery first, which sets the organization', function (
     expect($permit->organization_id)->toBe($first->organization_id)
         ->and(storedScope($permit))->toBe([$first->id, $second->id]);
 
-    // Edycja bez łowiska w `/admin`: żadne łowisko nie jest zablokowane, zakres niepusty.
-    Livewire::test(EditLongTermPermit::class, ['record' => $permit->getKey()])
-        ->assertSchemaStateSet([LongTermPermitScope::FIELD => [$first->id, $second->id]])
-        ->set('data.'.LongTermPermitScope::FIELD, [$second->id])
+    // Bez łowiska w adresie — nie ma tworzenia, edycji ani listy (decyzja autora, 04.12.2026).
+    $this->get('/admin/long-term-permits/create')->assertStatus(404);
+    $this->get("/admin/long-term-permits/{$permit->id}/edit")->assertStatus(404);
+    $this->get('/admin/long-term-permits')->assertStatus(404);
+    $this->get("/admin/long-term-permits/{$permit->id}/edit?fishery={$second->id}")->assertStatus(200);
+});
+
+test('long term permits have no main menu item in either panel', function () {
+    foreach (['admin', 'owner'] as $panel) {
+        Filament::setCurrentPanel($panel);
+
+        expect(LongTermPermitResource::shouldRegisterNavigation())->toBeFalse();
+    }
+
+    $this->actingAs(permitAdmin())
+        ->get('/admin')
+        ->assertOk()
+        ->assertDontSee('/admin/long-term-permits', false);
+});
+
+test('the multiple fisheries option is hidden when the owner has only one fishery', function () {
+    $owner = permitOperator();
+    $only = Fishery::factory()->forUser($owner)->create();
+    $this->actingAs($owner);
+    Filament::setCurrentPanel('owner');
+
+    Livewire::withQueryParams(['fishery' => $only->id])
+        ->test(CreateLongTermPermit::class)
+        ->assertFormFieldHidden(LongTermPermitScope::TOGGLE)
+        ->assertSee(__('The permit applies at fishery :name.', ['name' => $only->name]));
+
+    $permit = LongTermPermit::factory()->forFishery($only)->create(permitAttributes());
+
+    Livewire::withQueryParams(['fishery' => $only->id])
+        ->test(EditLongTermPermit::class, ['record' => $permit->getKey()])
+        ->assertFormFieldHidden(LongTermPermitScope::TOGGLE);
+
+    // Drugie łowisko tego samego właściciela — opcja się pojawia.
+    Fishery::factory()->forUser($owner)->create();
+
+    Livewire::withQueryParams(['fishery' => $only->id])
+        ->test(CreateLongTermPermit::class)
+        ->assertFormFieldVisible(LongTermPermitScope::TOGGLE);
+});
+
+test('a fishery moved to another organization leaves the scope of the previous one, logged on the permit', function () {
+    [$owner, $first, $second] = permitOperatorWithTwoFisheries();
+    $permit = LongTermPermit::factory()->forFisheries([$first, $second])->create(permitAttributes());
+    $other = permitOperator('Nowy właściciel');
+    $otherOrganization = Fishery::factory()->forUser($other)->create()->organization_id;
+
+    // Przepięcie firmy łowiska na inne konto (CompanyResource → hak `Company::updated`).
+    $second->company->update(['organization_id' => $otherOrganization]);
+
+    $entry = Activity::query()
+        ->where('subject_type', LongTermPermit::class)
+        ->where('subject_id', $permit->id)
+        ->latest('id')
+        ->first();
+
+    expect($second->fresh()->organization_id)->toBe($otherOrganization)
+        ->and(storedScope($permit))->toBe([$first->id])
+        ->and($entry->attribute_changes['old'][LongTermPermitScope::FIELD])->toBe([$first->id, $second->id])
+        ->and($entry->attribute_changes['attributes'][LongTermPermitScope::FIELD])->toBe([$first->id]);
+
+    // Nowy właściciel nie widzi cudzego pozwolenia w sekcji przejętego łowiska.
+    $this->actingAs($other);
+    Livewire::test(ManageLongTermPermits::class, ['record' => $second->getKey()])
+        ->assertSuccessful()
+        ->assertCanNotSeeTableRecords([$permit]);
+    expect(ManageLongTermPermits::badgeFor($second->fresh()))->toBeNull();
+
+    // Poprzedni zapisuje pozwolenie bez przeszkody — w stanie formularza nie ma obcego łowiska.
+    $this->actingAs($owner);
+    Livewire::withQueryParams(['fishery' => $first->id])
+        ->test(EditLongTermPermit::class, ['record' => $permit->getKey()])
+        ->assertSet('data.'.LongTermPermitScope::FIELD, [])
+        ->call('save')
+        ->assertHasNoFormErrors();
+});
+
+test('the fishery section lists and counts only permits of the fishery organization', function () {
+    [, $first] = permitOperatorWithTwoFisheries();
+    $own = LongTermPermit::factory()->forFishery($first)->create(['is_active' => true]);
+    $foreign = LongTermPermit::factory()
+        ->forFishery(Fishery::factory()->forUser(permitOperator('Obcy'))->create())
+        ->create(['is_active' => true]);
+
+    // Wiersz zakresu wstawiony z pominięciem `LongTermPermitScope` — drugi bezpiecznik ma go nie pokazać.
+    DB::table('fishery_long_term_permit')->insert(['fishery_id' => $first->id, 'long_term_permit_id' => $foreign->id]);
+
+    Livewire::test(ManageLongTermPermits::class, ['record' => $first->getKey()])
+        ->assertCanSeeTableRecords([$own])
+        ->assertCanNotSeeTableRecords([$foreign]);
+
+    expect(ManageLongTermPermits::badgeFor($first))->toBe('1');
+});
+
+test('the permit policy lets edit and delete only owners of its organization or holders of the permission', function () {
+    [$owner, $first] = permitOperatorWithTwoFisheries();
+    $permit = LongTermPermit::factory()->forFishery($first)->create();
+    $stranger = permitOperator('Obcy');
+    Fishery::factory()->forUser($stranger)->create();
+
+    // Członek organizacji bez roli `owner` — sama przynależność nie wystarcza.
+    $member = User::factory()->create();
+    $member->organizations()->attach($first->organization_id, ['role' => 'owner']);
+
+    foreach (['update', 'delete'] as $ability) {
+        expect($owner->can($ability, $permit))->toBeTrue()
+            ->and($stranger->can($ability, $permit))->toBeFalse()
+            ->and($member->can($ability, $permit))->toBeFalse()
+            // Administrator z uprawnieniem zasobu — niezależnie od organizacji.
+            ->and(permitAdmin()->can($ability, $permit))->toBeTrue();
+    }
+});
+
+test('the scope rule rejects a permit without organization and accepts repeated fisheries', function () {
+    [, $first] = permitOperatorWithTwoFisheries();
+
+    $passes = fn (mixed $value, ?int $organizationId): bool => Validator::make(
+        ['scope' => $value],
+        ['scope' => [new FisheriesBelongToOrganization($organizationId, $first->id)]],
+    )->passes();
+
+    expect($passes([$first->id], null))->toBeFalse()
+        ->and($passes([$first->id, $first->id], (int) $first->organization_id))->toBeTrue();
+});
+
+test('saving an unchanged scope from a fishery other than the first logs nothing', function () {
+    [, $first, $second] = permitOperatorWithTwoFisheries();
+    $permit = LongTermPermit::factory()->forFisheries([$first, $second])->create(permitAttributes());
+
+    $scopeEntries = fn (): int => Activity::query()
+        ->where('subject_type', LongTermPermit::class)
+        ->where('subject_id', $permit->id)
+        ->get()
+        ->filter(fn (Activity $entry): bool => array_key_exists(
+            LongTermPermitScope::FIELD,
+            (array) ($entry->attribute_changes['attributes'] ?? []),
+        ))
+        ->count();
+
+    $before = $scopeEntries();
+
+    // Z łowiska-kontekstu `second` zakres składa się jako [second, first] — zapis musi go znormalizować.
+    Livewire::withQueryParams(['fishery' => $second->id])
+        ->test(EditLongTermPermit::class, ['record' => $permit->getKey()])
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect(storedScope($permit))->toBe([$second->id]);
-
-    Livewire::test(EditLongTermPermit::class, ['record' => $permit->getKey()])
-        ->set('data.'.LongTermPermitScope::FIELD, [])
-        ->call('save')
-        ->assertHasErrors();
-
-    expect(storedScope($permit))->toBe([$second->id]);
-});
-
-test('the admin list shows permits of every organization and is in the admin navigation only', function () {
-    $admin = permitAdmin();
-    $permits = LongTermPermit::factory()->count(2)->create();
-
-    $this->actingAs($admin);
-    Filament::setCurrentPanel('admin');
-
-    Livewire::test(ListLongTermPermits::class)
-        ->assertSuccessful()
-        ->assertCanSeeTableRecords($permits);
-
-    expect(LongTermPermitResource::shouldRegisterNavigation())->toBeTrue();
-
-    Filament::setCurrentPanel('owner');
-
-    expect(LongTermPermitResource::shouldRegisterNavigation())->toBeFalse();
+    expect($scopeEntries())->toBe($before)
+        ->and(storedScope($permit))->toBe([$first->id, $second->id]);
 });
