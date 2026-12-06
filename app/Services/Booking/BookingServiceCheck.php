@@ -14,13 +14,16 @@ use App\Services\StayServicesQuote;
  * usługi, dla każdego kanału. Ta klasa zwraca tylko listę usług z limitem do sprawdzenia.
  *
  * Klasa tylko decyduje — nie pisze, nie blokuje i nie rzuca `BookingRefused` (zadanie 061, R1).
+ * Konwencja klas decyzyjnych zapisu: odmowa to `BookingOutcome`, sukces to obiekt wyniku.
  */
 final readonly class BookingServiceCheck
 {
-    public function check(StayServicesQuote $quote, BookingRequest $request, BookingExceptions $exceptions): BookingServiceCheckResult
+    public function __construct(private BookingExceptions $exceptions) {}
+
+    public function check(StayServicesQuote $quote, BookingRequest $request): BookingOutcome|BookingServiceCheckResult
     {
         if ($quote->unknownServiceIds !== []) {
-            return BookingServiceCheckResult::refused(BookingOutcome::problem(BookingProblem::ServiceUnavailable, serviceId: $quote->unknownServiceIds[0]));
+            return BookingOutcome::problem(BookingProblem::ServiceUnavailable, serviceId: $quote->unknownServiceIds[0]);
         }
 
         $added = [];
@@ -28,10 +31,10 @@ final readonly class BookingServiceCheck
 
         foreach ($quote->chosen() as $line) {
             if (! $line->isAvailable()) {
-                $waived = $this->waive($line, $request, $exceptions);
+                $waived = $this->waive($line, $request);
 
                 if ($waived instanceof BookingOutcome) {
-                    return BookingServiceCheckResult::refused($waived);
+                    return $waived;
                 }
 
                 array_push($added, ...$waived);
@@ -44,13 +47,13 @@ final readonly class BookingServiceCheck
 
         ksort($limited);
 
-        return BookingServiceCheckResult::passed($added, $limited);
+        return new BookingServiceCheckResult($added, $limited);
     }
 
     /**
      * @return list<array<string, mixed>>|BookingOutcome
      */
-    private function waive(StayServiceLine $line, BookingRequest $request, BookingExceptions $exceptions): array|BookingOutcome
+    private function waive(StayServiceLine $line, BookingRequest $request): array|BookingOutcome
     {
         $serviceId = (int) $line->service->getKey();
 
@@ -58,7 +61,7 @@ final readonly class BookingServiceCheck
             return BookingOutcome::problem(BookingProblem::ServiceUnavailable, serviceId: $serviceId);
         }
 
-        return $exceptions->forService($line, $request->serviceExceptionReason, $request->actor)
+        return $this->exceptions->forService($line, $request->serviceExceptionReason, $request->actor)
             ?? BookingOutcome::problem(BookingProblem::ServiceExceptionReasonRequired, serviceId: $serviceId);
     }
 }

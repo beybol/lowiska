@@ -92,3 +92,12 @@ znika z list jak przy usunięciu łowiska (pusty zakres liczony), ale nie wraca 
 Powód: bez tego nowy właściciel widział w sekcji łowiska cudze pozwolenie (z nazwami łowisk poprzedniej
 organizacji) i mógł przełączać jego aktywność z tabeli, a poprzedni nie mógł zapisać pozwolenia z łowiskiem,
 którego nie ma na liście opcji. Lista sekcji łowiska i jej plakietka dodatkowo filtrują po organizacji łowiska.
+
+## Aktualizacja — 2026-12-06, zadanie 058: wymóg pozwolenia na stanowisku
+
+Tabela `long_term_permit_position`, usunięta w zadaniu 057 jako powiązanie bez znaczenia, **wraca z nowym znaczeniem**:
+„stanowisko może zarezerwować wyłącznie posiadacz jednego z tych pozwoleń”. Ustalenie z 03.12.2026, że rodzaj pozwolenia
+nie wpływa na dostępność, zostaje odwrócone dla wymogu stanowiska i limitów rezerwacji (limity żyją na rodzaju pozwolenia,
+łącznie dla zakresu łowisk). Odczyt wymogu pomija pozwolenia, które nie obejmują już łowiska stanowiska — tak jak zakres
+liczony z decyzji C. Ceny nadal nie zależą od rodzaju pozwolenia.
+

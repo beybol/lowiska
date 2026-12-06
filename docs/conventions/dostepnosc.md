@@ -410,9 +410,10 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   (oferta z wyjątkami, cena uzgodniona), `BookingServiceCheck` (usługi niedostępne; limit egzemplarzy
   sprawdza `ReservationBooking` pod blokadą) i `BookingExceptions` — **jedyny dom reguły wyjątków
   operatora** (co przechodzi z poprzednich warunków, kiedy potrzebny jest powód, kiedy dopisać nowy).
-  Klasy decyzyjne **zwracają wynik i nie rzucają `BookingRefused`**; odmowę zamienia na wycofanie
-  transakcji `ReservationBooking::write()`, więc każde wyjście z zapisu widać w jednej metodzie
-  (zadanie 061).
+  Klasy decyzyjne **nie rzucają `BookingRefused`**: odmowę zwracają jako `BookingOutcome`, a sukces jako
+  obiekt wyniku, który niesie wyłącznie dane sukcesu (`BookingPricingResult`, `BookingServiceCheckResult`).
+  Odmowę zamienia na wycofanie transakcji `ReservationBooking::write()`, więc każde wyjście z zapisu widać
+  w jednej metodzie (zadanie 061).
 - **Konflikt jest odmową z powodem (`BookingOutcome`), nie błędem.** Odmowa wewnątrz transakcji wycofuje
   wszystko — także sloty zwolnione na początku `rebook()`.
 - **Zajętości nie omija nikt.** Kanał operatora i admina (`ReservationSource::allowsExceptions()`) może

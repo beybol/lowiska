@@ -53,13 +53,10 @@ use LogicException;
  *
  * ⚠️ Zapisy, blokady i odmowy żyją WYŁĄCZNIE tutaj. Decyzje zapisu (wycena z wyjątkami, usługi,
  * reguła wyjątków operatora) podejmują klasy z `App\Services\Booking` bez efektów ubocznych — zwracają
- * wynik, a nie rzucają `BookingRefused` (zadanie 061).
+ * odmowę jako `BookingOutcome` albo obiekt wyniku, a nie rzucają `BookingRefused` (zadanie 061).
  */
 final class ReservationBooking
 {
-    /** Pola rezerwacji kształtujące warunki — porównywane przy zmianie warunków i zapisywane w dzienniku. */
-    private const TERMS_DRIVERS = ['position_id', 'first_night_on', 'nights', 'fishery_angler_id'];
-
     public function book(BookingRequest $request): BookingOutcome
     {
         return $this->attempt(fn (): Reservation => $this->write($request));
@@ -94,7 +91,7 @@ final class ReservationBooking
                 $this->applyContact($locked->angler, $contact);
             }
 
-            return $this->write($request, $locked, $reason);
+            return $this->write($request, new BookingChange($locked, $reason));
         });
     }
 
@@ -321,16 +318,18 @@ final class ReservationBooking
     }
 
     /**
-     * Zapis nowej rezerwacji albo nowych warunków istniejącej. Kroki 1–8 w kolejności, która jest
-     * niezmiennikiem (`dostepnosc.md` §6). Decyzje kroków 5–7 podejmują klasy bez efektów ubocznych
+     * Zapis nowej rezerwacji albo nowych warunków istniejącej (`$change`). Kroki 1–8 w kolejności, która
+     * jest niezmiennikiem (`dostepnosc.md` §6). Decyzje kroków 5–7 podejmują klasy bez efektów ubocznych
      * (`BookingPricing`, `BookingServiceCheck`, `BookingExceptions`); każda odmowa zapada TUTAJ,
      * przez `refuseWith()`, więc każde wyjście z zapisu widać w tej metodzie (zadanie 061, R1).
      */
-    private function write(BookingRequest $request, ?Reservation $existing = null, ?string $changeReason = null): Reservation
+    private function write(BookingRequest $request, ?BookingChange $change = null): Reservation
     {
         if ($request->nights < 1 || $request->anglers < 1 || $request->companions < 0) {
             throw new InvalidArgumentException('A stay needs at least one night and one angler.');
         }
+
+        $existing = $change?->reservation;
 
         // 1. Blokada wiersza stanowiska, świeży odczyt łowiska.
         $position = $this->lockedPosition($request, $existing);
@@ -344,46 +343,40 @@ final class ReservationBooking
 
         // 2. Doby pobytu — liczy je wyłącznie `FishingDayCalendar` (`dostepnosc.md` §1).
         $first = CarbonImmutable::parse($request->startsOn, $fishery->timezoneName())->startOfDay();
-        $nights = $this->nights(new FishingDayCalendar($fishery), $first, $request->nights);
+        $stay = new BookingStay($position, $first, $this->nights(new FishingDayCalendar($fishery), $first, $request->nights));
 
         // 3. Zajętość i 4. pojemność.
-        $this->assertFree($position, $nights);
+        $this->assertFree($stay);
         $this->assertCapacity($position, $request);
 
         // 5–6. Oferta: sprzedawalność, potem cena — z wyjątkami operatora; cena uzgodniona.
         $exceptions = new BookingExceptions($existing?->terms->exceptions ?? []);
         $offer = new StayOffer($position);
-        $pricing = (new BookingPricing($position))->resolve(
-            $request,
-            $first,
-            $offer->offer($first, $request->nights, $request->anglers, $request->companions),
-            $exceptions,
-            $existing?->terms?->agreed_total_cents,
-        );
+        $pricing = (new BookingPricing($position, $exceptions, $existing?->terms?->agreed_total_cents))
+            ->resolve($request, $first, $offer->offer($first, $request->nights, $request->anglers, $request->companions));
 
-        if ($pricing->refusal !== null) {
-            $this->refuseWith($pricing->refusal);
+        if ($pricing instanceof BookingOutcome) {
+            $this->refuseWith($pricing);
         }
 
         // 7. Usługi — niedostępne jako wyjątek operatora, potem limit egzemplarzy pod blokadą.
         $quote = $offer->services($first, $request->nights, $request->services, $existing?->getKey());
-        $services = (new BookingServiceCheck)->check($quote, $request, $exceptions);
+        $services = (new BookingServiceCheck($exceptions))->check($quote, $request);
 
-        if ($services->refusal !== null) {
-            $this->refuseWith($services->refusal);
+        if ($services instanceof BookingOutcome) {
+            $this->refuseWith($services);
         }
 
-        $this->assertStock($services->limited, $nights, $existing);
+        $this->assertStock($services->limited, $stay, $existing);
 
         // 8. Zapis.
-        $before = $existing?->only(self::TERMS_DRIVERS) ?? [];
         $angler = $this->angler($request, $fishery->getKey());
-        $reservation = $this->saveReservation($request, $position, $angler, $nights, $first, $existing);
-        $this->occupy($reservation, $position, $nights, $quote);
+        $reservation = $this->saveReservation($request, $stay, $angler, $existing);
+        $this->occupy($reservation, $stay, $quote);
 
         $terms = ReservationTermsSnapshot::build(
             $position,
-            $nights,
+            $stay->nights,
             $request->anglers,
             $request->companions,
             $pricing->breakdown,
@@ -398,7 +391,7 @@ final class ReservationBooking
             $angler->effectiveContact(),
         );
 
-        $this->saveTerms($reservation, $terms, $existing, $before, $request, $first, $changeReason);
+        $this->saveTerms($reservation, $terms, $request, $stay, $change);
 
         return $reservation->refresh();
     }
@@ -450,16 +443,12 @@ final class ReservationBooking
         return $nights;
     }
 
-    /**
-     * Krok 3: zajętość — nowa instancja, czyta stan PO założeniu blokady. Nieomijalna.
-     *
-     * @param  list<FishingDay>  $nights
-     */
-    private function assertFree(Position $position, array $nights): void
+    /** Krok 3: zajętość — nowa instancja, czyta stan PO założeniu blokady. Nieomijalna. */
+    private function assertFree(BookingStay $stay): void
     {
-        $availability = new PositionAvailability($position);
+        $availability = new PositionAvailability($stay->position);
 
-        foreach ($nights as $night) {
+        foreach ($stay->nights as $night) {
             if ($availability->isOccupied($night)) {
                 $this->refuseWith(BookingOutcome::refused(SaleUnavailabilityReason::Occupied, $night->startsOn));
             }
@@ -480,9 +469,8 @@ final class ReservationBooking
      * liczenie po blokadzie. Wyjątku od wyczerpanego limitu nie ma w żadnym kanale.
      *
      * @param  array<int, StayServiceLine>  $limited
-     * @param  list<FishingDay>  $nights
      */
-    private function assertStock(array $limited, array $nights, ?Reservation $existing): void
+    private function assertStock(array $limited, BookingStay $stay, ?Reservation $existing): void
     {
         if ($limited === []) {
             return;
@@ -491,7 +479,7 @@ final class ReservationBooking
         $services = AdditionalService::query()->whereKey(array_keys($limited))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
         foreach ($limited as $id => $line) {
-            $remaining = ServiceStock::remaining($services->get($id) ?? $line->service, $nights, $existing?->getKey());
+            $remaining = ServiceStock::remaining($services->get($id) ?? $line->service, $stay->nights, $existing?->getKey());
 
             if ($remaining !== null && $line->quantity > $remaining) {
                 $this->refuseWith(BookingOutcome::problem(BookingProblem::ServiceLimitExceeded, serviceId: $id));
@@ -499,22 +487,16 @@ final class ReservationBooking
         }
     }
 
-    /**
-     * Krok 8: wiersz rezerwacji — nowy albo zaktualizowany przy zmianie warunków.
-     *
-     * @param  list<FishingDay>  $nights
-     */
-    private function saveReservation(BookingRequest $request, Position $position, FisheryAngler $angler, array $nights, CarbonImmutable $first, ?Reservation $existing): Reservation
+    /** Krok 8: wiersz rezerwacji — nowy albo zaktualizowany przy zmianie warunków. */
+    private function saveReservation(BookingRequest $request, BookingStay $stay, FisheryAngler $angler, ?Reservation $existing): Reservation
     {
-        $stayStart = $nights[0]->startsAt;
-
         $attributes = [
-            'fishery_id' => $position->fishery_id,
-            'position_id' => $position->getKey(),
+            'fishery_id' => $stay->position->fishery_id,
+            'position_id' => $stay->position->getKey(),
             'fishery_angler_id' => $angler->getKey(),
-            'starts_at' => $stayStart,
-            'ends_at' => $nights[count($nights) - 1]->endsAt,
-            'first_night_on' => $first->toDateString(),
+            'starts_at' => $stay->startsAt(),
+            'ends_at' => $stay->endsAt(),
+            'first_night_on' => $stay->first->toDateString(),
             'nights' => $request->nights,
             'internal_note' => $request->internalNote,
         ];
@@ -537,8 +519,8 @@ final class ReservationBooking
         // pobytu — inaczej `expire()` nigdy by jej nie wygasił (ADR-024 akt. pkt 7). Okna nie przedłużamy.
         if ($existing->status === ReservationStatus::Pending
             && $existing->confirm_by !== null
-            && $existing->confirm_by > $stayStart) {
-            $attributes['confirm_by'] = $stayStart;
+            && $existing->confirm_by > $stay->startsAt()) {
+            $attributes['confirm_by'] = $stay->startsAt();
         }
 
         $existing->update($attributes);
@@ -546,17 +528,13 @@ final class ReservationBooking
         return $existing;
     }
 
-    /**
-     * Krok 8: zajętość — slot na każdą dobę i egzemplarze wybranych usług na cały pobyt.
-     *
-     * @param  list<FishingDay>  $nights
-     */
-    private function occupy(Reservation $reservation, Position $position, array $nights, StayServicesQuote $quote): void
+    /** Krok 8: zajętość — slot na każdą dobę i egzemplarze wybranych usług na cały pobyt. */
+    private function occupy(Reservation $reservation, BookingStay $stay, StayServicesQuote $quote): void
     {
-        foreach ($nights as $night) {
+        foreach ($stay->nights as $night) {
             ReservationSlot::query()->create([
                 'reservation_id' => $reservation->getKey(),
-                'position_id' => $position->getKey(),
+                'position_id' => $stay->position->getKey(),
                 'slot_type' => SlotType::FishingDay,
                 'starts_at' => $night->startsAt,
                 'ends_at' => $night->endsAt,
@@ -568,8 +546,8 @@ final class ReservationBooking
                 'reservation_id' => $reservation->getKey(),
                 'additional_service_id' => $line->service->getKey(),
                 'quantity' => $line->quantity,
-                'starts_at' => $nights[0]->startsAt,
-                'ends_at' => $nights[count($nights) - 1]->endsAt,
+                'starts_at' => $stay->startsAt(),
+                'ends_at' => $stay->endsAt(),
             ]);
         }
     }
@@ -578,28 +556,27 @@ final class ReservationBooking
      * Krok 8: zamrożone warunki. Przy zmianie warunków zostaje to, co zamrożone (`keepFrozen()`),
      * a stare i nowe wartości trafiają do dziennika z powodem zmiany.
      *
-     * @param  array<string, mixed>  $terms
-     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $terms  świeżo złożone warunki
      */
-    private function saveTerms(Reservation $reservation, array $terms, ?Reservation $existing, array $before, BookingRequest $request, CarbonImmutable $first, ?string $changeReason): void
+    private function saveTerms(Reservation $reservation, array $terms, BookingRequest $request, BookingStay $stay, ?BookingChange $change): void
     {
-        if ($existing === null) {
+        if ($change === null) {
             $reservation->terms()->create($terms);
 
             return;
         }
 
-        $reservation->terms()->updateOrCreate([], $this->keepFrozen($existing, $before, $terms, $request, $first));
+        $reservation->terms()->updateOrCreate([], $this->keepFrozen($change, $terms, $request, $stay));
 
         activity(Reservation::LOG_NAME)
             ->performedOn($reservation)
             ->causedBy($request->actor)
             ->event('terms_changed')
             ->withChanges([
-                'old' => $before,
-                'attributes' => $reservation->only(self::TERMS_DRIVERS),
+                'old' => $change->before,
+                'attributes' => $reservation->only(BookingChange::TERMS_DRIVERS),
             ])
-            ->withProperties(['reason' => $changeReason])
+            ->withProperties(['reason' => $change->reason])
             ->log('terms_changed');
     }
 
@@ -658,13 +635,13 @@ final class ReservationBooking
      * - cena z rozbiciem i usługi — dopóki nie zmieniło się nic, co je kształtuje (stanowisko, termin,
      *   skład, usługi). Zmiana samej notatki czy telefonu nie przelicza ceny po dzisiejszym cenniku.
      *
-     * @param  array<string, mixed>  $before  stanowisko, pierwsza doba i liczba dób SPRZED zmiany
      * @param  array<string, mixed>  $terms  świeżo złożone warunki
      * @return array<string, mixed>
      */
-    private function keepFrozen(Reservation $existing, array $before, array $terms, BookingRequest $request, CarbonImmutable $first): array
+    private function keepFrozen(BookingChange $change, array $terms, BookingRequest $request, BookingStay $stay): array
     {
-        $old = $existing->terms;
+        $old = $change->reservation->terms;
+        $before = $change->before;
 
         if ($old === null) {
             return $terms;
@@ -679,9 +656,9 @@ final class ReservationBooking
 
         $beforeFirst = $before['first_night_on'] ?? null;
 
-        $priceDriversUnchanged = (int) ($before['position_id'] ?? 0) === (int) $request->position->getKey()
+        $priceDriversUnchanged = (int) ($before['position_id'] ?? 0) === (int) $stay->position->getKey()
             && $beforeFirst !== null
-            && CarbonImmutable::parse($beforeFirst instanceof \DateTimeInterface ? $beforeFirst->format('Y-m-d') : (string) $beforeFirst)->toDateString() === $first->toDateString()
+            && CarbonImmutable::parse($beforeFirst instanceof \DateTimeInterface ? $beforeFirst->format('Y-m-d') : (string) $beforeFirst)->toDateString() === $stay->first->toDateString()
             && (int) ($before['nights'] ?? 0) === $request->nights
             && $old->anglers === $request->anglers
             && $old->companions === $request->companions
