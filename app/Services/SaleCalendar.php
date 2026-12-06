@@ -206,6 +206,8 @@ final class SaleCalendar
             ->when($includeOccupancy, fn ($query) => $query->with([
                 'reservationSlots' => fn ($slots) => $slots->where('ends_at', '>', $slotsFrom),
             ]))
+            // Wymóg pozwolenia (058) — dopisek w nagłówku wiersza, bez zapytania per stanowisko.
+            ->with('requiredPermits')
             ->orderBy('name')
             ->get()
             ->all();

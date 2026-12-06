@@ -138,6 +138,15 @@
                                                 class="ml-1.5 inline-block rounded-full px-1.5 py-px text-[11px] font-medium {{ $row->unavailableServices() > 0 ? 'bg-amber-700/15 text-amber-700' : 'bg-gray-500/15' }}"
                                             >{{ $this->servicesBadge($row) }}</span>
                                         @endif
+                                        @if ($row->position->requiredPermits->isNotEmpty())
+                                            {{-- Wymóg pozwolenia (058) — tylko dopisek; komórki ceny i dostępności bez zmian
+                                                 (sprawdzanie posiadacza przy rezerwacji — etap 4.2). --}}
+                                            <span
+                                                data-permit-badge
+                                                title="{{ __('Requires a permit') }}: {{ $row->position->requiredPermits->pluck('name')->implode(', ') }}"
+                                                class="ml-1.5 inline-block rounded-full bg-amber-700/15 px-1.5 py-px text-[11px] font-medium text-amber-700"
+                                            >{{ __('Permit') }}</span>
+                                        @endif
                                     </th>
 
                                     @if ($row->withdrawn)

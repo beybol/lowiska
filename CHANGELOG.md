@@ -21,6 +21,13 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Pozwolenia długoterminowe dostały nazwę i flagę „Pozwolenie dla dziecka”; jedno pozwolenie mogło obejmować kilka
   łowisk tego samego właściciela (przełącznik „Obejmuje wiele łowisk”, niewidoczny, gdy właściciel ma jedno łowisko)
   i było widoczne oraz edytowalne z każdego z nich — w obu panelach wyłącznie z poziomu łowiska.
+- Stanowisko mogło wymagać pozwolenia — w formularzu stanowiska operator wybierał pozwolenia, których posiadacz może
+  je zarezerwować (lista obejmowała pozwolenia bieżące i przyszłe, z dopiskiem sezonu dla przyszłych), a akcje zbiorcze
+  „Wymagaj pozwolenia” i „Zdejmij wymóg pozwolenia” ustawiały wymóg na wielu stanowiskach naraz, także na wszystkich.
+  Wymóg był widoczny na liście stanowisk i w kalendarzu „Oferta”.
+- Pozwolenie długoterminowe dostało opcjonalne limity rezerwacji — najwyżej N aktywnych rezerwacji naraz (1–99)
+  i najwyżej X dób w miesiącu kalendarzowym (1–31), liczone łącznie dla wszystkich łowisk pozwolenia; lista pozwoleń
+  pokazywała limity oraz liczbę stanowisk wymagających danego pozwolenia.
 
 ### Zmienione
 - Numer budynku w adresie łowiska stał się opcjonalny — łowisko bez numeru dało się zapisać, a adres

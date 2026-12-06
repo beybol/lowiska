@@ -98,6 +98,17 @@ class LongTermPermitResource extends Resource
                             ->dehydrateStateUsing(fn (mixed $state): ?int => filled($state) ? (int) $state : null)
                             ->helperText(__('Empty = no limit. For a permit covering several fisheries the limit counts in total.')),
                     ]),
+                Section::make(__('Reservation limits'))
+                    ->description(__('Limits count per permit — for a permit covering several fisheries in total. They apply to new reservations.'))
+                    ->columns(2)
+                    ->schema([
+                        self::limitInput('max_active_reservations', LongTermPermit::MAX_ACTIVE_RESERVATIONS)
+                            ->label(__('Active reservations at a time'))
+                            ->helperText(__('Empty = no limit. Active = pending or confirmed reservation whose stay has not ended yet; a stay in progress counts until it ends.')),
+                        self::limitInput('max_nights_per_month', LongTermPermit::MAX_NIGHTS_PER_MONTH)
+                            ->label(__('Nights in a calendar month'))
+                            ->helperText(__('Empty = no limit. Each fishing day counts towards the month in which it starts (fishery time zone); a stay across months is split between them.')),
+                    ]),
                 Section::make(__('Child permit'))
                     ->schema([
                         Toggle::make('is_for_child')
@@ -107,6 +118,19 @@ class LongTermPermitResource extends Resource
                 Section::make(__('Scope'))
                     ->schema(self::scopeFields()),
             ]);
+    }
+
+    /**
+     * Limit rezerwacji (zadanie 058, R5) — liczba całkowita z progu albo puste = brak limitu (`NULL`, nie 0).
+     */
+    private static function limitInput(string $name, int $max): TextInput
+    {
+        return TextInput::make($name)
+            ->integer()
+            ->minValue(1)
+            ->maxValue($max)
+            ->nullable()
+            ->dehydrateStateUsing(fn (mixed $state): ?int => filled($state) ? (int) $state : null);
     }
 
     /**
@@ -240,6 +264,14 @@ class LongTermPermitResource extends Resource
                 TextColumn::make('sales_limit')
                     ->label(__('Limit'))
                     ->placeholder('—'),
+                TextColumn::make('reservation_limits')
+                    ->label(__('Reservation limit'))
+                    ->state(fn (LongTermPermit $record): ?string => $record->reservationLimitsLabel())
+                    ->placeholder('—'),
+                // Stanowiska wymagające pozwolenia (058, R6) — licznik z `withCount` w zapytaniu listy.
+                TextColumn::make('requiring_positions_count')
+                    ->label(__('Positions'))
+                    ->numeric(),
                 IconColumn::make('is_for_child')
                     ->label(__('Child permit'))
                     ->boolean(),
@@ -299,6 +331,7 @@ class LongTermPermitResource extends Resource
         }
 
         // ⚠️ Eager-load wymagany: kolumny zakresu i ceny czytają łowiska i ich walutę w każdym wierszu.
-        return $query->with('fisheries.currency');
+        // Licznik stanowisk wymagających pozwolenia — kolumna „Stanowiska" (058, R6).
+        return $query->with('fisheries.currency')->withCount('requiringPositions');
     }
 }

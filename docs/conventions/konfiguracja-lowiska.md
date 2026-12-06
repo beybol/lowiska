@@ -150,6 +150,26 @@ Tutaj zostaje wyłącznie to, co dotyczy ekranów panelu:
   wypowiedział" i nie bierze udziału w filtrowaniu w żadną stronę — dlatego flaga jest `Select`
   z pustą opcją, a nie `Toggle`, który zawsze niesie fałsz, a wyczyszczenie wartości **kasuje
   wiersz** zamiast zapisywać fałsz.
+- **Wymóg pozwolenia żyje na stanowisku** (`long_term_permit_position`, zadanie 058, ADR-031 aktualizacja): pole
+  „Rezerwacja wymaga pozwolenia" — pusto = stanowisko dla każdego, inaczej wyłącznie posiadacz **jednego z** wybranych
+  rodzajów. Globalnego wymogu łowiska nie ma: „całe łowisko tylko dla posiadaczy" = wszystkie stanowiska z wymogiem,
+  ustawione akcją zbiorczą „Wymagaj pozwolenia" (dokłada, obecne wymogi zostają) / „Zdejmij wymóg pozwolenia" (wybrane
+  albo wszystkie) — ten sam wzorzec co przypinanie usług. Pozwolenie dla dziecka spełnia wymóg jak każde inne.
+  Jedyny dom: `PositionPermitRequirement` — warunek „pozwolenie obejmuje łowisko stanowiska", lista opcji, zapis z wpisem
+  w dzienniku; reguła na wartościach `PermitsRequirableOnPosition` (warstwa 4, [`autoryzacja.md`](autoryzacja.md) §4).
+  - **Lista opcji (R3/R4)** — sezon względem dziś w strefie łowiska: bieżące aktywne normalnie; przyszłe (aktywne
+    i nieaktywne) z dopiskiem „następny sezon"; przeszłe i bieżące nieaktywne ukryte, **chyba że już przypisane** do
+    stanowiska — wtedy z dopiskiem „zakończone"/„nieaktywne", żeby dało się je świadomie odpiąć. „Przypisane" liczy
+    się z bazy, nigdy ze stanu formularza. Pusta granica sezonu = sezon otwarty z tej strony. Akcja „Wymagaj" używa tej
+    samej listy bez wyjątku dla przypisanych; „Zdejmij" — wszystkich pozwoleń obejmujących łowisko.
+  - ⚠️ **Pozwolenie, które przestało obejmować łowisko, przestaje być wymogiem — odczyt je pomija, wiersz zostaje**
+    (warunek w samych relacjach `Position::requiredPermits()` / `LongTermPermit::requiringPositions()`). Każdy zapis
+    zmienia wyłącznie wymóg obowiązujący; wiersz „uśpiony" wraca, gdy pozwolenie znów obejmie łowisko.
+  - Wymóg dotyczy **wyłącznie nowych rezerwacji** i nie tworzy kolizji konfiguracji (ADR-027); sprawdzanie przy
+    zakładaniu rezerwacji należy do etapu 4.2. Widać go na liście stanowisk (plakietka) i w nagłówku wiersza kalendarza
+    „Oferta" (dopisek `data-permit-badge`, komórki bez zmian) — oba z eager-loadem `requiredPermits`.
+  - Nowe pozwolenie na kolejny sezon trzeba przypisać do stanowisk (świadomie akceptowane) — kolumna „Stanowiska" na
+    liście pozwoleń pokazuje zero od razu.
 - **Klucz obcy do łowiska: grupa ma go WYMAGANY z kaskadą, stanowisko nadal `nullable` z `set null`.**
   Różnica jest celowa — stanowisko po odcięciu wciąż wisi w tabelach pośrednich pozwoleń i usług,
   więc coś znaczy; grupa po odcięciu nie znaczy nic.
@@ -341,8 +361,15 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   ([`cennik.md`](cennik.md)). **Limit sprzedaży: puste = bez limitu (`NULL`), wartość od 1**; limit liczy się łącznie dla zakresu.
 - **„Pozwolenie dla dziecka" (`is_for_child`) nie niesie wieku** — definicję dziecka określa regulamin łowiska. Nazwa
   pozwolenia jest jednojęzyczna (D8).
-- **Pozwolenie nie jest powiązane ze stanowiskami** — dawne `long_term_permit_position` usunięto; zastrzeżenia stanowisk
-  powstaną w ustawieniach pozwoleń łowiska. `additional_service_long_term_permit` zostaje bez znaczenia do czasu zadania
-  o usługach wymagających pozwolenia.
+- **Stanowiska wymagające pozwolenia** — `long_term_permit_position`, reguły w §8. Lista pozwoleń ma kolumnę
+  „Stanowiska" (`withCount('requiringPositions')`, z tym samym warunkiem zakresu). `additional_service_long_term_permit`
+  zostaje bez znaczenia do czasu zadania o usługach wymagających pozwolenia.
+- **Limity rezerwacji na pozwoleniu** (zadanie 058): `max_active_reservations` (1–99) i `max_nights_per_month` (1–31),
+  puste = bez limitu (`NULL`); liczą się **na pozwolenie, łącznie dla zakresu**. Definicje dla licznika z etapu 4.2:
+  - **aktywna rezerwacja (R1)** = oczekująca albo potwierdzona, której pobyt się nie zakończył (`ends_at` w przyszłości);
+    pobyt w toku liczy się do końca;
+  - **doba w miesiącu (R2)** = doba liczy się do miesiąca dnia swojego rozpoczęcia (`FishingDay::startsOn`, strefa
+    łowiska); pobyt na przełomie miesięcy dzieli się między oba.
+  Tekst na liście: `LongTermPermit::reservationLimitsLabel()`.
 - Strona łowiska (`ManageLongTermPermits`) i lista zasobu (z `?fishery`) delegują tabelę i formularz do `LongTermPermitResource`;
-  eager-load `fisheries.currency` jest wymagany (kolumny zakresu i ceny).
+  eager-load `fisheries.currency` i licznik `requiringPositions` są wymagane (kolumny zakresu, ceny i stanowisk) — w obu miejscach.

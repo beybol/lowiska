@@ -92,7 +92,8 @@ class ManageLongTermPermits extends ManageRelatedRecords
             // więc lista pokazuje wyłącznie pozwolenia organizacji łowiska (konfiguracja-lowiska.md §11).
             ->modifyQueryUsing(fn (Builder $query) => $query
                 ->where('long_term_permits.organization_id', $this->getOwnerRecord()->getAttribute('organization_id'))
-                ->with('fisheries.currency'))
+                ->with('fisheries.currency')
+                ->withCount('requiringPositions'))
             ->headerActions([
                 Action::make('create')
                     ->label(__('Create'))

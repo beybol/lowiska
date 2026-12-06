@@ -8,14 +8,17 @@ use App\Filament\Resources\PositionResource\Pages\CreatePosition;
 use App\Filament\Resources\PositionResource\Pages\EditPosition;
 use App\Filament\Resources\PositionResource\Pages\ListPositions;
 use App\Models\AdditionalService;
+use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\PositionAttribute;
 use App\Models\PositionGroup;
+use App\Rules\PermitsRequirableOnPosition;
 use App\Rules\RecordsBelongToFishery;
 use App\Services\AdditionalServiceSync;
 use App\Services\CollisionGate;
 use App\Services\FisheryAccess;
 use App\Services\PositionAttributeWriter;
+use App\Services\PositionPermitRequirement;
 use App\Services\PositionServices;
 use App\Services\SharedFormComponents;
 use App\Support\RowActions;
@@ -29,6 +32,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ManageRelatedRecords;
 use Filament\Resources\Resource;
@@ -130,6 +134,8 @@ class PositionResource extends Resource
                 RichEditor::make('description')
                     ->label(__('Description'))
                     ->toolbarButtons(SharedFormComponents::getRichEditorOptions()),
+                Section::make(__('Permit requirement'))
+                    ->schema([static::requiredPermitsField()]),
                 Repeater::make('additionalServices')
                     ->statePath('additionalServices')
                     ->schema([
@@ -192,6 +198,41 @@ class PositionResource extends Resource
     }
 
     /**
+     * „Rezerwacja wymaga pozwolenia" (zadanie 058) — pusto = stanowisko dla każdego, inaczej wyłącznie
+     * posiadacz jednego z wybranych pozwoleń.
+     *
+     * ⚠️ Pole nie jest relacją Filamenta: zapis idzie przez `PositionPermitRequirement::sync()` (dziennik,
+     * wiersze „uśpione" zostają). Lista opcji liczy się z łowiska z pola `Hidden` — dlatego przez
+     * `findFishery()` (zawężone do operatora) — a o zapisie rozstrzyga reguła na wartościach, nie lista.
+     */
+    public static function requiredPermitsField(): Select
+    {
+        return Select::make(PositionPermitRequirement::FIELD)
+            ->label(__('Reservation requires a permit'))
+            ->helperText(__('Only a holder of one of the selected permits can book this position. Leave empty to let everyone book it. Permits for a new season have to be added here — the bulk action on the list of positions is the fastest way.'))
+            ->multiple()
+            ->options(function (Get $get, ?Position $record): array {
+                $fishery = is_numeric($get('fishery_id')) ? FisheryAccess::findFishery((int) $get('fishery_id')) : null;
+
+                if ($fishery === null) {
+                    return [];
+                }
+
+                $assigned = $record !== null && (int) $record->fishery_id === (int) $fishery->getKey()
+                    ? PositionPermitRequirement::requiredIds($record)
+                    : [];
+
+                return PositionPermitRequirement::options($fishery, $assigned);
+            })
+            ->rules([
+                fn (Get $get, ?Position $record): PermitsRequirableOnPosition => new PermitsRequirableOnPosition(
+                    $get('fishery_id'),
+                    $record,
+                ),
+            ]);
+    }
+
+    /**
      * Komponenty cech GENEROWANE ZE SŁOWNIKA — dodanie wpisu w panelu administratora
      * udostępnia cechę we wszystkich łowiskach bez zmiany kodu i bez migracji.
      *
@@ -245,6 +286,14 @@ class PositionResource extends Resource
                 TextColumn::make('name')
                     ->label(__('Position name'))
                     ->searchable(),
+                // Wymóg pozwolenia (058) — nazwy pozwoleń; relacja wczytana z góry (`getEloquentQuery()`,
+                // `ManagePositions::table()`), bez zapytania per wiersz.
+                TextColumn::make('required_permits_names')
+                    ->label(__('Requires a permit'))
+                    ->state(fn (Position $record): array => $record->requiredPermits->pluck('name')->all())
+                    ->badge()
+                    ->color('warning')
+                    ->placeholder('—'),
                 TextColumn::make('description')
                     ->label(__('Description'))
                     ->formatStateUsing(function (string $state) {
@@ -264,6 +313,8 @@ class PositionResource extends Resource
                     static::setAttributeBulkAction(),
                     static::pinServiceBulkAction(),
                     static::unpinServiceBulkAction(),
+                    static::requirePermitBulkAction(),
+                    static::releasePermitBulkAction(),
                     DeleteBulkAction::make()
                         ->before(fn (Collection $records, DeleteBulkAction $action) => static::refuseDeletionWithReservations($records, $action)),
                 ]),
@@ -550,6 +601,102 @@ class PositionResource extends Resource
     }
 
     /**
+     * Akcja zbiorcza „Wymagaj pozwolenia" (zadanie 058) — DOKŁADA wybrane pozwolenia do wymogu zaznaczonych
+     * stanowisk, obecne wymogi zostają (np. „Open RC" na kilku stanowiskach). Zaznaczenie wszystkich stanowisk
+     * = „całe łowisko tylko dla posiadaczy". Ta sama lista opcji co w formularzu (R3), bez wyjątku dla
+     * przypisanych — akcja niczego nie odpina.
+     */
+    public static function requirePermitBulkAction(): BulkAction
+    {
+        return BulkAction::make('requirePermit')
+            ->label(__('Require a permit'))
+            ->icon('heroicon-m-identification')
+            ->schema(fn (mixed $livewire): array => [
+                Select::make('permits')
+                    ->label(__('Permits'))
+                    ->multiple()
+                    ->options(function () use ($livewire): array {
+                        $fishery = self::verifiedFisheryOf($livewire);
+
+                        return $fishery === null ? [] : PositionPermitRequirement::options($fishery);
+                    })
+                    ->required(),
+            ])
+            ->modalDescription(fn (Collection $records): string => trans_choice(
+                'The permits will be added to the requirement of :count position. Existing requirements stay.|The permits will be added to the requirement of :count positions. Existing requirements stay.',
+                $records->count(),
+                ['count' => $records->count()],
+            ))
+            ->action(function (Collection $records, array $data): void {
+                $changed = PositionPermitRequirement::require(self::positionsFrom($records), (array) ($data['permits'] ?? []));
+                self::notifyPermitRequirementChanged($changed);
+            })
+            ->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * Akcja zbiorcza „Zdejmij wymóg pozwolenia" — usuwa wybrane pozwolenia albo wszystkie (stanowiska stają się
+     * dostępne dla każdego). Opcje bez filtra sezonu: zdjąć da się także pozwolenie zakończone.
+     */
+    public static function releasePermitBulkAction(): BulkAction
+    {
+        return BulkAction::make('releasePermit')
+            ->label(__('Remove the permit requirement'))
+            ->icon('heroicon-m-lock-open')
+            ->schema(fn (mixed $livewire): array => [
+                Toggle::make('all')
+                    ->label(__('All — the positions become available to everyone'))
+                    ->live(),
+                Select::make('permits')
+                    ->label(__('Permits'))
+                    ->multiple()
+                    ->options(function () use ($livewire): array {
+                        $fishery = self::verifiedFisheryOf($livewire);
+
+                        return $fishery === null ? [] : PositionPermitRequirement::removableOptions($fishery);
+                    })
+                    ->visible(fn (Get $get): bool => ! $get('all'))
+                    ->required(fn (Get $get): bool => ! $get('all')),
+            ])
+            ->modalDescription(fn (Collection $records): string => trans_choice(
+                'The requirement will be changed on :count position.|The requirement will be changed on :count positions.',
+                $records->count(),
+                ['count' => $records->count()],
+            ))
+            ->action(function (Collection $records, array $data): void {
+                $changed = PositionPermitRequirement::release(
+                    self::positionsFrom($records),
+                    ($data['all'] ?? false) ? null : (array) ($data['permits'] ?? []),
+                );
+                self::notifyPermitRequirementChanged($changed);
+            })
+            ->deselectRecordsAfterCompletion();
+    }
+
+    private static function notifyPermitRequirementChanged(int $changed): void
+    {
+        Notification::make()
+            ->success()
+            ->title(trans_choice(
+                'The permit requirement was changed on :count position|The permit requirement was changed on :count positions',
+                $changed,
+                ['count' => $changed],
+            ))
+            ->send();
+    }
+
+    /**
+     * Łowisko tabeli zweryfikowane dostępem operatora — `fisheryIdOf()` czyta m.in. publiczną właściwość
+     * komponentu, czyli dane od klienta; nazwy pozwoleń cudzego łowiska nie mogą trafić do listy opcji.
+     */
+    private static function verifiedFisheryOf(mixed $livewire): ?Fishery
+    {
+        $fisheryId = self::fisheryIdOf($livewire);
+
+        return is_numeric($fisheryId) ? FisheryAccess::findFishery((int) $fisheryId) : null;
+    }
+
+    /**
      * @param  iterable<int, mixed>  $records
      * @return array<int, Position>
      */
@@ -636,6 +783,10 @@ class PositionResource extends Resource
 
         $data['groups'] = $record->groups->pluck('id')->toArray();
 
+        // Wymóg OBOWIĄZUJĄCY — pozwolenia, które przestały obejmować łowisko, nie wracają do formularza,
+        // a zapis ich wierszy nie rusza (`PositionPermitRequirement::sync()`).
+        $data[PositionPermitRequirement::FIELD] = PositionPermitRequirement::requiredIds($record);
+
         return $data;
     }
 
@@ -656,6 +807,7 @@ class PositionResource extends Resource
         // ⚠️ Eager-load jest tu WYMAGANY, nie kosmetyczny: `visible()` akcji wiersza
         // pyta politykę, a ta dla właściciela sięga po `$record->fishery->organization_id` —
         // bez tego każdy wiersz tabeli dociąga własne zapytanie o łowisko.
-        return $query->with('fishery');
+        // Wymóg pozwolenia — kolumna listy (058).
+        return $query->with(['fishery', 'requiredPermits']);
     }
 }

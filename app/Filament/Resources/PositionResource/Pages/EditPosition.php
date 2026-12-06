@@ -11,6 +11,7 @@ use App\Services\CollisionGate;
 use App\Services\FisheryAccess;
 use App\Services\FisheryNavigation;
 use App\Services\PositionAttributeWriter;
+use App\Services\PositionPermitRequirement;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -24,6 +25,9 @@ class EditPosition extends EditRecord
     /** @var array<int|string, mixed> */
     protected array $attributesToWrite = [];
 
+    /** Wymóg pozwolenia (058) — nie jest kolumną; zapis po modelu przez `PositionPermitRequirement::sync()`. */
+    protected array $requiredPermitsToSync = [];
+
     protected function mutateFormDataBeforeSave(array $data): array
     {
         $this->additionalServicesToSync = AdditionalServiceSync::extractAdditionalServices($data);
@@ -31,6 +35,9 @@ class EditPosition extends EditRecord
         // ⚠️ Jak przy tworzeniu — `position_attributes` nie jest kolumną.
         $this->attributesToWrite = $data['position_attributes'] ?? [];
         unset($data['position_attributes']);
+
+        $this->requiredPermitsToSync = (array) ($data[PositionPermitRequirement::FIELD] ?? []);
+        unset($data[PositionPermitRequirement::FIELD]);
 
         // ⚠️ Bramka MUSI działać także przy edycji, nie tylko przy tworzeniu.
         // `mount()` sprawdza łowisko rekordu SPRZED zmiany, a `fishery_id` jest
@@ -65,6 +72,8 @@ class EditPosition extends EditRecord
         assert($position instanceof Position);
 
         app(PositionAttributeWriter::class)->writeForPosition($position, $this->attributesToWrite);
+
+        PositionPermitRequirement::sync($position, $this->requiredPermitsToSync);
     }
 
     public function mount(string|int $record): void

@@ -10,6 +10,7 @@ use App\Services\AdditionalServiceSync;
 use App\Services\FisheryAccess;
 use App\Services\FisheryNavigation;
 use App\Services\PositionAttributeWriter;
+use App\Services\PositionPermitRequirement;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 
@@ -22,6 +23,9 @@ class CreatePosition extends CreateRecord
     /** @var array<int|string, mixed> */
     protected array $attributesToWrite = [];
 
+    /** Wymóg pozwolenia (058) — nie jest kolumną; zapis po modelu przez `PositionPermitRequirement::sync()`. */
+    protected array $requiredPermitsToSync = [];
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $this->additionalServicesToSync = AdditionalServiceSync::extractAdditionalServices($data);
@@ -30,6 +34,9 @@ class CreatePosition extends CreateRecord
         // nie jest kolumną, a zostawione w tablicy trafiłoby do `fill()`.
         $this->attributesToWrite = $data['position_attributes'] ?? [];
         unset($data['position_attributes']);
+
+        $this->requiredPermitsToSync = (array) ($data[PositionPermitRequirement::FIELD] ?? []);
+        unset($data[PositionPermitRequirement::FIELD]);
 
         return FisheryAccess::forceVerifiedFishery($data);
     }
@@ -42,6 +49,8 @@ class CreatePosition extends CreateRecord
         assert($position instanceof Position);
 
         app(PositionAttributeWriter::class)->writeForPosition($position, $this->attributesToWrite);
+
+        PositionPermitRequirement::sync($position, $this->requiredPermitsToSync);
 
         $this->warnAboutBlocksNotCoveringNewPosition($position);
     }

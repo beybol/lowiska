@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\AmountFormatter;
+use App\Services\PositionPermitRequirement;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -33,6 +34,8 @@ class LongTermPermit extends Model
         'valid_to',
         'price',
         'sales_limit',
+        'max_active_reservations',
+        'max_nights_per_month',
         'is_for_child',
     ];
 
@@ -43,7 +46,14 @@ class LongTermPermit extends Model
         'is_for_child' => 'boolean',
         'price' => 'decimal:2',
         'sales_limit' => 'integer',
+        'max_active_reservations' => 'integer',
+        'max_nights_per_month' => 'integer',
     ];
+
+    /** Granice limitów rezerwacji (zadanie 058, R5). `NULL` = bez limitu. */
+    public const MAX_ACTIVE_RESERVATIONS = 99;
+
+    public const MAX_NIGHTS_PER_MONTH = 31;
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -70,6 +80,44 @@ class LongTermPermit extends Model
     public function fisheries(): BelongsToMany
     {
         return $this->belongsToMany(Fishery::class);
+    }
+
+    /**
+     * Stanowiska, które wymagają tego pozwolenia (zadanie 058) — wyłącznie w łowiskach zakresu: stanowisko
+     * łowiska, które wypadło z zakresu, odpada tu samo, choć wiersz zostaje. Odwrotna strona
+     * `Position::requiredPermits()`, ten sam warunek.
+     *
+     * @return BelongsToMany<Position, $this>
+     */
+    public function requiringPositions(): BelongsToMany
+    {
+        return $this->belongsToMany(Position::class)
+            ->where(fn ($query) => PositionPermitRequirement::constrainToCovering(
+                $query,
+                'long_term_permit_position.long_term_permit_id',
+                'positions.id',
+            ));
+    }
+
+    /**
+     * Limity rezerwacji jako tekst dla operatora — `null`, gdy pozwolenie żadnego nie ma.
+     */
+    public function reservationLimitsLabel(): ?string
+    {
+        $parts = array_filter([
+            $this->max_active_reservations === null ? null : trans_choice(
+                ':count at a time|:count at a time',
+                $this->max_active_reservations,
+                ['count' => $this->max_active_reservations],
+            ),
+            $this->max_nights_per_month === null ? null : trans_choice(
+                ':count night a month|:count nights a month',
+                $this->max_nights_per_month,
+                ['count' => $this->max_nights_per_month],
+            ),
+        ]);
+
+        return $parts === [] ? null : implode(' · ', $parts);
     }
 
     /**
