@@ -1,11 +1,12 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Booking;
 
 use App\Enums\ReservationSource;
 use App\Models\FisheryAngler;
 use App\Models\Position;
 use App\Models\User;
+use App\Services\AnglerDetails;
 use Carbon\CarbonImmutable;
 
 /**

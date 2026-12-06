@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Booking;
 
 use App\Enums\BookingProblem;
 use App\Enums\SaleUnavailabilityReason;

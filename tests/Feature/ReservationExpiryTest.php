@@ -9,7 +9,7 @@ use App\Filament\Resources\ReservationResource\Pages\CreateReservation;
 use App\Mail\ReservationExpiredMail;
 use App\Models\Reservation;
 use App\Services\AnglerDetails;
-use App\Services\ReservationBooking;
+use App\Services\Booking\ReservationBooking;
 use App\Services\ReservationConfirmation;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;

@@ -10,9 +10,9 @@ use App\Models\Position;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\AnglerDetails;
-use App\Services\BookingOutcome;
-use App\Services\BookingRequest;
-use App\Services\ReservationBooking;
+use App\Services\Booking\BookingOutcome;
+use App\Services\Booking\BookingRequest;
+use App\Services\Booking\ReservationBooking;
 use LogicException;
 
 /**

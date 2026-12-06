@@ -2,7 +2,7 @@
 
 Obowiązuje przy zmianach w `app/Services/FishingDay*.php`, `app/Services/PositionAvailability.php`,
 `app/Services/AvailabilityBlockSelectionResolver.php`, `app/Services/StaySellability*.php`,
-`app/Services/PositionServices.php`, `app/Services/ReservationBooking.php`, `app/Services/ServiceStock.php`,
+`app/Services/PositionServices.php`, `app/Services/Booking/**` (ścieżka zapisu rezerwacji), `app/Services/ServiceStock.php`,
 modelach `Reservation`, `ReservationSlot`, `ReservationServiceItem`, `SalePeriod`, `AvailabilityBlock` i `WholeTermPeriod` oraz w **każdym miejscu, które pyta,
 czy dobę albo pobyt można sprzedać** — w panelu, w portalu wędkarza, w cenniku i w kalendarzu.
 
@@ -399,12 +399,20 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   albo zablokowanym zajętości nie zgłosi — **ścieżka zapisu pyta o nią wprost**, zanim zapyta o ofertę.
   Sloty stanowiska wczytuje się raz na instancję (odczyt w obrębie pytania, §2).
 - ⚠️ **Wszystkie zapisy slotów, egzemplarzy usług i warunków idą przez
-  [`ReservationBooking`](../../app/Services/ReservationBooking.php)** (`book()`, `rebook()`, `confirm()`,
+  [`ReservationBooking`](../../app/Services/Booking/ReservationBooking.php)** (`book()`, `rebook()`, `confirm()`,
   `cancel()`, `expire()`): transakcja → `lockForUpdate` na wierszu stanowiska (przy zmianie stanowiska
   na obu, rosnąco po id) → **wyczyszczenie odczytów łowiska w `FisheryReadCache`** (siatka w tym samym
   żądaniu mogła je wczytać przed blokadą wiersza; ADR-029) → NOWA instancja dostępności → zapis. Zapis gdzie indziej jest defektem;
   pilnuje tego `tests/Unit/ReservationWritePathTest.php`. `unique(position_id, starts_at)` w bazie to
   siatka bezpieczeństwa, nie gwarancja — MySQL nie ma ograniczenia wykluczającego przedziały.
+- ⚠️ **Ścieżka zapisu żyje w `app/Services/Booking/`; zapisy, blokady i odmowy wyłącznie w
+  `ReservationBooking`.** Decyzje kroków zapisu podejmują klasy bez efektów ubocznych: `BookingPricing`
+  (oferta z wyjątkami, cena uzgodniona), `BookingServiceCheck` (usługi niedostępne; limit egzemplarzy
+  sprawdza `ReservationBooking` pod blokadą) i `BookingExceptions` — **jedyny dom reguły wyjątków
+  operatora** (co przechodzi z poprzednich warunków, kiedy potrzebny jest powód, kiedy dopisać nowy).
+  Klasy decyzyjne **zwracają wynik i nie rzucają `BookingRefused`**; odmowę zamienia na wycofanie
+  transakcji `ReservationBooking::write()`, więc każde wyjście z zapisu widać w jednej metodzie
+  (zadanie 061).
 - **Konflikt jest odmową z powodem (`BookingOutcome`), nie błędem.** Odmowa wewnątrz transakcji wycofuje
   wszystko — także sloty zwolnione na początku `rebook()`.
 - **Zajętości nie omija nikt.** Kanał operatora i admina (`ReservationSource::allowsExceptions()`) może

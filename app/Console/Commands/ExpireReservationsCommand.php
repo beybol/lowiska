@@ -5,8 +5,8 @@ namespace App\Console\Commands;
 use App\Enums\ReservationStatus;
 use App\Mail\ReservationExpiredMail;
 use App\Models\Reservation;
+use App\Services\Booking\ReservationBooking;
 use App\Services\PortalRoutes;
-use App\Services\ReservationBooking;
 use App\Services\ReservationMailer;
 use Illuminate\Console\Command;
 

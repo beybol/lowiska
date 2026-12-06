@@ -78,11 +78,12 @@ informacją.
 
 | Krok | Gdzie | Decyzja |
 |---|---|---|
-| Jedyna ścieżka zapisu, blokady, kolejność 1–7 | `ReservationBooking::write()` | ADR-025 pkt 4, ADR-026 |
+| Jedyna ścieżka zapisu, blokady, odmowy, kolejność 1–8 | `Booking\ReservationBooking::write()` | ADR-025 pkt 4, ADR-026 |
+| Oferta z wyjątkami i cena uzgodniona (kroki 5–6) | `Booking\BookingPricing` | ADR-026 pkt 8, zadanie 061 |
 | Zajętość sprawdzana wprost, przed ofertą | `PositionAvailability::isOccupied()` | ADR-025 |
 | Sprzedawalność doby i pobytu | `PositionAvailability`, `StaySellability` (przez `StayOffer`) | ADR-012, ADR-013, ADR-015 |
-| Wyjątki operatora | `ReservationTermsSnapshot::exception()`, `ReservationSource::allowsExceptions()` | ADR-026 pkt 8, ADR-027 pkt 7 |
-| Usługi i limit egzemplarzy | `StayOffer::services()`, `ServiceStock::remaining()` | zadanie 020, 047 |
+| Wyjątki operatora | `Booking\BookingExceptions` (reguła), `ReservationTermsSnapshot::exception()` (zapis), `ReservationSource::allowsExceptions()` | ADR-026 pkt 8, ADR-027 pkt 7 |
+| Usługi i limit egzemplarzy | `StayOffer::services()`, `Booking\BookingServiceCheck`, `ServiceStock::remaining()` | zadanie 020, 047 |
 | Formularze | `ReservationFormSchema`, `ReservationFormSubmission` | zadanie 041, 047 |
 
 Konwencje: [`dostepnosc.md`](../conventions/dostepnosc.md) §2–§6, [`rezerwacje.md`](../conventions/rezerwacje.md) §1.

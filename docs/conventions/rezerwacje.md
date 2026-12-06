@@ -2,8 +2,8 @@
 
 Obowiązuje przy zmianach w `app/Filament/Resources/ReservationResource/**`,
 `app/Filament/Resources/ReservationResource.php`, `FisheryResource\Pages\ManageReservations`,
-warstwie „Rezerwacje" kalendarza, `app/Services/Reservation*` (poza samą ścieżką zapisu)
-i w mailach o rezerwacjach.
+warstwie „Rezerwacje" kalendarza, `app/Services/Reservation*` i w mailach o rezerwacjach. Ścieżka
+zapisu (`app/Services/Booking/**`) należy do [`dostepnosc.md`](dostepnosc.md) §6.
 
 ⚠️ **Rdzeń — model, sloty, jedna ścieżka zapisu `ReservationBooking`, zamrożone warunki — opisuje
 [`dostepnosc.md`](dostepnosc.md) §6** (oś „czy wolno sprzedać") i [`cennik.md`](cennik.md) (warunki

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\PortalMailable;
 use App\Mail\ReservationCancelledMail;
 use App\Models\Reservation;
+use App\Services\Booking\ReservationBooking;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 

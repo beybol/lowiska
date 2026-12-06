@@ -79,16 +79,10 @@ parameters:
 			path: app/Services/PositionServices.php
 
 		-
-			message: '#^Class cognitive complexity is 168, keep it under 80$#'
+			message: '#^Class cognitive complexity is 107, keep it under 80$#'
 			identifier: complexity.classLike
 			count: 1
-			path: app/Services/ReservationBooking.php
-
-		-
-			message: '#^Cognitive complexity for "App\\Services\\ReservationBooking\:\:write\(\)" is 95, keep it under 15$#'
-			identifier: complexity.functionLike
-			count: 1
-			path: app/Services/ReservationBooking.php
+			path: app/Services/Booking/ReservationBooking.php
 
 		-
 			message: '#^Cognitive complexity for "App\\Services\\ReservationCalendar\:\:blockBars\(\)" is 21, keep it under 15$#'
