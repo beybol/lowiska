@@ -330,7 +330,8 @@ Zadanie źródłowe: 020. Dostępność usługi na stanowisku opisuje [`dostepno
   zapis rezerwacji (`reservation_terms.services_total_cents`), a obniżka przedsprzedażowa ich nie
   obejmuje (§4).
 - **Trzy rodzaje niedostępności usługi w wycenie pobytu** (`StayServiceLine`, zadanie 047): nieoferowana na
-  stanowisku (`offered = false`), brak albo zawieszenie wymaganej cechy (`problems`) i brak egzemplarzy
+  stanowisku (`offered = false`), brak albo zawieszenie wymaganej cechy lub brak wymaganego pozwolenia (`problems`,
+  zadanie 059) i brak egzemplarzy
   (`exceedsStock()`). Dwa pierwsze operator i admin przekraczają wyjątkiem z powodem (`TermsExceptionKind::Service`
   w warunkach: usługa, przyczyny, powód, kto, kiedy — ADR-026, aktualizacja 11.10.2026); **wyczerpanego limitu
   egzemplarzy nie przekracza nikt** — to podwójna sprzedaż tego samego przedmiotu (ADR-025 pkt 7). Kanał wędkarza

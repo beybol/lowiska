@@ -1376,7 +1376,6 @@
     "The permits will be added to the requirement of :count position. Existing requirements stay.|The permits will be added to the requirement of :count positions. Existing requirements stay.": "Pozwolenia zostaną dodane do wymogu :count stanowiska. Obecne wymogi zostaną.|Pozwolenia zostaną dodane do wymogu :count stanowisk. Obecne wymogi zostaną.|Pozwolenia zostaną dodane do wymogu :count stanowisk. Obecne wymogi zostaną.",
     "The requirement will be changed on :count position.|The requirement will be changed on :count positions.": "Wymóg zostanie zmieniony na :count stanowisku.|Wymóg zostanie zmieniony na :count stanowiskach.|Wymóg zostanie zmieniony na :count stanowiskach.",
     "The permit requirement was changed on :count position|The permit requirement was changed on :count positions": "Zmieniono wymóg pozwolenia na :count stanowisku|Zmieniono wymóg pozwolenia na :count stanowiskach|Zmieniono wymóg pozwolenia na :count stanowiskach",
-    "Every required permit must cover the fishery of the position.": "Każde wymagane pozwolenie musi obejmować łowisko stanowiska.",
     "next season :from – :to": "następny sezon :from – :to",
     "season ended": "zakończone",
     "permit inactive": "nieaktywne",
@@ -1388,5 +1387,13 @@
     "Empty = no limit. Each fishing day counts towards the month in which it starts (fishery time zone); a stay across months is split between them.": "Puste = bez limitu. Każda doba liczy się do miesiąca, w którym się zaczyna (strefa czasowa łowiska); pobyt na przełomie miesięcy dzieli się między oba.",
     "Reservation limit": "Limit rezerwacji",
     ":count at a time|:count at a time": ":count naraz|:count naraz|:count naraz",
-    ":count night a month|:count nights a month": ":count doba w miesiącu|:count doby w miesiącu|:count dób w miesiącu"
+    ":count night a month|:count nights a month": ":count doba w miesiącu|:count doby w miesiącu|:count dób w miesiącu",
+    "Every required permit must cover the fishery.": "Każde wymagane pozwolenie musi obejmować łowisko.",
+    "requires a permit: :permits": "wymaga pozwolenia: :permits",
+    "A service that requires a permit can not be required on a position.": "Usługa wymagająca pozwolenia nie może być obowiązkowa na stanowisku.",
+    "The service is required on: :positions. A service that requires a permit can not be required — make it optional there first.": "Usługa jest obowiązkowa na: :positions. Usługa wymagająca pozwolenia nie może być obowiązkowa — najpierw zmień ją tam na nieobowiązkową.",
+    "The permit requirement is out of date": "Wymóg pozwolenia jest nieaktualny",
+    "No required permit covers this fishery any more, so everyone can choose the service. Select a current permit or clear the requirement.": "Żadne wymagane pozwolenie nie obejmuje już tego łowiska, więc usługę może wybrać każdy. Wskaż aktualne pozwolenie albo wyczyść wymóg.",
+    "Only a holder of one of the selected permits can choose the service. Leave empty to offer it to everyone. Permits for a new season have to be added here.": "Usługę może wybrać wyłącznie posiadacz jednego z wybranych pozwoleń. Zostaw puste, żeby oferować ją każdemu. Pozwolenia na nowy sezon trzeba tu dopisać.",
+    "Requirement out of date": "Wymóg nieaktualny"
 }

@@ -86,7 +86,7 @@ class ManageAdditionalServices extends ManageRelatedRecords
             // `getEloquentQuery()` zasobu i nie dziedziczy stamtąd eager-loadu. Bez tego
             // `visible()` akcji pyta politykę per wiersz, a ta sięga po `$record->fishery`.
             // Waluta i licznik przypięć — kolumny ceny i zasięgu czytają je na każdym wierszu.
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('fishery.currency')->withCount('positions'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(AdditionalServiceResource::LIST_RELATIONS)->withCount(AdditionalServiceResource::LIST_COUNTS))
             ->headerActions([
                 Action::make('create')
                     ->label(__('Create'))

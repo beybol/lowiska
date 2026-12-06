@@ -155,8 +155,10 @@ Tutaj zostaje wyłącznie to, co dotyczy ekranów panelu:
   rodzajów. Globalnego wymogu łowiska nie ma: „całe łowisko tylko dla posiadaczy" = wszystkie stanowiska z wymogiem,
   ustawione akcją zbiorczą „Wymagaj pozwolenia" (dokłada, obecne wymogi zostają) / „Zdejmij wymóg pozwolenia" (wybrane
   albo wszystkie) — ten sam wzorzec co przypinanie usług. Pozwolenie dla dziecka spełnia wymóg jak każde inne.
-  Jedyny dom: `PositionPermitRequirement` — warunek „pozwolenie obejmuje łowisko stanowiska", lista opcji, zapis z wpisem
-  w dzienniku; reguła na wartościach `PermitsRequirableOnPosition` (warstwa 4, [`autoryzacja.md`](autoryzacja.md) §4).
+  Warunek „pozwolenie obejmuje łowisko rekordu" i lista opcji mają **jeden dom wspólny ze stanowiskiem i usługą**:
+  `PermitRequirement` (zadanie 059); zapis stanowiska z wpisem w dzienniku — `PositionPermitRequirement`; reguła na
+  wartościach `PermitsRequirableInFishery` (warstwa 4, [`autoryzacja.md`](autoryzacja.md) §4), z „przypisanymi"
+  podanymi przez wołającego z bazy.
   - **Lista opcji (R3/R4)** — sezon względem dziś w strefie łowiska: bieżące aktywne normalnie; przyszłe (aktywne
     i nieaktywne) z dopiskiem „następny sezon"; przeszłe i bieżące nieaktywne ukryte, **chyba że już przypisane** do
     stanowiska — wtedy z dopiskiem „zakończone"/„nieaktywne", żeby dało się je świadomie odpiąć. „Przypisane" liczy
@@ -362,8 +364,11 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
 - **„Pozwolenie dla dziecka" (`is_for_child`) nie niesie wieku** — definicję dziecka określa regulamin łowiska. Nazwa
   pozwolenia jest jednojęzyczna (D8).
 - **Stanowiska wymagające pozwolenia** — `long_term_permit_position`, reguły w §8. Lista pozwoleń ma kolumnę
-  „Stanowiska" (`withCount('requiringPositions')`, z tym samym warunkiem zakresu). `additional_service_long_term_permit`
-  zostaje bez znaczenia do czasu zadania o usługach wymagających pozwolenia.
+  „Stanowiska" (`withCount('requiringPositions')`, z tym samym warunkiem zakresu).
+- **Usługi wymagające pozwolenia** (zadanie 059) — `additional_service_long_term_permit`, reguły w
+  [`dostepnosc.md`](dostepnosc.md) §5; ta sama lista opcji co przy stanowisku (`PermitRequirement::options()`), zapis
+  `AdditionalServiceSync::syncRequiredPermits()`. Lista usług pokazuje wymóg plakietką (relacja i liczniki z
+  `AdditionalServiceResource::LIST_RELATIONS`/`LIST_COUNTS`, w zasobie i na stronie łowiska).
 - **Limity rezerwacji na pozwoleniu** (zadanie 058): `max_active_reservations` (1–99) i `max_nights_per_month` (1–31),
   puste = bez limitu (`NULL`); liczą się **na pozwolenie, łącznie dla zakresu**. Definicje dla licznika z etapu 4.2:
   - **aktywna rezerwacja (R1)** = oczekująca albo potwierdzona, której pobyt się nie zakończył (`ends_at` w przyszłości);

@@ -346,7 +346,7 @@ Zadanie źródłowe: 020. Jednostka rozliczenia i cena usług: [`cennik.md`](cen
 
 - ⚠️ **Na pytanie „jakie usługi ma to stanowisko w dobie (albo ciągu dób) i czy każda jest dostępna
   — a jeśli nie, to dlaczego" odpowiada WYŁĄCZNIE [`PositionServices`](../../app/Services/PositionServices.php).**
-  Składa: `is_active` usługi, **zasięg**, przypięcia z `is_required` i **wymagane cechy**. Doby bierze
+  Składa: `is_active` usługi, **zasięg**, przypięcia z `is_required`, **wymagane cechy** i **wymóg pozwolenia**. Doby bierze
   z `FishingDayCalendar`, a wpisy zawieszające cechy z `PositionAvailability::attributeSuspensions()`
   — **nie pyta o blokady sama**, bo reguła przecięcia wpisu z dobą ma jeden dom (§2, §3).
   Warstwa oferty korzysta z niego przez wycenę usług pobytu (`StayOffer::services()`,
@@ -372,6 +372,21 @@ Zadanie źródłowe: 020. Jednostka rozliczenia i cena usług: [`cennik.md`](cen
   - ⚠️ **Wymóg cechy usuniętej miękko ze słownika jest POMIJANY** (globalny zakres `SoftDeletes`
     w relacji), a wiersz pośredni **zostaje** — zapis usługi go nie kasuje, więc `restore()` cechy
     przywraca wymóg. Bramka zapisu przepuszcza wyłącznie istniejące flagi.
+- **Wymóg pozwolenia** (`additional_service_long_term_permit`, zadanie 059): usługa z wymogiem OBOWIĄZUJĄCYM jest
+  niedostępna dla pytającego, który nie ma żadnego ze wskazanych pozwoleń — powód `PermitRequired`, opis
+  „wymaga pozwolenia: Open RC”. Działa przy obu zasięgach. Posiadane pozwolenia podaje się w konstruktorze
+  `PositionServices` (`$heldPermitIds`); pusto = brak, czyli dziś zawsze — usługa z wymogiem jest niedostępna dla
+  każdego, a operator dobiera ją wyjątkiem z powodem (ADR-026), kanał wędkarza wcale. Kontekst posiadacza
+  dokłada 4.2 — **nie** jako warunek obok, tylko przez ten parametr.
+  - Odczyt pomija pozwolenia, które przestały obejmować łowisko usługi (warunek w relacji
+    `AdditionalService::requiredPermits()`, wspólny ze stanowiskiem — `PermitRequirement`); wiersz zostaje.
+    **Wymóg nieaktualny** (zapisany, ale pusty po tym filtrze) = usługa dla każdego, z ostrzeżeniem w formularzu
+    i plakietką „Wymóg nieaktualny” na liście (`AdditionalService::hasStalePermitRequirement()`).
+  - ⚠️ **Usługa z wymogiem pozwolenia nie bywa obowiązkowa** — obowiązkowa i niedostępna blokowałaby nieposiadaczowi
+    stanowisko, dublując wymóg stanowiska z 058. Pilnuje tego `AdditionalServiceSync` w każdym wejściu zapisu
+    (repeater zdejmuje `is_required`, `pin()` odmawia, `syncRequiredPermits()` nie dokłada wymogu usłudze
+    z przypięciami obowiązkowymi), a formularze zgłaszają to regułami `ServiceCanBeRequired`
+    i `PermitRequirementWithoutRequiredPins`.
 - **`available_count` to liczba egzemplarzy dostępnych w KAŻDEJ dobie**; egzemplarz wzięty do pobytu
   jest zajęty w każdej jego dobie, przy obu jednostkach. `null` = bez limitu. Przełącznika „limit
   globalny" nie ma i mieć nie ma — pula globalna nie odpowiada na pytanie „czy w tę dobę jest wolna

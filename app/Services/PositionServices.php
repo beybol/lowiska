@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Enums\ServiceScope;
 use App\Models\AdditionalService;
+use App\Models\AvailabilityBlock;
 use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\PositionAttribute;
 use App\Models\PositionAttributeValue;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -16,8 +18,8 @@ use InvalidArgumentException;
  * JEDYNE miejsce odpowiadające na pytanie „jakie usługi ma to stanowisko w danej dobie i czy
  * każda z nich jest dostępna — a jeśli nie, to dlaczego" (zadanie 020).
  *
- * Składa cztery rzeczy: aktywność usługi, zasięg (całe łowisko albo przypięcie), `is_required`
- * z przypięcia i wymagane cechy typu flaga. ⚠️ **Nie liczy dób ani zawieszeń sama** — doby daje
+ * Składa pięć rzeczy: aktywność usługi, zasięg (całe łowisko albo przypięcie), `is_required`
+ * z przypięcia, wymagane cechy typu flaga i wymóg pozwolenia (zadanie 059 — niedostępna dla nieposiadacza). ⚠️ **Nie liczy dób ani zawieszeń sama** — doby daje
  * `FishingDayCalendar`, wpisy zawieszające cechy `PositionAvailability::attributeSuspensions()`.
  * Reguła przecięcia wpisu z dobą ma jeden dom (`dostepnosc.md` §5).
  *
@@ -46,7 +48,14 @@ final class PositionServices
     /** @var array<int, PositionAvailability> */
     private array $availability = [];
 
-    public function __construct(private readonly Fishery $fishery) {}
+    /**
+     * @param  array<int, int>  $heldPermitIds  pozwolenia posiadane przez pytającego (zadanie 059, R1). Pusto = brak
+     *                                          posiadanych pozwoleń — dziś zawsze; kontekst posiadacza dokłada 4.2.
+     */
+    public function __construct(
+        private readonly Fishery $fishery,
+        private readonly array $heldPermitIds = [],
+    ) {}
 
     /**
      * @return array<int, PositionServiceStatus>
@@ -87,31 +96,10 @@ final class PositionServices
                 continue;
             }
 
-            $problems = [];
-
-            foreach ($service->requiredAttributes as $attribute) {
-                $flag = $this->flags[(int) $position->getKey()][(int) $attribute->getKey()] ?? null;
-
-                if ($flag === null) {
-                    $problems[] = PositionServiceProblem::notSpecified($attribute);
-
-                    continue;
-                }
-
-                if ($flag === false) {
-                    $problems[] = PositionServiceProblem::absent($attribute);
-
-                    continue;
-                }
-
-                $suspensions ??= $this->availabilityOf($position)->attributeSuspensions($firstNight, $lastNight);
-
-                foreach ($suspensions as $block) {
-                    if ((int) $block->position_attribute_id === (int) $attribute->getKey()) {
-                        $problems[] = PositionServiceProblem::suspended($attribute, $block);
-                    }
-                }
-            }
+            $problems = [
+                ...$this->attributeProblems($service, $position, $firstNight, $lastNight, $suspensions),
+                ...$this->permitProblems($service),
+            ];
 
             $statuses[] = new PositionServiceStatus($service, $isRequired, $problems);
         }
@@ -155,6 +143,72 @@ final class PositionServices
     }
 
     /**
+     * Wymagane cechy usługi na stanowisku: brak wartości, „nie" albo zawieszenie w którejś dobie zakresu.
+     *
+     * @param  Collection<int, AvailabilityBlock>|null  $suspensions  wpisy zawieszeń stanowiska — wczytywane raz na
+     *                                                                wywołanie `forNights()`, przy pierwszej cesze,
+     *                                                                która ich potrzebuje
+     * @return array<int, PositionServiceProblem>
+     */
+    private function attributeProblems(
+        AdditionalService $service,
+        Position $position,
+        FishingDay|CarbonInterface|string $firstNight,
+        FishingDay|CarbonInterface|string $lastNight,
+        ?Collection &$suspensions,
+    ): array {
+        $problems = [];
+
+        foreach ($service->requiredAttributes as $attribute) {
+            $flag = $this->flags[(int) $position->getKey()][(int) $attribute->getKey()] ?? null;
+
+            if ($flag === null) {
+                $problems[] = PositionServiceProblem::notSpecified($attribute);
+
+                continue;
+            }
+
+            if ($flag === false) {
+                $problems[] = PositionServiceProblem::absent($attribute);
+
+                continue;
+            }
+
+            $suspensions ??= $this->availabilityOf($position)->attributeSuspensions($firstNight, $lastNight);
+
+            foreach ($suspensions as $block) {
+                if ((int) $block->position_attribute_id === (int) $attribute->getKey()) {
+                    $problems[] = PositionServiceProblem::suspended($attribute, $block);
+                }
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Wymóg pozwolenia (zadanie 059, R1): usługa z wymogiem OBOWIĄZUJĄCYM jest niedostępna, gdy pytający nie
+     * ma żadnego ze wskazanych pozwoleń. Wymóg nie zależy od stanowiska ani doby — jeden powód na usługę.
+     *
+     * @return array<int, PositionServiceProblem>
+     */
+    private function permitProblems(AdditionalService $service): array
+    {
+        $required = $service->requiredPermits;
+
+        if ($required->isEmpty()) {
+            return [];
+        }
+
+        $held = array_intersect(
+            $required->map(fn ($permit): int => (int) $permit->getKey())->all(),
+            $this->heldPermitIds,
+        );
+
+        return $held === [] ? [PositionServiceProblem::permitRequired($required->pluck('name')->all())] : [];
+    }
+
+    /**
      * `null` = usługa nie jest na tym stanowisku oferowana; inaczej — czy jest obowiązkowa.
      */
     private function offeredOn(AdditionalService $service, Position $position): ?bool
@@ -178,7 +232,8 @@ final class PositionServices
         /** @var array<int, AdditionalService> $services */
         $services = $this->fishery->additionalServices()
             ->isActive()
-            ->with('requiredAttributes')
+            // Wymóg pozwolenia (059) — obowiązujący, z warunkiem zakresu w relacji; RAZ dla wszystkich usług.
+            ->with(['requiredAttributes', 'requiredPermits' => fn ($query) => $query->orderBy('long_term_permits.name')])
             ->get()
             ->all();
 

@@ -12,8 +12,9 @@ use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\PositionAttribute;
 use App\Models\PositionGroup;
-use App\Rules\PermitsRequirableOnPosition;
+use App\Rules\PermitsRequirableInFishery;
 use App\Rules\RecordsBelongToFishery;
+use App\Rules\ServiceCanBeRequired;
 use App\Services\AdditionalServiceSync;
 use App\Services\CollisionGate;
 use App\Services\FisheryAccess;
@@ -180,7 +181,9 @@ class PositionResource extends Resource
                             ->disableOptionsWhenSelectedInSiblingRepeaterItems(true)
                             ->required(),
                         Checkbox::make('is_required')
-                            ->label(__('Is required')),
+                            ->label(__('Is required'))
+                            // R5 (059): usługa z wymogiem pozwolenia nie bywa obowiązkowa.
+                            ->rules([fn (Get $get): ServiceCanBeRequired => new ServiceCanBeRequired($get('additional_service_id'))]),
                     ])
                     ->label(__('Additional services'))
                     // ⚠️ Bez tego Filament renderuje JEDNĄ pustą pozycję (domyślne
@@ -225,9 +228,11 @@ class PositionResource extends Resource
                 return PositionPermitRequirement::options($fishery, $assigned);
             })
             ->rules([
-                fn (Get $get, ?Position $record): PermitsRequirableOnPosition => new PermitsRequirableOnPosition(
+                fn (Get $get, ?Position $record): PermitsRequirableInFishery => new PermitsRequirableInFishery(
                     $get('fishery_id'),
-                    $record,
+                    $record !== null && (int) $record->fishery_id === (int) $get('fishery_id')
+                        ? PositionPermitRequirement::requiredIds($record)
+                        : [],
                 ),
             ]);
     }
@@ -526,7 +531,8 @@ class PositionResource extends Resource
 
         if ($withRequired) {
             $fields[] = Checkbox::make('is_required')
-                ->label(__('Is required'));
+                ->label(__('Is required'))
+                ->rules([fn (Get $get): ServiceCanBeRequired => new ServiceCanBeRequired($get('additional_service_id'))]);
         }
 
         return $fields;

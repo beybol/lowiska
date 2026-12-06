@@ -52,6 +52,9 @@ class EditAdditionalService extends EditRecord
      */
     protected array $requiredAttributeIds = [];
 
+    /** @var array<int, mixed> */
+    protected array $requiredPermitIds = [];
+
     /**
      * ⚠️ Formularz pokazuje wyłącznie wymogi cech ISTNIEJĄCYCH w słowniku; wymóg cechy usuniętej
      * miękko zostaje w bazie i bramka zapisu go nie kasuje.
@@ -65,6 +68,11 @@ class EditAdditionalService extends EditRecord
                 ->all()
             : [];
 
+        // Wymóg OBOWIĄZUJĄCY — pozwolenia poza zakresem łowiska nie wracają do formularza (wiersze zostają).
+        $data[AdditionalServiceResource::PERMITS_FIELD] = $this->record instanceof AdditionalService
+            ? AdditionalServiceSync::requiredPermitIds($this->record)
+            : [];
+
         return $data;
     }
 
@@ -72,6 +80,10 @@ class EditAdditionalService extends EditRecord
     {
         $this->requiredAttributeIds = (array) ($data['required_attribute_ids'] ?? []);
         unset($data['required_attribute_ids']);
+
+        // Wymóg pozwolenia (059) — nie kolumna, zapis po modelu przez bramkę.
+        $this->requiredPermitIds = (array) ($data[AdditionalServiceResource::PERMITS_FIELD] ?? []);
+        unset($data[AdditionalServiceResource::PERMITS_FIELD]);
 
         // ⚠️ Bramka MUSI działać także przy edycji — patrz komentarz w `EditPosition`.
         return FisheryAccess::forceVerifiedFishery($data);
@@ -81,6 +93,7 @@ class EditAdditionalService extends EditRecord
     {
         if ($this->record instanceof AdditionalService) {
             AdditionalServiceSync::syncRequiredAttributes($this->record, $this->requiredAttributeIds);
+            AdditionalServiceSync::syncRequiredPermits($this->record, $this->requiredPermitIds);
         }
     }
 

@@ -13,7 +13,7 @@ use App\Models\Fishery;
 use App\Models\LongTermPermit;
 use App\Models\Position;
 use App\Models\User;
-use App\Rules\PermitsRequirableOnPosition;
+use App\Rules\PermitsRequirableInFishery;
 use App\Services\OwnerRoleProvisioner;
 use App\Services\PositionPermitRequirement;
 use Carbon\CarbonImmutable;
@@ -174,9 +174,9 @@ test('the value rule rejects a permit of another fishery and a hidden one, also 
     expect(DB::table('long_term_permit_position')->count())->toBe(0);
 
     // Reguła sama, poza formularzem: cudze łowisko nie ma opcji.
-    $rule = new PermitsRequirableOnPosition($foreignFishery->id, null);
+    $rule = new PermitsRequirableInFishery($foreignFishery->id);
     expect(Validator::make(['p' => [$foreign->id]], ['p' => [$rule]])->fails())->toBeTrue()
-        ->and(Validator::make(['p' => []], ['p' => [new PermitsRequirableOnPosition($fishery->id, null)]])->fails())->toBeFalse();
+        ->and(Validator::make(['p' => []], ['p' => [new PermitsRequirableInFishery($fishery->id)]])->fails())->toBeFalse();
 });
 
 test('an assigned past permit stays on save and can be removed on purpose', function () {

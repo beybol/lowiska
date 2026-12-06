@@ -3,20 +3,16 @@
 namespace App\Services;
 
 use App\Models\Fishery;
-use App\Models\LongTermPermit;
 use App\Models\Position;
 use App\Rules\RecordsBelongToFishery;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Wymóg pozwolenia na stanowisku (zadanie 058, ADR-031 aktualizacja 06.12.2026) — JEDYNY dom:
+ * Wymóg pozwolenia na stanowisku (zadanie 058, ADR-031 aktualizacja 06.12.2026). Warunek zakresu i listę
+ * opcji (R3/R4) trzyma `PermitRequirement` — wspólny ze stanowiskiem i usługą (059). Tu JEDYNY dom:
  *
- * - warunku „pozwolenie obejmuje łowisko stanowiska" (`constrainToCovering()`, obie strony relacji);
- * - listy pozwoleń do wyboru (`options()`, R3/R4) — formularz, akcja zbiorcza i reguła na wartościach;
  * - zapisu tabeli `long_term_permit_position` z wpisem w dzienniku stanowiska (`dziennik-zmian.md` §4).
  *
  * ⚠️ Pozwolenie, które przestało obejmować łowisko stanowiska, przestaje być wymogiem — ODCZYT je pomija,
@@ -32,58 +28,14 @@ final class PositionPermitRequirement
     public const FIELD = 'required_permits';
 
     /**
-     * Warunek: pozwolenie (`$permitColumn`) obejmuje nieusunięte łowisko stanowiska (`$positionColumn`).
+     * Lista opcji wymogu stanowiska — `PermitRequirement::options()` (R3/R4), jeden dom ze stanowiskiem i usługą.
      *
-     * @param  Builder  $query
-     */
-    public static function constrainToCovering($query, string $permitColumn, string $positionColumn): void
-    {
-        $query->whereExists(fn (Builder $exists) => $exists->selectRaw('1')
-            ->from('fishery_long_term_permit as covering_scope')
-            ->join('fisheries as covering_fishery', 'covering_fishery.id', '=', 'covering_scope.fishery_id')
-            ->join('positions as covering_position', 'covering_position.fishery_id', '=', 'covering_scope.fishery_id')
-            ->whereNull('covering_fishery.deleted_at')
-            ->whereColumn('covering_scope.long_term_permit_id', $permitColumn)
-            ->whereColumn('covering_position.id', $positionColumn));
-    }
-
-    /**
-     * Pozwolenia do wyboru w wymogu stanowiska łowiska (R3/R4), `id => etykieta`.
-     *
-     * - bieżące (sezon obejmuje dziś w strefie łowiska) i aktywne — bez dopisku;
-     * - przyszłe, aktywne i nieaktywne — z dopiskiem sezonu (przygotowanie stanowisk przed sprzedażą);
-     * - przeszłe i bieżące nieaktywne — ukryte, CHYBA ŻE są w `$assigned`: wtedy z dopiskiem, żeby dało się
-     *   je świadomie odpiąć, a zapis niczego nie gubił po cichu.
-     *
-     * ⚠️ `$assigned` ma pochodzić z bazy (wymóg zapisany na stanowisku), nigdy ze stanu formularza — inaczej
-     * podmiana stanu odblokowałaby ukryte pozwolenie.
-     *
-     * @param  array<int, int>  $assigned
+     * @param  array<int, int>  $assigned  z bazy, nigdy ze stanu formularza
      * @return array<int, string>
      */
     public static function options(Fishery $fishery, array $assigned = [], ?CarbonInterface $today = null): array
     {
-        $today = CarbonImmutable::instance($today ?? now())->setTimezone($fishery->timezoneName())->toDateString();
-
-        return LongTermPermit::query()
-            ->scopes(['ordered'])
-            ->forFishery((int) $fishery->getKey())
-            ->get()
-            ->filter(fn (LongTermPermit $permit): bool => self::isSelectable($permit, $today)
-                || in_array((int) $permit->getKey(), $assigned, true))
-            ->mapWithKeys(fn (LongTermPermit $permit): array => [
-                (int) $permit->getKey() => self::label($permit, $today),
-            ])
-            ->all();
-    }
-
-    /**
-     * @param  array<int, int>  $assigned
-     * @return array<int, int>
-     */
-    public static function allowedIds(Fishery $fishery, array $assigned = []): array
-    {
-        return array_keys(self::options($fishery, $assigned));
+        return PermitRequirement::options($fishery, $assigned, $today);
     }
 
     /**
@@ -116,7 +68,7 @@ final class PositionPermitRequirement
         }
 
         $before = self::requiredIds($position);
-        $allowed = self::allowedIds($fishery, $before);
+        $allowed = PermitRequirement::allowedIds($fishery, $before);
         $after = array_values(array_intersect(RecordsBelongToFishery::normalize($chosen), $allowed));
 
         self::write($position, $before, $after);
@@ -143,7 +95,7 @@ final class PositionPermitRequirement
             }
 
             $before = self::requiredIds($position);
-            $added = array_intersect($ids, self::allowedIds($fishery));
+            $added = array_intersect($ids, PermitRequirement::allowedIds($fishery));
             $changed += (int) self::write($position, $before, [...$before, ...$added]);
         }
 
@@ -172,60 +124,13 @@ final class PositionPermitRequirement
     }
 
     /**
-     * Pozwolenia obejmujące łowisko — opcje akcji „Zdejmij wymóg" (bez filtra sezonu: zdjąć da się każde).
+     * Opcje akcji „Zdejmij wymóg" — wszystkie pozwolenia obejmujące łowisko, bez filtra sezonu.
      *
      * @return array<int, string>
      */
     public static function removableOptions(Fishery $fishery): array
     {
-        return LongTermPermit::query()
-            ->scopes(['ordered'])
-            ->forFishery((int) $fishery->getKey())
-            ->pluck('name', 'id')
-            ->mapWithKeys(fn (string $name, int|string $id): array => [(int) $id => $name])
-            ->all();
-    }
-
-    private static function isSelectable(LongTermPermit $permit, string $today): bool
-    {
-        return match (self::season($permit, $today)) {
-            'future' => true,
-            'current' => (bool) $permit->is_active,
-            default => false,
-        };
-    }
-
-    private static function label(LongTermPermit $permit, string $today): string
-    {
-        $season = self::season($permit, $today);
-
-        return match (true) {
-            $season === 'future' => $permit->name.' · '.__('next season :from – :to', [
-                'from' => $permit->valid_from?->format('d.m.Y') ?? '…',
-                'to' => $permit->valid_to?->format('d.m.Y') ?? '…',
-            ]),
-            $season === 'past' => $permit->name.' ('.__('season ended').')',
-            ! $permit->is_active => $permit->name.' ('.__('permit inactive').')',
-            default => $permit->name,
-        };
-    }
-
-    /**
-     * Sezon względem dziś. Pusta granica (dane sprzed wymagalności dat) = sezon otwarty z tej strony.
-     *
-     * @return 'past'|'current'|'future'
-     */
-    private static function season(LongTermPermit $permit, string $today): string
-    {
-        if ($permit->valid_to !== null && $permit->valid_to->toDateString() < $today) {
-            return 'past';
-        }
-
-        if ($permit->valid_from !== null && $permit->valid_from->toDateString() > $today) {
-            return 'future';
-        }
-
-        return 'current';
+        return PermitRequirement::removableOptions($fishery);
     }
 
     /**

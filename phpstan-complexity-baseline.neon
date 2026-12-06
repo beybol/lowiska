@@ -73,12 +73,6 @@ parameters:
 			path: app/Services/PortalCalendar.php
 
 		-
-			message: '#^Cognitive complexity for "App\\Services\\PositionServices\:\:forNights\(\)" is 23, keep it under 15$#'
-			identifier: complexity.functionLike
-			count: 1
-			path: app/Services/PositionServices.php
-
-		-
 			message: '#^Class cognitive complexity is 107, keep it under 80$#'
 			identifier: complexity.classLike
 			count: 1

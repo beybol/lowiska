@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ServiceBillingUnit;
 use App\Enums\ServiceScope;
 use App\Services\AmountFormatter;
+use App\Services\PermitRequirement;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -94,6 +95,50 @@ class AdditionalService extends Model
     public function requiredAttributes(): BelongsToMany
     {
         return $this->belongsToMany(PositionAttribute::class, 'additional_service_required_attribute');
+    }
+
+    /**
+     * Wymóg pozwolenia (zadanie 059): usługę może wybrać wyłącznie posiadacz jednego z tych pozwoleń; pusto = każdy.
+     *
+     * ⚠️ Relacja niesie wymóg OBOWIĄZUJĄCY: pozwolenie, które przestało obejmować łowisko usługi, odpada tu samo,
+     * choć jego wiersz zostaje (`PermitRequirement::constrainToCovering()`). Zapisuje ją wyłącznie
+     * `AdditionalServiceSync::syncRequiredPermits()` — nigdy `sync()` relacji wprost.
+     *
+     * @return BelongsToMany<LongTermPermit, $this>
+     */
+    public function requiredPermits(): BelongsToMany
+    {
+        return $this->belongsToMany(LongTermPermit::class, 'additional_service_long_term_permit')
+            ->where(fn ($query) => PermitRequirement::constrainToCovering(
+                $query,
+                'long_term_permits.id',
+                'additional_services',
+                'additional_service_long_term_permit.additional_service_id',
+            ));
+    }
+
+    /**
+     * WSZYSTKIE zapisane wiersze wymogu, także „uśpione" (pozwolenie poza zakresem albo usunięte) — wyłącznie do
+     * wykrycia wymogu nieaktualnego (R3): wiersze są, a wymóg obowiązujący pusty. Nie czytaj z niej wymogu.
+     *
+     * @return BelongsToMany<LongTermPermit, $this>
+     */
+    public function storedPermitRequirement(): BelongsToMany
+    {
+        return $this->belongsToMany(LongTermPermit::class, 'additional_service_long_term_permit')->withTrashed();
+    }
+
+    /**
+     * Wymóg nieaktualny (R3): zapisany, ale żadne pozwolenie nie obejmuje już łowiska — usługa jest dla każdego.
+     * ⚠️ Czyta liczniki `required_permits_count` i `stored_permit_requirement_count` (dokładają je zapytania list);
+     * bez nich liczy zapytaniami.
+     */
+    public function hasStalePermitRequirement(): bool
+    {
+        $stored = $this->stored_permit_requirement_count ?? $this->storedPermitRequirement()->count();
+        $effective = $this->required_permits_count ?? $this->requiredPermits()->count();
+
+        return (int) $stored > 0 && (int) $effective === 0;
     }
 
     public function isFree(): bool

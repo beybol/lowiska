@@ -18,4 +18,10 @@ enum ServiceUnavailabilityReason: string
 
     /** Ograniczenie zawiesza wymaganą cechę w części pokazywanego okna. */
     case AttributeSuspended = 'attribute_suspended';
+
+    /**
+     * Usługa wymaga pozwolenia, którego pytający nie ma (zadanie 059, R1). Bez kontekstu posiadacza (4.2) —
+     * dla każdego; operator dobiera ją wyjątkiem z powodem (ADR-026).
+     */
+    case PermitRequired = 'permit_required';
 }

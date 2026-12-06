@@ -10,8 +10,12 @@ use App\Filament\Resources\AdditionalServiceResource\Pages\EditAdditionalService
 use App\Filament\Resources\AdditionalServiceResource\Pages\ListAdditionalServices;
 use App\Models\AdditionalService;
 use App\Models\PositionAttribute;
+use App\Rules\PermitRequirementWithoutRequiredPins;
+use App\Rules\PermitsRequirableInFishery;
 use App\Rules\PositionAttributesAreFlags;
+use App\Services\AdditionalServiceSync;
 use App\Services\FisheryAccess;
+use App\Services\PermitRequirement;
 use App\Services\SharedFormComponents;
 use App\Support\RowActions;
 use Filament\Actions\BulkActionGroup;
@@ -25,6 +29,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -107,7 +112,60 @@ class AdditionalServiceResource extends Resource
                         ->pluck('name', 'id')
                         ->toArray())
                     ->rules([new PositionAttributesAreFlags]),
+                ...self::permitRequirementFields(),
             ]);
+    }
+
+    /**
+     * „Wymaga pozwolenia" (zadanie 059) — pusto = usługa dla każdego, inaczej wyłącznie dla posiadacza jednego
+     * z wybranych pozwoleń (bez posiadaczy w systemie: niedostępna, wyjątek z powodem — R1).
+     *
+     * ⚠️ Nie `->relationship()`: zapis idzie przez `AdditionalServiceSync::syncRequiredPermits()` (dziennik, wiersze
+     * „uśpione" zostają). Lista opcji wspólna ze stanowiskiem (`PermitRequirement`, R4); o zapisie rozstrzygają
+     * reguły na wartościach, nie lista.
+     *
+     * @return array<int, Component>
+     */
+    private static function permitRequirementFields(): array
+    {
+        return [
+            // R3: wymóg zapisany, ale żadne pozwolenie nie obejmuje już łowiska — usługa jest dla każdego.
+            Callout::make(__('The permit requirement is out of date'))
+                ->description(__('No required permit covers this fishery any more, so everyone can choose the service. Select a current permit or clear the requirement.'))
+                ->warning()
+                ->visible(fn (?AdditionalService $record): bool => $record?->exists === true && $record->hasStalePermitRequirement()),
+            Select::make(self::PERMITS_FIELD)
+                ->label(__('Requires a permit'))
+                ->helperText(__('Only a holder of one of the selected permits can choose the service. Leave empty to offer it to everyone. Permits for a new season have to be added here.'))
+                ->multiple()
+                ->options(function (Get $get, ?AdditionalService $record): array {
+                    $fishery = is_numeric($get('fishery_id')) ? FisheryAccess::findFishery((int) $get('fishery_id')) : null;
+
+                    return $fishery === null ? [] : PermitRequirement::options($fishery, self::assignedPermits($record, $get('fishery_id')));
+                })
+                ->rules([
+                    fn (Get $get, ?AdditionalService $record): PermitsRequirableInFishery => new PermitsRequirableInFishery(
+                        $get('fishery_id'),
+                        self::assignedPermits($record, $get('fishery_id')),
+                    ),
+                    fn (?AdditionalService $record): PermitRequirementWithoutRequiredPins => new PermitRequirementWithoutRequiredPins($record),
+                ]),
+        ];
+    }
+
+    /** Pole formularza wymogu pozwolenia — nie kolumna; strony wyjmują je przed zapisem modelu. */
+    public const PERMITS_FIELD = 'required_permit_ids';
+
+    /**
+     * Wymóg zapisany na usłudze (z BAZY) — wyłącznie dla rekordu tego samego łowiska co pole `Hidden`.
+     *
+     * @return array<int, int>
+     */
+    private static function assignedPermits(?AdditionalService $record, mixed $fisheryId): array
+    {
+        return $record?->exists === true && (int) $record->fishery_id === (int) $fisheryId
+            ? AdditionalServiceSync::requiredPermitIds($record)
+            : [];
     }
 
     public static function table(Table $table): Table
@@ -136,6 +194,16 @@ class AdditionalServiceResource extends Resource
                     ->badge()
                     ->state(fn (AdditionalService $record): string => self::scopeLabel($record))
                     ->color(fn (AdditionalService $record): string => self::isAvailableNowhere($record) ? 'warning' : 'gray'),
+                // Wymóg pozwolenia (059) — nazwy obowiązujących pozwoleń; wymóg nieaktualny (R3) jako ostrzeżenie.
+                // Relacja i liczniki z `getEloquentQuery()` / strony łowiska — bez zapytania per wiersz.
+                TextColumn::make('required_permits_label')
+                    ->label(__('Requires a permit'))
+                    ->badge()
+                    ->state(fn (AdditionalService $record): array => $record->hasStalePermitRequirement()
+                        ? [__('Requirement out of date')]
+                        : $record->requiredPermits->pluck('name')->all())
+                    ->color(fn (AdditionalService $record): string => $record->hasStalePermitRequirement() ? 'warning' : 'gray')
+                    ->placeholder('—'),
             ])
             ->filters([
                 //
@@ -222,6 +290,14 @@ class AdditionalServiceResource extends Resource
         // pyta politykę, a ta dla właściciela sięga po `$record->fishery->organization_id` —
         // bez tego każdy wiersz tabeli dociąga własne zapytanie o łowisko. Waluta i licznik
         // przypięć idą z tego samego powodu: kolumny ceny i zasięgu czytają je na każdym wierszu.
-        return $query->with('fishery.currency')->withCount('positions');
+        return $query->with(self::LIST_RELATIONS)->withCount(self::LIST_COUNTS);
     }
+
+    /**
+     * Relacje i liczniki listy usług — wspólne dla zasobu i strony łowiska (kolumny ceny, zasięgu i wymogu
+     * pozwolenia czytają je na każdym wierszu).
+     */
+    public const LIST_RELATIONS = ['fishery.currency', 'requiredPermits'];
+
+    public const LIST_COUNTS = ['positions', 'requiredPermits', 'storedPermitRequirement'];
 }

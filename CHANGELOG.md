@@ -28,6 +28,11 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Pozwolenie długoterminowe dostało opcjonalne limity rezerwacji — najwyżej N aktywnych rezerwacji naraz (1–99)
   i najwyżej X dób w miesiącu kalendarzowym (1–31), liczone łącznie dla wszystkich łowisk pozwolenia; lista pozwoleń
   pokazywała limity oraz liczbę stanowisk wymagających danego pozwolenia.
+- Usługa dodatkowa mogła wymagać pozwolenia — w formularzu usługi operator wybierał pozwolenia (lista jak przy
+  stanowiskach), a usługa z wymogiem była niedostępna dla osób bez takiego pozwolenia: wędkarz nie mógł jej wybrać,
+  a obsługa łowiska dodawała ją do rezerwacji wyjątkiem z podanym powodem. Wymóg był widoczny na liście usług
+  i w kalendarzu „Oferta”; gdy żadne wskazane pozwolenie nie obejmowało już łowiska, formularz i lista ostrzegały
+  o nieaktualnym wymogu. Usługi wymagającej pozwolenia nie dało się ustawić jako obowiązkowej na stanowisku.
 
 ### Zmienione
 - Numer budynku w adresie łowiska stał się opcjonalny — łowisko bez numeru dało się zapisać, a adres

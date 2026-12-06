@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use App\Services\AmountFormatter;
-use App\Services\PositionPermitRequirement;
+use App\Services\PermitRequirement;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -92,10 +92,28 @@ class LongTermPermit extends Model
     public function requiringPositions(): BelongsToMany
     {
         return $this->belongsToMany(Position::class)
-            ->where(fn ($query) => PositionPermitRequirement::constrainToCovering(
+            ->where(fn ($query) => PermitRequirement::constrainToCovering(
                 $query,
                 'long_term_permit_position.long_term_permit_id',
+                'positions',
                 'positions.id',
+            ));
+    }
+
+    /**
+     * Usługi dodatkowe, które wymagają tego pozwolenia (zadanie 059) — wyłącznie w łowiskach zakresu. Odwrotna
+     * strona `AdditionalService::requiredPermits()`, ten sam warunek.
+     *
+     * @return BelongsToMany<AdditionalService, $this>
+     */
+    public function requiringServices(): BelongsToMany
+    {
+        return $this->belongsToMany(AdditionalService::class, 'additional_service_long_term_permit')
+            ->where(fn ($query) => PermitRequirement::constrainToCovering(
+                $query,
+                'additional_service_long_term_permit.long_term_permit_id',
+                'additional_services',
+                'additional_services.id',
             ));
     }
 

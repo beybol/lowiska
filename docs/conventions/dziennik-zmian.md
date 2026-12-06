@@ -65,7 +65,8 @@ Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057.
   na pozwoleniu pod kluczem `fisheries`, lista ID z łowiskami usuniętymi miękko, tylko przy zmianie; zadanie 057);
   wymóg pozwolenia stanowiska (`PositionPermitRequirement` — wpis `updated` na stanowisku pod kluczem
   `required_permits`, posortowana lista ID wymogu obowiązującego, z formularza i z akcji zbiorczych, tylko przy zmianie;
-  zadanie 058).
+  zadanie 058); wymóg pozwolenia usługi (`AdditionalServiceSync::syncRequiredPermits()` — wpis `updated` na usłudze
+  pod kluczem `required_permit_ids`, ten sam kształt; zadanie 059).
 - Kolumny pozwolenia długookresowego (`name`, `is_for_child`, `organization_id`, limity rezerwacji
   `max_active_reservations`/`max_nights_per_month` i pozostałe z `$fillable`) logują się automatycznie.
 - **Nowe modele z danymi operatora dostają `LogsActivity`** z `getActivitylogOptions()` wg §1 —

@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PositionStatus;
-use App\Services\PositionPermitRequirement;
+use App\Services\PermitRequirement;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -78,7 +78,7 @@ class Position extends Model
      * z tych pozwoleń; pusto = każdy.
      *
      * ⚠️ Relacja niesie wymóg OBOWIĄZUJĄCY: pozwolenie, które przestało obejmować łowisko stanowiska, odpada tu
-     * samo, choć jego wiersz zostaje (`PositionPermitRequirement::constrainToCovering()`). Zapisuje ją wyłącznie
+     * samo, choć jego wiersz zostaje (`PermitRequirement::constrainToCovering()`). Zapisuje ją wyłącznie
      * `PositionPermitRequirement` — nigdy `sync()` relacji wprost.
      *
      * @return BelongsToMany<LongTermPermit, $this>
@@ -86,9 +86,10 @@ class Position extends Model
     public function requiredPermits(): BelongsToMany
     {
         return $this->belongsToMany(LongTermPermit::class)
-            ->where(fn ($query) => PositionPermitRequirement::constrainToCovering(
+            ->where(fn ($query) => PermitRequirement::constrainToCovering(
                 $query,
                 'long_term_permits.id',
+                'positions',
                 'long_term_permit_position.position_id',
             ));
     }

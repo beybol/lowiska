@@ -47,7 +47,8 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049. Decyzje: ADR-024…
   podgląd ceny oraz widoczność i wymagalność pól powodów pytają o nią kilka razy, a każda wycena to cennik, usługi,
   sloty i cechy — bez pamięci formularz wyceniał pobyt kilkakrotnie na każde odświeżenie (051).
 - **Usługa niedostępna dla stanowiska albo terminu jest widoczna z ostrzeżeniem przed zapisem** (przyczyny
-  z `StayServiceLine::warnings()`). Nieoferowana na stanowisku albo bez wymaganej (lub z zawieszoną) cechy —
+  z `StayServiceLine::warnings()`). Nieoferowana na stanowisku, bez wymaganej (lub z zawieszoną) cechy albo
+  wymagająca pozwolenia, którego wędkarz nie ma (059; do 4.2 — każdy) —
   operator i admin zapisują ją jako wyjątek z powodem (pole pojawia się tylko wtedy). **Brak wolnych
   egzemplarzy nie ma wyjątku** — formularz ostrzega, zapis odmawia (`cennik.md` §7).
 - **Edycja rezerwacji ma dwa wejścia** (lista, szczegóły, popover kalendarza): **„Szybka edycja"** — modal

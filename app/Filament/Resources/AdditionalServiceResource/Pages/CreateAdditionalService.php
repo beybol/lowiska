@@ -28,10 +28,17 @@ class CreateAdditionalService extends CreateRecord
      */
     protected array $requiredAttributeIds = [];
 
+    /** @var array<int, mixed> */
+    protected array $requiredPermitIds = [];
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $this->requiredAttributeIds = (array) ($data['required_attribute_ids'] ?? []);
         unset($data['required_attribute_ids']);
+
+        // Wymóg pozwolenia (059) — nie kolumna, zapis po modelu przez bramkę.
+        $this->requiredPermitIds = (array) ($data[AdditionalServiceResource::PERMITS_FIELD] ?? []);
+        unset($data[AdditionalServiceResource::PERMITS_FIELD]);
 
         return FisheryAccess::forceVerifiedFishery($data);
     }
@@ -40,6 +47,7 @@ class CreateAdditionalService extends CreateRecord
     {
         if ($this->record instanceof AdditionalService) {
             AdditionalServiceSync::syncRequiredAttributes($this->record, $this->requiredAttributeIds);
+            AdditionalServiceSync::syncRequiredPermits($this->record, $this->requiredPermitIds);
         }
     }
 
