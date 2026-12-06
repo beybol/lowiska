@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-03
-- **Zadanie:** [056 — Właściciel jako organizacja](../tasks/056-wlasciciel-jako-organizacja.md)
+- **Zadanie:** [056 — Właściciel jako organizacja](../tasks/implemented/056-wlasciciel-jako-organizacja.md)
 
 ## Kontekst
 

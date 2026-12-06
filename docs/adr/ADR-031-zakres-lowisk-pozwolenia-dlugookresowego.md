@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-03
-- **Zadanie:** [057 — Rodzaje pozwoleń długookresowych](../tasks/057-rodzaje-pozwolen-dlugookresowych.md)
+- **Zadanie:** [057 — Rodzaje pozwoleń długookresowych](../tasks/implemented/057-rodzaje-pozwolen-dlugookresowych.md)
 
 ## Kontekst
 

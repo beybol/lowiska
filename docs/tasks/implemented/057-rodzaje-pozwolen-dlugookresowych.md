@@ -8,7 +8,7 @@ Pozwolenia długookresowe istnieją dziś wyłącznie jako niekompletna definicj
 `long_term_permit_position` (edytowana w formularzu stanowiska) i `additional_service_long_term_permit`
 (bez relacji i UI).
 
-Założenia ([POZWOLENIA-DLUGOOKRESOWE.md](../project/POZWOLENIA-DLUGOOKRESOWE.md)) zmieniają ten byt:
+Założenia ([POZWOLENIA-DLUGOOKRESOWE.md](../../project/POZWOLENIA-DLUGOOKRESOWE.md)) zmieniają ten byt:
 
 - łowisko ma wiele rodzajów pozwoleń (np. na jedno jezioro, junior, z łódką RC);
 - ważność wynika z **sezonu** rodzaju, nie z daty zakupu;
@@ -21,7 +21,7 @@ To pierwsze zadanie etapu 4.1; buduje na organizacji z zadania 056.
 
 ## Wymagania
 
-### Struktura ([ADR-031](../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md), opcja C)
+### Struktura ([ADR-031](../../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md), opcja C)
 
 - `long_term_permits.organization_id` (właściciel) zamiast `fishery_id`.
 - Tabela zakresu `fishery_long_term_permit` (`fishery_id`, `long_term_permit_id`, PK złożony, kaskada).
@@ -99,7 +99,7 @@ To pierwsze zadanie etapu 4.1; buduje na organizacji z zadania 056.
 ### Projekt formularza
 
 - Makieta formularza i listy przed implementacją:
-  [`makieta-057-rodzaje-pozwolen.html`](../project/mockups/makieta-057-rodzaje-pozwolen.html) —
+  [`makieta-057-rodzaje-pozwolen.html`](../../project/mockups/makieta-057-rodzaje-pozwolen.html) —
   **zaakceptowana** (R8). Jej trzy pytania otwarte rozstrzygają R4, R6, R7.
 
 ### Dziennik zmian
@@ -217,5 +217,5 @@ Otwarte pytania zadania i makiety zamknięte w `## Rozstrzygnięcia` (R1–R8).
 
 ## Powiązane ADR-y
 
-- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md) — decyzja: opcja C
-- [ADR-030 — Właściciel jako byt](../adr/ADR-030-wlasciciel-jako-byt.md) — zależność
+- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md) — decyzja: opcja C
+- [ADR-030 — Właściciel jako byt](../../adr/ADR-030-wlasciciel-jako-byt.md) — zależność

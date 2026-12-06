@@ -9,13 +9,13 @@ Dziś właścicielem łowiska i firmy jest **konto użytkownika**: `fisheries.us
 w `FisheryAccess`, w zakresach `forCurrentUser()` (`Fishery`, `Company`), w kreatorze łowiska
 i w zasobach `FisheryResource`, `CompanyResource`.
 
-Etap 4 (pozwolenia długookresowe, [ROADMAPA.md](../project/ROADMAPA.md)) dokłada byty należące do
+Etap 4 (pozwolenia długookresowe, [ROADMAPA.md](../../project/ROADMAPA.md)) dokłada byty należące do
 właściciela, a nie do jednego łowiska: rodzaj pozwolenia obejmujący kilka łowisk (zadanie 057,
 ADR-031) i wędkarzy widocznych we wszystkich łowiskach właściciela (etap 4.2). Jednocześnie konto
 jednej osoby nie powinno być właścicielem łowisk stowarzyszenia, którego zarząd się zmienia, a w
 przyszłości właściciel da dostęp pracownikom. Każda tabela kluczowana `user_id` dodana teraz to
 kolejne miejsce do migracji przy późniejszym refaktorze — dlatego właściciel jako osobny byt powstaje
-przed zadaniami etapu 4, które go potrzebują ([ADR-030](../adr/ADR-030-wlasciciel-jako-byt.md)).
+przed zadaniami etapu 4, które go potrzebują ([ADR-030](../../adr/ADR-030-wlasciciel-jako-byt.md)).
 
 ## Wymagania
 
@@ -195,4 +195,4 @@ Otwarte pytania z założenia zadania zamknięte w `## Rozstrzygnięcia` (R3–R
 
 ## Powiązane ADR-y
 
-- [ADR-030 — Właściciel jako byt](../adr/ADR-030-wlasciciel-jako-byt.md) — decyzja: opcja B
+- [ADR-030 — Właściciel jako byt](../../adr/ADR-030-wlasciciel-jako-byt.md) — decyzja: opcja B
