@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\HolderPriceMode;
 use App\Enums\ParticipantRole;
 use App\Enums\PricingFailure;
 use Carbon\CarbonImmutable;
@@ -33,14 +34,17 @@ final readonly class StayPriceBreakdown
         public ?CarbonImmutable $failedNight = null,
         public ?ParticipantRole $failedRole = null,
         public ?int $failedAnglersCount = null,
+        // Wariant ceny posiadacza, którym wyceniono pobyt — `null` = wycena bez pozwolenia (zadanie 060).
+        public ?HolderPriceMode $holderMode = null,
     ) {}
 
     /**
      * @param  array<int, StayNightPrice>  $nights
+     * @param  HolderPriceMode|null  $holderMode  wariant ceny posiadacza; `null` = wycena dla osoby bez pozwolenia
      */
-    public static function priced(array $nights): self
+    public static function priced(array $nights, ?HolderPriceMode $holderMode = null): self
     {
-        return new self($nights);
+        return new self($nights, holderMode: $holderMode);
     }
 
     public static function failed(
@@ -69,21 +73,33 @@ final readonly class StayPriceBreakdown
         return $total;
     }
 
-    /** Suma pobytu przed obniżkami, w groszach. */
+    /** Opłata stanowiskowa pobytu przed zniżkami, w groszach. */
     public function subtotalInCents(): int
     {
-        $total = 0;
-
-        foreach ($this->nights as $night) {
-            $total += $night->subtotalInCents();
-        }
-
-        return $total;
+        return $this->sumOf(static fn (StayNightPrice $night): int => $night->subtotalInCents());
     }
 
+    /**
+     * Obniżka przedsprzedażowa pobytu.
+     *
+     * ⚠️ Suma jawna, nie „przed minus po": od zadania 060 między nimi stoją jeszcze opłata rezerwacyjna i zniżka
+     * posiadacza.
+     */
     public function discountInCents(): int
     {
-        return $this->subtotalInCents() - $this->totalInCents();
+        return $this->sumOf(static fn (StayNightPrice $night): int => $night->discountInCents);
+    }
+
+    /** Opłata rezerwacyjna pobytu — doby × kwota łowiska (zadanie 060). */
+    public function reservationFeeInCents(): int
+    {
+        return $this->sumOf(static fn (StayNightPrice $night): int => $night->reservationFeeInCents);
+    }
+
+    /** Zniżka posiadacza pozwolenia na opłacie stanowiskowej pobytu (zadanie 060). */
+    public function holderDiscountInCents(): int
+    {
+        return $this->sumOf(static fn (StayNightPrice $night): int => $night->holderDiscountInCents);
     }
 
     /**
@@ -102,5 +118,19 @@ final readonly class StayPriceBreakdown
         }
 
         return $items;
+    }
+
+    /**
+     * @param  callable(StayNightPrice): int  $amount
+     */
+    private function sumOf(callable $amount): int
+    {
+        $total = 0;
+
+        foreach ($this->nights as $night) {
+            $total += $amount($night);
+        }
+
+        return $total;
     }
 }

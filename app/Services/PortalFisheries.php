@@ -43,7 +43,7 @@ final class PortalFisheries
     /**
      * Dane jednej karty listy — w kolejności z makiety.
      *
-     * @return array{name: string, url: string|null, water: string, state: string, positions: int, no_kill: bool, price_from: string|null, rules: string, cover: array{src: string, srcset: string}|null}
+     * @return array{name: string, url: string|null, water: string, state: string, positions: int, no_kill: bool, price_from: string|null, reservation_fee: string|null, rules: string, cover: array{src: string, srcset: string}|null}
      */
     public static function card(Fishery $fishery): array
     {
@@ -57,6 +57,7 @@ final class PortalFisheries
             'no_kill' => $fishery->no_kill === true,
             // `null` = „cennik w przygotowaniu". Liczy ją wyłącznie `PriceFrom` — karta tylko formatuje.
             'price_from' => self::priceFrom($fishery),
+            'reservation_fee' => self::reservationFee($fishery),
             // Linijka zasad — ta sama metoda co wyciąg nad kalendarzem (033).
             'rules' => (new FisheryRulesSummary($fishery))->cardLine(),
             // Okładka = pierwsze zdjęcie galerii (036, R1); brak zdjęcia albo wariantu → tło motywu (R3).
@@ -93,6 +94,17 @@ final class PortalFisheries
 
         // `url()` i `srcset()` czytają te same warianty — `FisheryImages` liczy je raz na zdjęcie w żądaniu.
         return $src === null ? null : ['src' => $src, 'srcset' => FisheryImages::srcset($media)];
+    }
+
+    /**
+     * Opłata rezerwacyjna do osobnej linii pod „ceną od" — bez doliczania do kwoty, bo „cena od" jest za osobę,
+     * a opłata za dobę (zadanie 060, R5). `null`, gdy łowisko jej nie pobiera.
+     */
+    public static function reservationFee(Fishery $fishery): ?string
+    {
+        $cents = $fishery->reservationFeeInCents();
+
+        return $cents > 0 ? AmountFormatter::forVisitor($cents, $fishery->currency?->name) : null;
     }
 
     public static function priceFrom(Fishery $fishery): ?string

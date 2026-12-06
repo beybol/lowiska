@@ -83,6 +83,22 @@
                     <input type="number" min="1" placeholder="{{ __('shortest possible') }}" wire:model.live="nights" class="w-35 rounded-lg border border-gray-500/40 bg-transparent px-2 py-1.5">
                 </label>
 
+                @if ($this->calendar()->offersHolderView())
+                    {{-- Przełącznik „kto pyta" (zadanie 060, R8) — zmienia wycenę i wymóg pozwolenia stanowisk;
+                         w adresie strony (`?audience=`). Ukryty, gdy obie grupy widzą to samo. --}}
+                    <div class="flex flex-col gap-1 text-xs" data-audience-toggle>
+                        <span>{{ __('Angler') }}</span>
+                        <div class="flex gap-1">
+                            <x-filament::button size="sm" :color="$this->audience === 'holder' ? 'gray' : 'primary'" wire:click="$set('audience', 'none')">
+                                {{ __('Without a permit') }}
+                            </x-filament::button>
+                            <x-filament::button size="sm" :color="$this->audience === 'holder' ? 'primary' : 'gray'" wire:click="$set('audience', 'holder')">
+                                {{ __('Permit holder') }}
+                            </x-filament::button>
+                        </div>
+                    </div>
+                @endif
+
                 <div class="ml-auto flex gap-2">
                     <x-filament::button size="sm" color="gray" wire:click="previousWindow" :disabled="! $this->canGoBack()">
                         {{ __('Previous') }}
@@ -139,8 +155,9 @@
                                             >{{ $this->servicesBadge($row) }}</span>
                                         @endif
                                         @if ($row->position->requiredPermits->isNotEmpty())
-                                            {{-- Wymóg pozwolenia (058) — tylko dopisek; komórki ceny i dostępności bez zmian
-                                                 (sprawdzanie posiadacza przy rezerwacji — etap 4.2). --}}
+                                            {{-- Wymóg pozwolenia (058). Komórki zależą od przełącznika „kto pyta" (060, R8):
+                                                 „bez pozwolenia" → „dla posiadaczy", „posiadacz" → wymóg spełniony
+                                                 (sprawdzanie przy rezerwacji — etap 4.2). --}}
                                             <span
                                                 data-permit-badge
                                                 title="{{ __('Requires a permit') }}: {{ $row->position->requiredPermits->pluck('name')->implode(', ') }}"

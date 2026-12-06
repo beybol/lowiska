@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\HolderPriceMode;
 use App\Enums\PriceRuleKind;
 use App\Enums\ServiceScope;
 use App\Enums\SurchargeAudience;
@@ -101,6 +102,36 @@ final class PortalPriceList
             'audience' => ($rule->applies_to ?? SurchargeAudience::Angler)->label(),
             'condition' => $rule->conditionText(),
         ], $surcharges);
+    }
+
+    /**
+     * Opłata rezerwacyjna łowiska — „20 zł / doba"; `null`, gdy łowisko jej nie pobiera (zadanie 060, R5).
+     */
+    public function reservationFee(): ?string
+    {
+        $cents = $this->fishery->reservationFeeInCents();
+
+        return $cents > 0 ? $this->perNight($cents) : null;
+    }
+
+    /**
+     * Opłata stanowiskowa dla posiadaczy pozwoleń długookresowych — opis wariantu łowiska (zadanie 060, R5);
+     * `null` przy cenie „pełnej", bo wtedy posiadacz płaci jak każdy.
+     *
+     * ⚠️ Opis ustawienia, nie wycena: kwoty zniżki od konkretnej doby liczy `StayPricing`.
+     */
+    public function holderPrice(): ?string
+    {
+        $value = (string) $this->fishery->holder_discount;
+
+        return match ($this->fishery->holderPriceMode()) {
+            HolderPriceMode::Full => null,
+            HolderPriceMode::Waived => $this->fishery->reservationFeeInCents() > 0
+                ? __('only the reservation fee')
+                : __('no position fee'),
+            HolderPriceMode::Percent => __('position fee reduced by :percent%', ['percent' => rtrim(rtrim($value, '0'), '.')]),
+            HolderPriceMode::Amount => __('position fee reduced by :amount', ['amount' => $this->perNight((int) round(((float) $value) * 100))]),
+        };
     }
 
     /** Przedsprzedaż — tylko gdy okno jest otwarte albo otwiera się wkrótce (ten sam wyciąg co nad kalendarzem). */

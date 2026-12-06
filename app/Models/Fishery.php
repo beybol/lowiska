@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\HolderPriceMode;
 use App\Enums\PriceRuleKind;
 use App\Enums\SaleMode;
 use App\Services\FisheryImages;
@@ -58,6 +59,10 @@ class Fishery extends Model implements HasMedia
         'weekend_days',
         'sale_horizon_days',
         'refund_policy',
+        // Opłata rezerwacyjna i cena posiadacza pozwolenia — sekcje ekranu „Cennik" (zadanie 060, ADR-032).
+        'reservation_fee',
+        'holder_price_mode',
+        'holder_discount',
         'fishing_license_required',
         'rods_included',
         'no_kill',
@@ -100,6 +105,9 @@ class Fishery extends Model implements HasMedia
         'manual_reservation_confirmation_required' => 'boolean',
         'manual_reservation_hold_hours' => 'integer',
         'public_availability_enabled' => 'boolean',
+        'reservation_fee' => 'decimal:2',
+        'holder_price_mode' => HolderPriceMode::class,
+        'holder_discount' => 'decimal:2',
     ];
 
     /**
@@ -177,6 +185,27 @@ class Fishery extends Model implements HasMedia
     public function timezoneName(): string
     {
         return filled($this->timezone) ? (string) $this->timezone : self::DEFAULT_TIMEZONE;
+    }
+
+    /** Opłata rezerwacyjna za dobę w groszach — 0, gdy łowisko jej nie pobiera (zadanie 060). */
+    public function reservationFeeInCents(): int
+    {
+        return (int) round(((float) $this->reservation_fee) * 100);
+    }
+
+    /** Wariant ceny posiadacza — rekord sprzed migracji albo bez wartości liczy się jak „pełna". */
+    public function holderPriceMode(): HolderPriceMode
+    {
+        return $this->holder_price_mode ?? HolderPriceMode::Full;
+    }
+
+    /**
+     * Czy przełącznik „jako posiadacz" w kalendarzu podglądowym ma cokolwiek do pokazania: cena posiadacza inna niż
+     * „pełna" (R8 zadania 060). Drugi warunek — stanowiska z wymogiem pozwolenia — sprawdza `SaleCalendar`.
+     */
+    public function hasHolderPrice(): bool
+    {
+        return $this->holderPriceMode() !== HolderPriceMode::Full;
     }
 
     public function getActivitylogOptions(): LogOptions

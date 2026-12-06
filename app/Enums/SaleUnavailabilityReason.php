@@ -99,6 +99,15 @@ enum SaleUnavailabilityReason: string
      */
     case NoCompanionPrice = 'no_companion_price';
 
+    /**
+     * Stanowisko wymaga pozwolenia długookresowego (058), a pytający go nie ma (zadanie 060, R8).
+     *
+     * ⚠️ Zgłasza go wyłącznie warstwa oferty pytana jawnie „bez pozwolenia" (`PermitHolding::None` —
+     * dziś kalendarz podglądowy panelu). Kanały, które jeszcze nie znają posiadacza, pytają `Unverified`
+     * i tej odmowy nie widzą — egzekwowanie przy rezerwacji należy do etapu 4.2.
+     */
+    case PermitHoldersOnly = 'permit_holders_only';
+
     public function label(): string
     {
         return match ($this) {
@@ -118,6 +127,7 @@ enum SaleUnavailabilityReason: string
             self::BelowPresaleMinimum => __('The presale of this season requires a longer stay'),
             self::NoPriceDefined => __('This fishery has no price for that night'),
             self::NoCompanionPrice => __('The rate for that night has no price for a companion'),
+            self::PermitHoldersOnly => __('This position is for long-term permit holders only'),
         };
     }
 }

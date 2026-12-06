@@ -30,6 +30,10 @@
             <div class="text-[11.5px] text-muted">
                 @if ($card['price_from'] !== null)
                     <b class="font-display text-[17px] font-semibold text-ink">{{ __('from :price', ['price' => $card['price_from']]) }}</b> {{ __('/ person / night') }}
+                    @if ($card['reservation_fee'] !== null)
+                        {{-- Osobna linia, bez doliczania: „cena od" jest za osobę, opłata — za dobę (060, R5). --}}
+                        <div data-reservation-fee>{{ __('+ reservation fee :price / night', ['price' => $card['reservation_fee']]) }}</div>
+                    @endif
                 @else
                     <span class="font-semibold">{{ __('Price list in preparation') }}</span>
                 @endif

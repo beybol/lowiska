@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\PermitHolding;
 use App\Models\Fishery;
 use App\Models\LongTermPermit;
+use App\Models\Position;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -19,6 +21,18 @@ use Illuminate\Contracts\Database\Query\Builder;
  */
 final class PermitRequirement
 {
+    /**
+     * Czy wymóg pozwolenia stanowiska odmawia sprzedaży temu pytającemu (zadanie 060, R8).
+     *
+     * ⚠️ Posiadacz spełnia wymóg niezależnie od rodzaju pozwolenia — uproszczenie do „dowolne pozwolenie" do etapu
+     * 4.2, który porówna rodzaje. Czyta relację `requiredPermits` (z warunkiem pokrycia łowiska) — wołający
+     * z wieloma stanowiskami wczytuje ją z góry.
+     */
+    public static function refuses(Position $position, PermitHolding $holding): bool
+    {
+        return $holding->failsPermitRequirement() && $position->requiredPermits->isNotEmpty();
+    }
+
     /**
      * Warunek: pozwolenie (`$permitColumn`) obejmuje nieusunięte łowisko rekordu `$ownerTable` (`$ownerColumn` to
      * jego klucz) — rekord to stanowisko albo usługa, oba z `fishery_id`.

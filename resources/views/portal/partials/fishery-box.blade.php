@@ -5,12 +5,17 @@
 --}}
 @php
     $price = $page->priceFrom();
+    $reservationFee = $page->reservationFee();
     $phoneHref = $page->phoneHref();
 @endphp
 <div class="rounded-md border border-line bg-surface px-4 py-4 shadow-2">
     <div class="text-[13px] text-ink2">
         @if ($price !== null)
             <b class="font-display text-[19px] font-semibold text-ink">{{ __('from :price', ['price' => $price]) }}</b> {{ __('/ person / night') }}
+            @if ($reservationFee !== null)
+                {{-- Osobna linia, bez doliczania: „cena od" jest za osobę, opłata — za dobę (060, R5). --}}
+                <div data-reservation-fee>{{ __('+ reservation fee :price / night', ['price' => $reservationFee]) }}</div>
+            @endif
         @else
             <span class="font-semibold text-ink">{{ __('Price list in preparation') }}</span>
         @endif

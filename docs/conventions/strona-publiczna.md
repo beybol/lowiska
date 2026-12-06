@@ -26,7 +26,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   w wersji EN. Tłumaczy się wyłącznie interfejs (`lang/`).
 - **„Cena od" pochodzi wyłącznie z `PriceFrom`** ([`cennik.md`](cennik.md) §5) — karta i box ją tylko
   formatują przez `AmountFormatter::forVisitor()` („od 70 zł / os. / doba"); `null` = „cennik
-  w przygotowaniu".
+  w przygotowaniu". Opłata rezerwacyjna łowiska stoi pod nią **osobną linią** („+ opłata rezerwacyjna 20 zł /
+  doba", `PortalFisheries::reservationFee()`, `data-reservation-fee`) — nie doliczaj jej do „ceny od" (zadanie 060).
 - **Puste pole się nie pokazuje** — ani etykieta, ani „brak". Dane strony łowiska składa
   `PortalFisheryPage` i to ona odfiltrowuje pozycje bez wartości; widok niczego nie sprawdza.
 - **Treść z edytora operatora** (opis, dojazd, rekordy) wychodzi wyłącznie przez `Str::sanitizeHtml()`
@@ -123,6 +124,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   `PortalFisheryPage::pricing()`): stawki z okresami (bez dat = „cały rok", przyszły okres oznaczony),
   dopłaty pod nazwami łowiska z warunkiem (`PriceRule::conditionText()`), przedsprzedaż z tego samego
   wyciągu co nad kalendarzem (`FisheryRulesSummary`), usługi z jednostką, zasięgiem i wymaganymi cechami.
+  Nad stawkami sekcja „Opłaty" (zadanie 060): opłata rezerwacyjna i wiersz „Posiadacze pozwoleń długookresowych"
+  z opisem ceny posiadacza (przy cenie „pełnej" brak wiersza; sekcja *Opłata · Cena · Uwagi*).
   Horyzont: **od dziś, bez górnej granicy** (przyszłe sezony widać). Nie pokazuje się: stawka zakończona,
   zawieszona i martwa (`PricingConfigurationAudit::deadRates($dziś)` — jedna implementacja z kalendarzem
   panelu), dopłata zawieszona i zakończona, usługa nieaktywna albo przypięta wyłącznie do stanowisk

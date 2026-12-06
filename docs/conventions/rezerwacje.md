@@ -62,6 +62,12 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049. Decyzje: ADR-024…
   rezerwacji są zamrożone, a cena przelicza się tylko przy zmianie tego, co ją kształtuje. Kontakt zmienia się
   w tej samej transakcji co termin; adres zajęty przez inną relację łowiska to komunikat (`EmailTaken`).
   Pusta notatka czyści notatkę.
+- **Zamrożone warunki w wersji schematu 2** (`ReservationTerms::SCHEMA_VERSION`, zadanie 060): rozbicie ceny niesie
+  opłatę rezerwacyjną i zniżkę posiadacza pozwolenia — per doba (`reservation_fee_cents`, `holder_discount_cents`)
+  i dla pobytu (plus `holder_price_mode`, `null` = wycena bez pozwolenia). Rezerwacje w wersji 1 tych kluczy nie mają
+  i się ich nie dopisuje. ⚠️ `rebook()` bez zmiany tego, co kształtuje cenę, przepisuje stare rozbicie **razem
+  z jego `schema_version`** — rozbicie ma kształt wersji, w której powstało. Opłata rezerwacyjna jest częścią
+  `stay_total_cents` i zwraca się według polityki jak cała rezerwacja.
 - ⚠️ **Świadome odstępstwo od „akcje prowadzą na pełne strony" (§2): krótkie akcje na rezerwacji są
   MODALAMI** — szybka edycja, anulacja, potwierdzenie, status płatności, „Oznacz jako załatwione"
   ([`ReservationActions`](../../app/Filament/Resources/ReservationResource/ReservationActions.php)),

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\HolderPriceMode;
 use App\Enums\ParticipantRole;
 use App\Enums\PriceRuleKind;
 use App\Enums\PricingFailure;
@@ -52,10 +53,13 @@ final class StayPricing
      *                                             `null` = wczytanie przy pierwszej wycenie.
      *                                             ⚠️ To jedno wczytanie na żądanie, nie bufor
      *                                             werdyktu (`dostepnosc.md` §2).
+     * @param  bool  $forHolder  wycena dla posiadacza pozwolenia: opłata stanowiskowa wg ceny posiadacza łowiska
      */
     public function __construct(
         private readonly Position $position,
         private readonly ?array $rules = null,
+        // Wycena „dla posiadacza pozwolenia" (zadanie 060) — status ustala wołający, nie wycena.
+        private readonly bool $forHolder = false,
     ) {
         // ⚠️ Jawny wyjątek, nie `assert()` — tak samo jak w `PositionAvailability`
         // i `StaySellability`, bo asercje są wyłączone w obrazie produkcyjnym.
@@ -189,40 +193,91 @@ final class StayPricing
                 }
             }
 
-            $pricedNights[] = $this->withPresaleDiscount($night, $items);
+            $pricedNights[] = $this->nightPrice($night, $items);
         }
 
-        return StayPriceBreakdown::priced($pricedNights);
+        return StayPriceBreakdown::priced($pricedNights, $this->holderMode());
     }
 
     /**
-     * Dokłada obniżkę przedsprzedażową tej doby — o ile okno okresu, do którego doba należy,
-     * jest właśnie otwarte.
+     * Doba wyceniona do końca: opłata stanowiskowa (pozycje), zniżka posiadacza, obniżka przedsprzedażowa
+     * i opłata rezerwacyjna (zadanie 060, ADR-032).
+     *
+     * ⚠️ **Kolejność jest regułą, nie wygodą** (R1, R3): zniżka posiadacza liczy się od CAŁEJ opłaty
+     * stanowiskowej doby (stawki obsady i dopłaty), obniżka przedsprzedażowa — od tego, co z niej zostało,
+     * a opłata rezerwacyjna nie podlega żadnej z nich. Łowisko bez obu ustawień daje zera, więc doba kosztuje
+     * dokładnie tyle co przed 060.
      *
      * @param  array<int, StayPriceItem>  $items
      */
-    private function withPresaleDiscount(FishingDay $night, array $items): StayNightPrice
+    private function nightPrice(FishingDay $night, array $items): StayNightPrice
+    {
+        $pitchFee = 0;
+
+        foreach ($items as $item) {
+            $pitchFee += $item->amountInCents();
+        }
+
+        $mode = $this->holderMode();
+        $holderDiscount = $mode === null
+            ? 0
+            : self::holderDiscountInCents($mode, $pitchFee, (string) $this->fishery->holder_discount);
+
+        [$discount, $percent] = $this->presaleDiscount($night, $pitchFee - $holderDiscount);
+
+        return new StayNightPrice(
+            night: $night->startsOn,
+            items: $items,
+            discountInCents: $discount,
+            discountPercent: $percent,
+            reservationFeeInCents: $this->fishery->reservationFeeInCents(),
+            holderDiscountInCents: $holderDiscount,
+        );
+    }
+
+    /**
+     * Zniżka posiadacza od opłaty stanowiskowej doby — nigdy ujemna i nigdy większa od samej opłaty (R3).
+     *
+     * ⚠️ Kwotowa to kwota ZA DOBĘ od całości, nie od osoby; procentowa zaokrągla się raz, połówkami w górę,
+     * tą samą arytmetyką co obniżka przedsprzedażowa.
+     */
+    public static function holderDiscountInCents(HolderPriceMode $mode, int $pitchFeeInCents, string $value): int
+    {
+        $discount = match ($mode) {
+            HolderPriceMode::Full => 0,
+            HolderPriceMode::Waived => $pitchFeeInCents,
+            HolderPriceMode::Percent => self::discountInCents($pitchFeeInCents, $value),
+            HolderPriceMode::Amount => (int) round(((float) $value) * 100),
+        };
+
+        return max(0, min($discount, $pitchFeeInCents));
+    }
+
+    /** Wariant ceny posiadacza, gdy wycena jest „dla posiadacza" — `null` dla osoby bez pozwolenia. */
+    private function holderMode(): ?HolderPriceMode
+    {
+        return $this->forHolder ? $this->fishery->holderPriceMode() : null;
+    }
+
+    /**
+     * Obniżka przedsprzedażowa doby od podanej podstawy — o ile okno okresu, do którego doba należy, jest właśnie
+     * otwarte.
+     *
+     * @return array{0: int, 1: string|null} kwota w groszach i procent (`null` = brak obniżki)
+     */
+    private function presaleDiscount(FishingDay $night, int $baseInCents): array
     {
         $period = $this->periods()->forNight($night);
 
         if (! $period instanceof SalePeriod
             || $period->presale_discount_percent === null
             || ! $this->periods()->hasOpenPresale($period)) {
-            return new StayNightPrice($night->startsOn, $items);
+            return [0, null];
         }
 
-        $subtotal = 0;
+        $percent = (string) $period->presale_discount_percent;
 
-        foreach ($items as $item) {
-            $subtotal += $item->amountInCents();
-        }
-
-        return new StayNightPrice(
-            night: $night->startsOn,
-            items: $items,
-            discountInCents: self::discountInCents($subtotal, (string) $period->presale_discount_percent),
-            discountPercent: (string) $period->presale_discount_percent,
-        );
+        return [self::discountInCents($baseInCents, $percent), $percent];
     }
 
     /**

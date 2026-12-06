@@ -4,6 +4,7 @@ namespace App\Filament\Resources\FisheryResource\Pages;
 
 use App\Enums\CalendarLayer;
 use App\Enums\CalendarWindow;
+use App\Enums\PermitHolding;
 use App\Enums\SaleUnavailabilityReason;
 use App\Filament\Resources\AvailabilityBlockResource;
 use App\Filament\Resources\FisheryResource;
@@ -90,6 +91,13 @@ class ManageCalendar extends Page
 
     /** `null` = najkrótszy kupowalny pobyt, czyli widok „ceny od". */
     public ?int $nights = null;
+
+    /**
+     * Przełącznik warstwy „Oferta": `none` — bez pozwolenia, `holder` — jako posiadacz pozwolenia (zadanie 060, R8).
+     * W adresie, żeby odświeżenie zachowało widok; wartość spoza listy → „bez pozwolenia" (`PermitHolding::fromView()`).
+     */
+    #[Url]
+    public string $audience = 'none';
 
     /** Warstwa kalendarza — w adresie (`?layer=`); wartość spoza enuma → domyślna „Rezerwacje". */
     #[Url]
@@ -488,6 +496,7 @@ class ManageCalendar extends Page
             anglers: $this->clamp($this->anglers, 1, self::MAX_PARTY),
             companions: $this->clamp($this->companions, 0, self::MAX_PARTY),
             nights: $this->nights === null ? null : $this->clamp($this->nights, 1, self::MAX_NIGHTS),
+            holding: PermitHolding::fromView($this->audience),
         );
     }
 
@@ -620,6 +629,7 @@ class ManageCalendar extends Page
         return match ($cell->reason) {
             SaleUnavailabilityReason::NoPriceDefined => __('no rate'),
             SaleUnavailabilityReason::NoCompanionPrice => __('no companion price'),
+            SaleUnavailabilityReason::PermitHoldersOnly => __('for holders'),
             SaleUnavailabilityReason::SaleBlocked => __('blocked'),
             SaleUnavailabilityReason::Occupied => __('booked'),
             SaleUnavailabilityReason::PositionWithdrawn => __('withdrawn'),

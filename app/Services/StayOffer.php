@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PermitHolding;
 use App\Enums\SaleUnavailabilityReason;
 use App\Models\Position;
 use App\Models\PriceRule;
@@ -65,12 +66,16 @@ final class StayOffer
      * @param  array<int, PriceRule>|null  $rules  cennik łowiska wczytany przez wołającego —
      *                                             kalendarz (019) podaje go raz dla wszystkich
      *                                             stanowisk; `null` = wycena wczyta go sama
+     * @param  PermitHolding  $holding  czy pytający ma pozwolenie: `Holder` — cena posiadacza i wymóg spełniony,
+     *                                  `None` — wymóg stanowiska odmawia, `Unverified` — jak przed zadaniem 060
      */
     public function __construct(
         private readonly Position $position,
         private readonly ?array $rules = null,
         // `false` wyłącznie dla publicznego widoku bez zajętości (zadanie 046, `PositionAvailability`).
         private readonly bool $includeOccupancy = true,
+        // Kto pyta — w sensie pozwolenia (zadanie 060). `Unverified` = dzisiejsze kanały bez posiadacza.
+        private readonly PermitHolding $holding = PermitHolding::Unverified,
     ) {}
 
     /**
@@ -83,6 +88,12 @@ final class StayOffer
         int $anglers = 1,
         int $companions = 0,
     ): StayOfferVerdict {
+        // 0. Wymóg pozwolenia stanowiska (058) — własność stanowiska, niezależna od dat, więc najtrwalsza.
+        // Rozstrzyga `PermitRequirement`; ta warstwa tylko pyta (zadanie 060, R8).
+        if (PermitRequirement::refuses($this->position, $this->holding)) {
+            return StayOfferVerdict::permitHoldersOnly();
+        }
+
         // 1. Sprzedawalność — przyczyna trwalsza idzie pierwsza.
         $sellability = $this->sellability()->verdict($startsOn, $nights);
 
@@ -206,6 +217,6 @@ final class StayOffer
 
     private function pricing(): StayPricing
     {
-        return $this->pricing ??= new StayPricing($this->position, $this->rules);
+        return $this->pricing ??= new StayPricing($this->position, $this->rules, $this->holding->isHolder());
     }
 }

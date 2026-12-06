@@ -26,8 +26,14 @@ class ReservationTerms extends Model
 {
     use LogsActivity;
 
-    /** Wersja kształtu JSON-ów zapisywanych przez `ReservationTermsSnapshot`. */
-    public const SCHEMA_VERSION = 1;
+    /**
+     * Wersja kształtu JSON-ów zapisywanych przez `ReservationTermsSnapshot`.
+     *
+     * 2 (zadanie 060): rozbicie ceny niesie opłatę rezerwacyjną i zniżkę posiadacza pozwolenia — per doba
+     * (`reservation_fee_cents`, `holder_discount_cents`) i dla pobytu (plus `holder_price_mode`). Rezerwacje
+     * w wersji 1 tych kluczy nie mają; ich brak znaczy „przed opłatą rezerwacyjną", nie zero do dopisania.
+     */
+    public const SCHEMA_VERSION = 2;
 
     protected $table = 'reservation_terms';
 

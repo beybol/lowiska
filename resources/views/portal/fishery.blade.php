@@ -217,6 +217,20 @@
                         <p class="rounded-lg border border-line bg-white px-4 py-3.5 text-[14px] text-ink2">{{ __('Price list in preparation') }}</p>
                     @endif
 
+                    @if ($pricing['reservation_fee'] !== null || $pricing['holder_price'] !== null)
+                        {{-- Opłata rezerwacyjna i cena posiadacza pozwolenia (060, R5) — przed cennikiem doby. --}}
+                        <div data-reservation-fees>
+                            <h2 class="font-display text-[19px] font-semibold">{{ __('Fees') }}</h2>
+                            @php
+                                $feeRows = array_values(array_filter([
+                                    $pricing['reservation_fee'] !== null ? [__('Reservation fee'), $pricing['reservation_fee'], __('paid by everyone who books, regardless of the number of people')] : null,
+                                    $pricing['holder_price'] !== null ? [__('Long-term permit holders'), $pricing['holder_price'], __('position fee: rates and surcharges')] : null,
+                                ]));
+                            @endphp
+                            @include('portal.partials.spec-table', ['columns' => [__('Fee'), __('Price'), __('Notes')], 'rows' => $feeRows, 'primary' => 1])
+                        </div>
+                    @endif
+
                     @if ($pricing['rates'] !== [])
                         <div>
                             <h2 class="font-display text-[19px] font-semibold">{{ __('Rate per angler') }}</h2>

@@ -10,9 +10,10 @@ miejscu, które pyta, ile kosztuje doba albo pobyt**.
 odpowiada [`dostepnosc.md`](dostepnosc.md) — inna oś, osobny plik. Obie warstwy dzielą enum
 powodów odmowy i pojęcie doby, ale nie znają siebie nawzajem; składa je warstwa oferty (§5).
 
-Zadania źródłowe: 018, 020, 021, 039. Uzasadnienia w
-[ADR-014](../adr/ADR-014-cennik-jako-lista-regul-z-warunkami.md)
-i [ADR-015](../adr/ADR-015-warstwa-oferty-pobytu.md).
+Zadania źródłowe: 018, 020, 021, 039, 060. Uzasadnienia w
+[ADR-014](../adr/ADR-014-cennik-jako-lista-regul-z-warunkami.md),
+[ADR-015](../adr/ADR-015-warstwa-oferty-pobytu.md)
+i [ADR-032](../adr/ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md).
 
 ---
 
@@ -133,6 +134,33 @@ Dla jednej doby:
 - Obniżka obowiązuje wyłącznie przy zakupie **w otwartym oknie przedsprzedaży** tego okresu, do
   którego należy doba. Pole mieszka w bloku przedsprzedaży na ekranie „Sprzedaż i sezony", nie
   w cenniku — wszystkie pięć pól opisuje tę samą ofertę tego samego sezonu.
+- Podstawą jest opłata stanowiskowa doby **po zniżce posiadacza pozwolenia**; opłaty rezerwacyjnej obniżka
+  nie obejmuje (niżej).
+
+### Opłata rezerwacyjna i cena posiadacza pozwolenia (zadanie 060, ADR-032)
+
+- **Rezerwacja = opłata rezerwacyjna + opłata stanowiskowa.** Opłata stanowiskowa to pozycje rozbicia
+  (stawki i dopłaty całej obsady, §1–§4). Obie nowe rzeczy są **ustawieniami łowiska**, nie regułami
+  cennika (`fisheries.reservation_fee`, `holder_price_mode` + `holder_discount`, ekran „Cennik" nad listami
+  stawek i dopłat): silnik reguł ich nie zna i nie ma nowej osi ani remisów.
+- **Opłata rezerwacyjna** — kwota za dobę, **niezależna od liczby osób**, płaci ją każdy, także posiadacz.
+  Puste pole = łowisko jej nie pobiera. Nie zależy od sezonu ani dnia tygodnia (świadome wyłączenie).
+- **Cena posiadacza** (`HolderPriceMode`): pełna / zniesiona / obniżona o % / obniżona o kwotę za dobę.
+  Zniżka liczy się **od całej opłaty stanowiskowej doby** (stawki łowiących i towarzyszących + dopłaty),
+  kwotowa — za dobę od całości, nie od osoby; nigdy poniżej 0 (`StayPricing::holderDiscountInCents()`,
+  procent tą samą arytmetyką co przedsprzedaż). Znacznik „dla posiadacza" dotyczy całej rezerwacji, także
+  mieszanej obsady.
+- **Kolejność w dobie jest regułą:** opłata stanowiskowa → zniżka posiadacza → obniżka przedsprzedażowa (od
+  tego, co zostało) → + opłata rezerwacyjna (`StayPricing::nightPrice()`, `StayNightPrice::totalInCents()`).
+- **Status posiadacza ustala WOŁAJĄCY**, nie wycena: `StayPricing($position, $rules, forHolder)`; warstwa oferty
+  dostaje `PermitHolding` (`Unverified` — kanały bez posiadacza, jak przed 060; `None`; `Holder`). Wymóg
+  pozwolenia stanowiska (058) odmawia (`PermitHoldersOnly`) wyłącznie przy `None` — rozstrzyga
+  `PermitRequirement::refuses()`, `StayOffer` tylko pyta, pierwszym krokiem (przyczyna niezależna od dat).
+  Dziś `None`/`Holder` podaje tylko przełącznik kalendarza podglądowego; zapis rezerwacji — etap 4.2.
+- ⚠️ **Łowisko bez obu ustawień wycenia bit w bit jak przed 060** (zera w nowych polach doby). Nie zamieniaj
+  `StayPriceBreakdown::discountInCents()` z powrotem na „przed minus po" — między nimi stoją teraz opłata
+  i zniżka posiadacza; każda składowa ma jawną sumę.
+- Zwrot: opłata rezerwacyjna podlega polityce zwrotu jak cała rezerwacja (§8 bez zmian).
 
 ---
 
@@ -217,7 +245,9 @@ pakietu działają **same z siebie**. Odmowa ze spoiwa niesie zakres pakietu, wi
 - **Definicja:** najniższa kwota za osobę łowiącą spośród stawek **wygrywających w którejś dobie od
   dziś do końca trwającego albo najbliższego okresu sprzedaży**, w strefie łowiska. Bez dopłat, obniżki
   przedsprzedażowej, kwoty za towarzyszącą i usług. Brak godzin doby, okresu albo stawki → `null`
-  („cennik w przygotowaniu").
+  („cennik w przygotowaniu"). **Opłaty rezerwacyjnej nie dolicza** (jednostki „za osobę" i „za dobę" się nie
+  mieszają) — karta i box pokazują ją osobną linią „+ opłata rezerwacyjna X / doba"
+  (`PortalFisheries::reservationFee()`, zadanie 060).
 - ⚠️ **To świadomy wyjątek od reguły „portal pyta wyłącznie `StayOffer`"** — tak jak lista usług
   stanowiska z 020. „Cena od" jest liczbą ŁOWISKA, niezależną od daty i długości pobytu, a warstwa
   oferty pracuje per stanowisko. **Cena i sprzedawalność POBYTU nadal wyłącznie przez `StayOffer`.**
@@ -239,11 +269,16 @@ pakietu działają **same z siebie**. Odmowa ze spoiwa niesie zakres pakietu, wi
   kalendarza (019); bez argumentu analiza jest bez zmian. Nie przepisuj tego w portalu na porównanie
   dat stawki. Parametr daty zawęża analizę do dób od niej (z `$dziś` jedyna, już zakończona stawka też
   jest martwa).
+- Nad stawkami sekcja „Opłaty": opłata rezerwacyjna (`reservationFee()`) i wiersz „Posiadacze pozwoleń
+  długookresowych" z opisem wariantu ceny posiadacza (`holderPrice()`; przy cenie „pełnej" brak wiersza) —
+  opis ustawienia, nie wycena (zadanie 060).
 ### Rozbicie ceny do pokazania człowiekowi — jedno miejsce (zadanie 047)
 
 - **Linie rozbicia składa WYŁĄCZNIE [`StayPriceExplanation`](../../app/Services/StayPriceExplanation.php)**:
-  stawka × osoby × doby, osoba towarzysząca (tylko płatna), dopłaty pod nazwami z cennika, obniżka
-  przedsprzedażowa, usługi według jednostki × liczba, suma. Wejście to rozbicie warstwy oferty
+  opłata rezerwacyjna × doby (pierwsza), stawka × osoby × doby, osoba towarzysząca (tylko płatna), dopłaty pod
+  nazwami z cennika, zniżka posiadacza pozwolenia jako **osobna linia z kwotą ujemną** („Posiadacz pozwolenia —
+  opłata stanowiskowa zniesiona/obniżona", zadanie 060), obniżka przedsprzedażowa, usługi według jednostki ×
+  liczba, suma. Wejście to rozbicie warstwy oferty
   (`StayPriceBreakdown`) i wycena usług (`StayServicesQuote`); klasa grupuje, niczego nie liczy od nowa.
   Korzystają z niej dymek kalendarza portalu (`PortalCalendar`) i formularze rezerwacji panelu
   (`ReservationFormQuote`). Kwoty w groszach — formatuje widok (portal `forVisitor`, panel `cents`).

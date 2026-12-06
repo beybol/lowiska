@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\BlockEffect;
 use App\Enums\CalendarWindow;
+use App\Enums\PermitHolding;
 use App\Enums\PositionStatus;
 use App\Enums\SaleUnavailabilityReason;
 use App\Models\AvailabilityBlock;
@@ -176,12 +177,24 @@ final class SaleCalendar
     }
 
     /**
+     * Czy przełącznik „bez pozwolenia / jako posiadacz" ma co pokazać (zadanie 060, R8): cena posiadacza inna niż
+     * „pełna" albo choć jedno stanowisko z wymogiem pozwolenia.
+     */
+    public function offersHolderView(): bool
+    {
+        return $this->fishery->hasHolderPrice()
+            || $this->fishery->positions()->whereHas('requiredPermits')->exists();
+    }
+
+    /**
      * Siatka dla jednego okna.
      *
      * @param  int|null  $nights  `null` = najkrótszy kupowalny pobyt, czyli widok „ceny od"
      * @param  array<int, int>|null  $onlyPositionIds  `null` = wszystkie stanowiska łowiska; lista =
      *                                                 wyłącznie te (portal po filtrach grup i cech, 033) —
      *                                                 bez liczenia werdyktów dla wierszy, których nikt nie zobaczy
+     * @param  PermitHolding  $holding  przełącznik „bez pozwolenia / jako posiadacz" warstwy „Oferta" (zadanie 060, R8);
+     *                                  domyślne `Unverified` — portal i pozostałe warstwy jak przed 060
      */
     public function grid(
         CarbonImmutable $from,
@@ -191,6 +204,7 @@ final class SaleCalendar
         ?int $nights = null,
         ?array $onlyPositionIds = null,
         bool $includeOccupancy = true,
+        PermitHolding $holding = PermitHolding::Unverified,
     ): SaleCalendarGrid {
         $days = $this->daysOf($from, $unit);
         // Zapas jednej doby wstecz: doba zaczęta dzień przed oknem przecina jego pierwszy dzień.
@@ -243,7 +257,7 @@ final class SaleCalendar
             // stanowisk: bez tego każde wczytywało go osobno (28 razy przy 26 stanowiskach,
             // zadanie 023). To nie jest bufor werdyktu.
             // `$includeOccupancy = false` — portal z wyłączoną publiczną dostępnością (zadanie 046).
-            $offer = new StayOffer($position, $this->rules(), $includeOccupancy);
+            $offer = new StayOffer($position, $this->rules(), $includeOccupancy, $holding);
             $cells = [];
 
             foreach ($days as $day) {

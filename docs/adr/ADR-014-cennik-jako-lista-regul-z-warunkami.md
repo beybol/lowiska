@@ -262,3 +262,16 @@ i widać wtedy, że to dopłata, a nie druga cena bazowa.
 
 ⚠️ **Ten ADR nie wraca do stanu „accepted" przez samo dopisanie tu czegokolwiek.** Powrót do
 którejkolwiek z odwróconych reguł jest nową decyzją i nowym ADR-em.
+
+## Aktualizacja (2026-12-06) — opłata rezerwacyjna i cena posiadacza stoją OBOK rozstrzygania reguł
+
+Zadanie 060, decyzja [ADR-032](ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md) (opcja A). Opłata rezerwacyjna
+(kwota za dobę, niezależna od liczby osób) i cena posiadacza pozwolenia (pełna / zniesiona / −% / −kwota za dobę)
+są **ustawieniami łowiska**, nie regułami cennika. Rozstrzyganie stawek i dopłat opisane wyżej pozostaje bez zmian:
+nie ma nowej osi warunku, nowego rodzaju reguły ani nowych remisów.
+
+`StayPricing` po rozstrzygnięciu reguł doby dokłada — w jednym miejscu (`nightPrice()`) — zniżkę posiadacza od całej
+opłaty stanowiskowej doby (gdy wycena jest „dla posiadacza"), obniżkę przedsprzedażową od tego, co zostało, i opłatę
+rezerwacyjną. Wymaganie O19 pkt 3 („posiadacz pozwolenia nie wchodzi do reguł cenowych") jest odwrócone wyłącznie
+w tym sensie, że **wynik** wyceny zależy od statusu posiadacza; reguły cennika dalej go nie znają. Łowisko bez obu
+ustawień wycenia dokładnie jak przed tą aktualizacją.

@@ -169,7 +169,11 @@ Tutaj zostaje wyłącznie to, co dotyczy ekranów panelu:
     zmienia wyłącznie wymóg obowiązujący; wiersz „uśpiony" wraca, gdy pozwolenie znów obejmie łowisko.
   - Wymóg dotyczy **wyłącznie nowych rezerwacji** i nie tworzy kolizji konfiguracji (ADR-027); sprawdzanie przy
     zakładaniu rezerwacji należy do etapu 4.2. Widać go na liście stanowisk (plakietka) i w nagłówku wiersza kalendarza
-    „Oferta" (dopisek `data-permit-badge`, komórki bez zmian) — oba z eager-loadem `requiredPermits`.
+    „Oferta" (dopisek `data-permit-badge`) — oba z eager-loadem `requiredPermits`. Komórki zależą od przełącznika
+    „bez pozwolenia / jako posiadacz" warstwy „Oferta" (zadanie 060, R8; `?audience=`, domyślnie „bez pozwolenia"):
+    bez pozwolenia — „dla posiadaczy" (`PermitHoldersOnly`), posiadacz — wymóg spełniony i cena posiadacza. Przełącznik
+    widać, gdy łowisko ma cenę posiadacza inną niż „pełna" albo stanowisko z wymogiem (`SaleCalendar::offersHolderView()`);
+    pozostałe warstwy i portal pytają bez statusu posiadacza (`PermitHolding::Unverified`).
   - Nowe pozwolenie na kolejny sezon trzeba przypisać do stanowisk (świadomie akceptowane) — kolumna „Stanowiska" na
     liście pozwoleń pokazuje zero od razu.
 - **Klucz obcy do łowiska: grupa ma go WYMAGANY z kaskadą, stanowisko nadal `nullable` z `set null`.**

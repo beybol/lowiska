@@ -39,6 +39,12 @@ final readonly class StayOfferVerdict
         return new self(false, null, $verdict->reason, $verdict);
     }
 
+    /** Odmowa z wymogu pozwolenia stanowiska (058) — pytający nie jest posiadaczem (zadanie 060, R8). */
+    public static function permitHoldersOnly(): self
+    {
+        return new self(false, null, SaleUnavailabilityReason::PermitHoldersOnly);
+    }
+
     /**
      * Odmowa z cennika — doba jest sprzedawalna, ale nie ma dla niej ceny.
      *

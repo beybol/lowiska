@@ -106,6 +106,8 @@ final class ReservationTermsSnapshot
                 'subtotal_cents' => $night->subtotalInCents(),
                 'discount_cents' => $night->discountInCents,
                 'discount_percent' => $night->discountPercent,
+                'reservation_fee_cents' => $night->reservationFeeInCents,
+                'holder_discount_cents' => $night->holderDiscountInCents,
                 'total_cents' => $night->totalInCents(),
             ];
         }
@@ -114,6 +116,10 @@ final class ReservationTermsSnapshot
             'nights' => $nights,
             'subtotal_cents' => $breakdown->subtotalInCents(),
             'discount_cents' => $breakdown->discountInCents(),
+            'reservation_fee_cents' => $breakdown->reservationFeeInCents(),
+            'holder_discount_cents' => $breakdown->holderDiscountInCents(),
+            // Wariant ceny posiadacza użyty w wycenie — `null` = wycena bez pozwolenia (zadanie 060).
+            'holder_price_mode' => $breakdown->holderMode?->value,
             'total_cents' => $breakdown->totalInCents(),
         ];
     }

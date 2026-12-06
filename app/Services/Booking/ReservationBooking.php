@@ -665,7 +665,9 @@ final class ReservationBooking
             && $oldServices === $newServices;
 
         if ($priceDriversUnchanged) {
-            foreach (['price_breakdown', 'stay_total_cents', 'services', 'services_total_cents', 'computed_total_cents'] as $field) {
+            // ⚠️ `schema_version` idzie razem z rozbiciem: przepisane rozbicie ma kształt wersji, w której powstało
+            // (wersja 2 z zadania 060 zmieniła wyłącznie rozbicie ceny).
+            foreach (['price_breakdown', 'stay_total_cents', 'services', 'services_total_cents', 'computed_total_cents', 'schema_version'] as $field) {
                 $terms[$field] = $old->{$field};
             }
 

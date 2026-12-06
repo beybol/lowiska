@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FisheryResource\Pages;
 
+use App\Enums\HolderPriceMode;
 use App\Enums\PriceRuleKind;
 use App\Enums\SurchargeAudience;
 use App\Filament\Resources\FisheryResource;
@@ -15,6 +16,7 @@ use App\Services\SharedFormComponents;
 use App\Services\WeekdayNights;
 use Carbon\CarbonImmutable;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -22,6 +24,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 /**
@@ -94,6 +97,8 @@ class ManagePricing extends EditRecord
         // obok siebie i wiersz dopłaty z ośmioma polami jest nieczytelny
         // (`panel-wlasciciela.md` §6).
         return $schema->columns(1)->components([
+            // Najpierw to, co dotyczy każdej rezerwacji niezależnie od terminu, potem cennik doby (zadanie 060).
+            ...$this->feeSections(),
             Section::make(__('Rates'))
                 ->description(__('A rate replaces the price of a night. Rates have no conditions other than dates — to charge more on some days of the week, add a surcharge instead.'))
                 ->schema([
@@ -138,6 +143,75 @@ class ManagePricing extends EditRecord
                         ->rules([new PriceRuleDatesAreOrdered]),
                 ]),
         ]);
+    }
+
+    /**
+     * Opłata rezerwacyjna i cena posiadacza pozwolenia — ustawienia łowiska obok cennika regułowego (zadanie 060,
+     * ADR-032). Stawki i dopłaty razem to w języku tego ekranu „opłata stanowiskowa".
+     *
+     * ⚠️ Ekran zapisuje wyłącznie ustawienia; liczy je `StayPricing` (zniżka posiadacza, opłata za dobę).
+     *
+     * @return array<int, Section>
+     */
+    private function feeSections(): array
+    {
+        return [
+            Section::make(__('Reservation fee'))
+                ->description(__('Paid by everyone who books, permit holders included. Charged per night, regardless of the number of anglers and companions.'))
+                ->schema([
+                    SharedFormComponents::getPriceInput('reservation_fee', __('Amount per night'))
+                        ->helperText(__('Empty means the fishery does not charge a reservation fee.')),
+                ]),
+            Section::make(__('Price for permit holders'))
+                ->description(__('The position fee (rates and surcharges) for a holder of any long-term permit covering this fishery. The reservation fee applies unchanged.'))
+                ->columns(2)
+                ->schema([
+                    Radio::make('holder_price_mode')
+                        ->label(__('Position fee for permit holders'))
+                        ->options(HolderPriceMode::options())
+                        ->default(HolderPriceMode::Full->value)
+                        ->required()
+                        ->live(),
+                    // Kształt i minimum jak przy kwotach cennika (`getPriceInput`); procent dostaje jeszcze górną granicę.
+                    SharedFormComponents::getPriceInput('holder_discount')
+                        ->label(fn (Get $get): string => self::holderModeOf($get('holder_price_mode')) === HolderPriceMode::Percent
+                            ? __('Discount (%)')
+                            : __('Discount per night'))
+                        ->placeholder(null)
+                        ->helperText(__('The price after the discount never goes below zero.'))
+                        ->visible(fn (Get $get): bool => self::holderModeOf($get('holder_price_mode'))->needsValue())
+                        ->required(fn (Get $get): bool => self::holderModeOf($get('holder_price_mode'))->needsValue())
+                        ->rules([
+                            static fn (Get $get): \Closure => static function (string $attribute, $value, \Closure $fail) use ($get): void {
+                                if (self::holderModeOf($get('holder_price_mode')) === HolderPriceMode::Percent
+                                    && (float) str_replace(',', '.', (string) $value) > 100) {
+                                    $fail(__('The discount can not exceed 100%.'));
+                                }
+                            },
+                        ]),
+                ]),
+        ];
+    }
+
+    private static function holderModeOf(mixed $state): HolderPriceMode
+    {
+        return $state instanceof HolderPriceMode ? $state : (HolderPriceMode::tryFrom((string) $state) ?? HolderPriceMode::Full);
+    }
+
+    /**
+     * Wartość obniżki znika razem z wariantem, który jej nie używa — pole jest wtedy ukryte, więc formularz
+     * by jej nie wysłał i w bazie zostałaby stara liczba.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if (! self::holderModeOf($data['holder_price_mode'] ?? null)->needsValue()) {
+            $data['holder_discount'] = null;
+        }
+
+        return $data;
     }
 
     /**

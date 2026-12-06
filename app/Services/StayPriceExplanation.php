@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\HolderPriceMode;
 use App\Enums\ParticipantRole;
 use App\Enums\PriceRuleKind;
 use App\Enums\ServiceBillingUnit;
@@ -10,8 +11,9 @@ use App\Enums\ServiceBillingUnit;
  * Rozbicie ceny pobytu do pokazania człowiekowi — JEDNO miejsce składania (zadanie 047, B2).
  *
  * Z rozbicia warstwy oferty (`StayPriceBreakdown`) i wyceny usług (`StayServicesQuote`) składa linie:
- * stawka × osoby × doby, osoba towarzysząca (tylko płatna), dopłaty pod nazwami z cennika, obniżkę
- * przedsprzedażową, usługi według jednostki × liczba i sumę. Korzystają z niego dymek kalendarza portalu
+ * opłatę rezerwacyjną × doby, stawka × osoby × doby, osoba towarzysząca (tylko płatna), dopłaty pod nazwami
+ * z cennika, zniżkę posiadacza pozwolenia (kwota ujemna, zadanie 060), obniżkę przedsprzedażową, usługi według
+ * jednostki × liczba i sumę. Korzystają z niego dymek kalendarza portalu
  * (`PortalCalendar`) i oba formularze rezerwacji panelu.
  *
  * ⚠️ Kwoty w groszach — formatowanie należy do widoku (portal i panel formatują inaczej). Klasa niczego
@@ -60,6 +62,9 @@ final readonly class StayPriceExplanation
             'cents' => (int) $group['total'],
         ], array_values($groups));
 
+        // Opłata rezerwacyjna przed opłatą stanowiskową, zniżka posiadacza po niej (zadanie 060, R4 — wariant A).
+        $stayLines = array_merge(self::reservationFeeLines($breakdown), $stayLines, self::holderLines($breakdown));
+
         $serviceLines = [];
 
         foreach ($services?->chosen() ?? [] as $line) {
@@ -84,6 +89,40 @@ final readonly class StayPriceExplanation
     public function totalInCents(): int
     {
         return $this->stayTotalInCents + $this->servicesTotalInCents;
+    }
+
+    /**
+     * „Opłata rezerwacyjna × 3 doby" — jedna linia na pobyt, bo kwota jest ta sama w każdej dobie.
+     *
+     * @return list<array{label: string, cents: int}>
+     */
+    private static function reservationFeeLines(StayPriceBreakdown $breakdown): array
+    {
+        $cents = $breakdown->reservationFeeInCents();
+
+        return $cents > 0
+            ? [['label' => __('Reservation fee').' × '.self::nights(count($breakdown->nights)), 'cents' => $cents]]
+            : [];
+    }
+
+    /**
+     * „Posiadacz pozwolenia — opłata stanowiskowa zniesiona" z kwotą ujemną (R4). Brak linii, gdy zniżki nie było.
+     *
+     * @return list<array{label: string, cents: int}>
+     */
+    private static function holderLines(StayPriceBreakdown $breakdown): array
+    {
+        $cents = $breakdown->holderDiscountInCents();
+
+        if ($cents <= 0) {
+            return [];
+        }
+
+        $label = $breakdown->holderMode === HolderPriceMode::Waived
+            ? __('Permit holder — position fee waived')
+            : __('Permit holder — position fee reduced');
+
+        return [['label' => $label, 'cents' => -$cents]];
     }
 
     private static function nights(int $count): string

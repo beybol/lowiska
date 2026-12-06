@@ -33,6 +33,16 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   a obsługa łowiska dodawała ją do rezerwacji wyjątkiem z podanym powodem. Wymóg był widoczny na liście usług
   i w kalendarzu „Oferta”; gdy żadne wskazane pozwolenie nie obejmowało już łowiska, formularz i lista ostrzegały
   o nieaktualnym wymogu. Usługi wymagającej pozwolenia nie dało się ustawić jako obowiązkowej na stanowisku.
+- Na ekranie „Cennik” łowisko ustawiało opłatę rezerwacyjną — kwotę za dobę, niezależną od liczby osób, płaconą
+  przez każdego rezerwującego — oraz cenę dla posiadaczy pozwoleń długoterminowych: opłata stanowiskowa (stawki
+  i dopłaty) pełna, zniesiona albo obniżona o procent lub o kwotę za dobę. Rozbicie ceny pokazywało opłatę
+  rezerwacyjną i zniżkę posiadacza osobnymi pozycjami, a nowe rezerwacje zapisywały opłatę rezerwacyjną
+  w zamrożonych warunkach.
+- Kalendarz „Oferta” dostał przełącznik „Bez pozwolenia / Posiadacz pozwolenia”, pokazujący ceny z opłatą
+  rezerwacyjną dla wybranej grupy; w widoku bez pozwolenia stanowiska wymagające pozwolenia miały komórki
+  „dla posiadaczy”.
+- Portal pokazywał opłatę rezerwacyjną osobną linią pod „ceną od”, a zakładka „Cennik” — sekcję „Opłaty” z opłatą
+  rezerwacyjną i ceną dla posiadaczy pozwoleń długoterminowych.
 
 ### Zmienione
 - Numer budynku w adresie łowiska stał się opcjonalny — łowisko bez numeru dało się zapisać, a adres
