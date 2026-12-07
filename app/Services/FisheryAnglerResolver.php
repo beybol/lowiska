@@ -4,27 +4,30 @@ namespace App\Services;
 
 use App\Enums\AnglerLinkStatus;
 use App\Models\FisheryAngler;
-use InvalidArgumentException;
+use Closure;
 
 /**
  * Relacja łowiska z wędkarzem dla zapisu rezerwacji i pozwolenia (ADR-024) — jedna reguła dla obu ścieżek
  * zapisu (`ReservationBooking`, `PermitSale`; zadanie 062).
  *
- * Relacja wskazana wprost musi należeć do TEGO łowiska. Dane od operatora szukają relacji po adresie e-mail
+ * Relacja wskazana wprost należy do TEGO łowiska albo do innego łowiska tej samej organizacji — wtedy zapis idzie na
+ * relację tej osoby z łowiskiem zapisu (`OrganizationAnglers::adopt()`, zadanie 063). Dane od operatora szukają relacji po adresie e-mail
  * w tym łowisku (pkt 2 — bez globalnej wyszukiwarki); telefon nie łączy relacji automatycznie (pkt 4).
  *
  * ⚠️ Woła się WEWNĄTRZ transakcji zapisu — wiersz znaleziony po adresie jest blokowany (`lockForUpdate`).
  */
 final class FisheryAnglerResolver
 {
-    public static function resolve(AnglerDetails|FisheryAngler $angler, int $fisheryId): FisheryAngler
+    /**
+     * @param  (Closure(): never)|null  $emailTaken  odmowa wołającego, gdy wędkarz wybrany z innego łowiska ma adres
+     *                                               używany w tym łowisku przez inną osobę (063, R4); bez niej —
+     *                                               `AnglerEmailTaken`
+     */
+    public static function resolve(AnglerDetails|FisheryAngler $angler, int $fisheryId, ?Closure $emailTaken = null): FisheryAngler
     {
         if ($angler instanceof FisheryAngler) {
-            if ((int) $angler->fishery_id !== $fisheryId) {
-                throw new InvalidArgumentException('The angler relation belongs to another fishery.');
-            }
-
-            return $angler;
+            // Wędkarz wybrany z innego łowiska organizacji → relacja osoby z TYM łowiskiem (zadanie 063, ADR-034).
+            return (int) $angler->fishery_id === $fisheryId ? $angler : self::adopt($angler, $fisheryId, $emailTaken);
         }
 
         $email = FisheryAngler::normalizeEmail($angler->email);
@@ -58,5 +61,18 @@ final class FisheryAnglerResolver
         }
 
         return $existing;
+    }
+
+    private static function adopt(FisheryAngler $angler, int $fisheryId, ?Closure $emailTaken): FisheryAngler
+    {
+        try {
+            return OrganizationAnglers::adopt($angler, $fisheryId);
+        } catch (AnglerEmailTaken $taken) {
+            if ($emailTaken !== null) {
+                $emailTaken();
+            }
+
+            throw $taken;
+        }
     }
 }

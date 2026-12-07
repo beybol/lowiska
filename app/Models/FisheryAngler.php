@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\UtcDateTime;
 use App\Enums\AnglerLinkStatus;
+use App\Services\OrganizationAnglers;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -15,7 +16,9 @@ use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
 /**
- * Relacja łowisko ↔ wędkarz (ADR-024). Łowisko widzi wędkarza WYŁĄCZNIE przez swoje rekordy relacji.
+ * Relacja łowisko ↔ wędkarz (ADR-024). Łowisko widzi wędkarza przez swoje rekordy relacji, a wędkarzy innych łowisk
+ * swojej organizacji — wyłącznie przez `sharedWith()` i `sharedContact()` (zadanie 063). Relacje tej samej osoby
+ * w łowiskach organizacji grupuje `organization_angler_id` (ADR-034 C).
  *
  * ⚠️ Operator nigdy nie zapisuje do `users` — pisze do `given_*` relacji. Powiązanie z kontem
  * (`user_id`, `Linked`) robi wyłącznie sam wędkarz linkiem z maila (zadanie 043).
@@ -32,6 +35,7 @@ class FisheryAngler extends Model
     protected $fillable = [
         'fishery_id',
         'user_id',
+        'organization_angler_id',
         'status',
         'given_name',
         'given_email',
@@ -58,6 +62,14 @@ class FisheryAngler extends Model
 
     protected static function booted(): void
     {
+        // Każda relacja należy do osoby w organizacji łowiska (zadanie 063, ADR-034 C). Relacja wpisana od zera
+        // to nowa osoba; relację osoby z innego łowiska zakłada `OrganizationAnglers::adopt()` z podaną osobą.
+        static::creating(function (self $angler): void {
+            if (blank($angler->organization_angler_id)) {
+                $angler->organization_angler_id = OrganizationAnglers::newPersonFor((int) $angler->fishery_id);
+            }
+        });
+
         // Klucz unikalności adresu w łowisku liczy się z każdej ścieżki zapisu, nie z formularza.
         static::saving(function (self $angler): void {
             $angler->given_email_normalized = self::normalizeEmail($angler->given_email);
@@ -89,6 +101,16 @@ class FisheryAngler extends Model
     }
 
     /**
+     * Osoba wędkarza w organizacji — klucz grupujący relacje tej samej osoby w łowiskach organizacji (zadanie 063).
+     *
+     * @return BelongsTo<OrganizationAngler, $this>
+     */
+    public function person(): BelongsTo
+    {
+        return $this->belongsTo(OrganizationAngler::class, 'organization_angler_id');
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
@@ -112,6 +134,19 @@ class FisheryAngler extends Model
     public function permitPurchases(): HasMany
     {
         return $this->hasMany(PermitPurchase::class);
+    }
+
+    /**
+     * Pozwolenia OSOBY wędkarza (sprzedane w dowolnym łowisku organizacji, także dla dzieci, których jest opiekunem),
+     * których ZAMROŻONY zakres obejmuje łowisko tej relacji (zadanie 063, ADR-033/034) — odczyt statusu posiadacza.
+     *
+     * @return Builder<PermitPurchase>
+     */
+    public function permitsCoveringFishery(): Builder
+    {
+        return PermitPurchase::query()
+            ->whereHas('angler', fn (Builder $anglers) => $anglers->where('organization_angler_id', $this->organization_angler_id))
+            ->whereHas('coveredFisheries', fn (Builder $fisheries) => $fisheries->whereKey($this->fishery_id));
     }
 
     /**
@@ -145,13 +180,66 @@ class FisheryAngler extends Model
     }
 
     /**
+     * Dane kontaktowe, które widzi operator INNEGO łowiska organizacji (zadanie 063, R1): dane efektywne bez telefonu
+     * nadpisanego w łowisku tej relacji — nadpisanie należy do łowiska. Odpowiednik SQL: `effectiveSql($field, false)`.
+     *
+     * @return array{name: ?string, email: ?string, phone: ?string}
+     */
+    public function sharedContact(): array
+    {
+        $contact = $this->effectiveContact();
+
+        if ($this->status === AnglerLinkStatus::Linked) {
+            $contact['phone'] = $this->user->phone ?? $this->given_phone;
+        }
+
+        return $contact;
+    }
+
+    /**
+     * Wędkarze INNYCH łowisk organizacji `$fishery`, których to łowisko jeszcze nie zna (zadanie 063): jeden wiersz
+     * na osobę — relacja ostatnio aktualizowana (R5); bez cofniętego dostępu, bez łowisk usuniętych, bez osób, które
+     * mają już relację z `$fishery` (wtedy obowiązuje własna relacja, R4). Operator widzi z nich wyłącznie
+     * `sharedContact()` i nazwę łowiska relacji (R1).
+     *
+     * @param  Builder<FisheryAngler>  $query
+     */
+    #[Scope]
+    protected function sharedWith(Builder $query, Fishery $fishery): void
+    {
+        $revoked = AnglerLinkStatus::Revoked->value;
+        $others = Fishery::query()
+            ->where('organization_id', $fishery->organization_id)
+            ->whereKeyNot($fishery->getKey())
+            ->select('id');
+        $known = self::query()->where('fishery_id', $fishery->getKey())->select('organization_angler_id');
+
+        $query
+            ->whereIn('fishery_anglers.fishery_id', $others)
+            ->where('fishery_anglers.status', '!=', $revoked)
+            ->whereNotIn('fishery_anglers.organization_angler_id', $known)
+            // Jedna relacja na osobę: ostatnio aktualizowana spośród widocznych (R5).
+            ->whereRaw(
+                'fishery_anglers.id = (select latest.id from fishery_anglers as latest'
+                .' join fisheries as latest_fishery on latest_fishery.id = latest.fishery_id'
+                .' where latest.organization_angler_id = fishery_anglers.organization_angler_id'
+                .' and latest.status != ? and latest_fishery.organization_id = ? and latest_fishery.id <> ?'
+                .' and latest_fishery.deleted_at is null'
+                .' order by latest.updated_at desc, latest.id desc limit 1)',
+                [$revoked, $fishery->organization_id, $fishery->getKey()],
+            );
+    }
+
+    /**
      * Wyrażenie SQL tej samej reguły co `effectiveContact()` — do wyszukiwania i sortowania listy wędkarzy
      * łowiska (zadanie 048). ⚠️ Zmiana reguły w `effectiveContact()` wymaga zmiany tutaj; pilnuje tego
      * `FisheryAnglersPageTest`, który porównuje oba wyniki dla każdego stanu relacji.
      *
+     * `$withOverride = false` — wariant `sharedContact()`: telefon bez nadpisania łowiska relacji (zadanie 063, R1).
+     *
      * @param  'name'|'email'|'phone'  $field
      */
-    public static function effectiveSql(string $field): string
+    public static function effectiveSql(string $field, bool $withOverride = true): string
     {
         $linked = AnglerLinkStatus::Linked->value;
         $revoked = AnglerLinkStatus::Revoked->value;
@@ -160,7 +248,9 @@ class FisheryAngler extends Model
         $whenLinked = match ($field) {
             'name' => 'coalesce('.$account("trim(concat(users.name, ' ', coalesce(users.surname, '')))").', fishery_anglers.given_name)',
             'email' => 'coalesce('.$account('users.email').', fishery_anglers.given_email)',
-            'phone' => 'coalesce(fishery_anglers.phone_override, '.$account('users.phone').', fishery_anglers.given_phone)',
+            'phone' => $withOverride
+                ? 'coalesce(fishery_anglers.phone_override, '.$account('users.phone').', fishery_anglers.given_phone)'
+                : 'coalesce('.$account('users.phone').', fishery_anglers.given_phone)',
         };
 
         return "case fishery_anglers.status when '{$linked}' then {$whenLinked} when '{$revoked}' then null else fishery_anglers.given_{$field} end";
@@ -173,13 +263,13 @@ class FisheryAngler extends Model
      * @param  Builder<FisheryAngler>  $query
      */
     #[Scope]
-    protected function matchingContact(Builder $query, string $term): void
+    protected function matchingContact(Builder $query, string $term, bool $withOverride = true): void
     {
         $like = '%'.addcslashes($term, '\\%_').'%';
 
-        $query->where(function (Builder $group) use ($like): void {
+        $query->where(function (Builder $group) use ($like, $withOverride): void {
             foreach (['name', 'email', 'phone'] as $field) {
-                $group->orWhereRaw(self::effectiveSql($field).' like ?', [$like]);
+                $group->orWhereRaw(self::effectiveSql($field, $withOverride).' like ?', [$like]);
             }
         });
     }
@@ -194,7 +284,8 @@ class FisheryAngler extends Model
     public const SIMILAR_LIMIT = 5;
 
     /**
-     * Istniejący wędkarze TEGO łowiska, do których mogą należeć dane wpisywane przy nowej rezerwacji (zadanie 052).
+     * Istniejący wędkarze TEGO łowiska, do których mogą należeć dane wpisywane przy nowej rezerwacji (zadanie 052),
+     * a po nich wędkarze innych łowisk organizacji, których łowisko jeszcze nie zna (`sharedWith()`, zadanie 063).
      * Wyłącznie PODPOWIEDŹ dla operatora — nic nie dowiązuje się samo (ADR-024 pkt 4).
      *
      * Reguła: efektywna nazwa zawiera frazę (od `SIMILAR_NAME_MIN_LENGTH` znaków) albo ostatnie `SIMILAR_PHONE_DIGITS`
@@ -214,8 +305,36 @@ class FisheryAngler extends Model
             return new Collection;
         }
 
+        $own = self::similarQuery($name, $digits, withOverride: true)
+            ->withCount('reservations')
+            ->where('fishery_id', $fishery->getKey())
+            ->limit(self::SIMILAR_LIMIT)
+            ->get();
+
+        if ($own->count() >= self::SIMILAR_LIMIT) {
+            return $own;
+        }
+
+        // Wędkarze innych łowisk organizacji po własnych (zadanie 063): dopasowanie po danych bez nadpisania telefonu
+        // łowiska relacji (R1), bez liczby rezerwacji — historia innego łowiska nie jest widoczna.
+        $shared = self::similarQuery($name, $digits, withOverride: false)
+            ->with('fishery')
+            ->sharedWith($fishery)
+            ->limit(self::SIMILAR_LIMIT - $own->count())
+            ->get();
+
+        return $own->concat($shared);
+    }
+
+    /**
+     * Zapytanie podpowiedzi z regułą dopasowania i kolejnością (052) — wspólne dla relacji własnych i organizacji.
+     *
+     * @return Builder<FisheryAngler>
+     */
+    private static function similarQuery(?string $name, ?string $digits, bool $withOverride): Builder
+    {
         $nameSql = self::effectiveSql('name');
-        $phoneSql = 'right(regexp_replace('.self::effectiveSql('phone').", '[^0-9]', ''), ".self::SIMILAR_PHONE_DIGITS.')';
+        $phoneSql = 'right(regexp_replace('.self::effectiveSql('phone', $withOverride).", '[^0-9]', ''), ".self::SIMILAR_PHONE_DIGITS.')';
         // Warunki z wiązaniami — ten sam tekst w filtrze i w kolejności.
         $strong = [];
         $strongBindings = [];
@@ -232,9 +351,7 @@ class FisheryAngler extends Model
 
         return self::query()
             ->with('user')
-            ->withCount('reservations')
-            ->where('fishery_id', $fishery->getKey())
-            ->where('status', '!=', AnglerLinkStatus::Revoked->value)
+            ->where('fishery_anglers.status', '!=', AnglerLinkStatus::Revoked->value)
             ->where(function (Builder $group) use ($name, $digits, $nameSql, $phoneSql): void {
                 if ($name !== null) {
                     $group->orWhereRaw("{$nameSql} like ?", ['%'.addcslashes($name, '\\%_').'%']);
@@ -245,9 +362,7 @@ class FisheryAngler extends Model
                 }
             })
             ->orderByRaw('case when '.implode(' or ', $strong).' then 0 else 1 end', $strongBindings)
-            ->orderByRaw($nameSql)
-            ->limit(self::SIMILAR_LIMIT)
-            ->get();
+            ->orderByRaw($nameSql);
     }
 
     /**

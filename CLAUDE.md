@@ -18,6 +18,8 @@ opcjonalny: wejście w powierzchnię bez przeczytania jej pliku jest błędem pr
 (stanowiska), `FisheryType`, `Convenience`, `AdditionalService`, `Fish`, `FishingMethod`,
 `LongTermPermit` (zezwolenia długoterminowe — rodzaje), `PermitPurchase` (pozwolenie wędkarza — zakup rodzaju, posiadacz
 to relacja wędkarza z łowiskiem sprzedaży, [ADR-033](docs/adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)),
+`FisheryAngler` (wędkarz jako relacja z łowiskiem, ADR-024) z `OrganizationAngler` (osoba wędkarza wspólna w łowiskach
+organizacji, [ADR-034](docs/adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md)),
 `Company` (podmiot gospodarczy) oraz słowniki
 `Country`/`State`/`Currency`. **Właścicielem łowisk i firm jest `Organization`**, nie konto użytkownika —
 konto należy do organizacji przez członkostwo z rolą ([ADR-030](docs/adr/ADR-030-wlasciciel-jako-byt.md),
@@ -79,7 +81,7 @@ da się odtworzyć z samego kodu.
 | `app/Services/FishingDay*`, `PositionAvailability`, `StaySellability*`, `AvailabilityBlock*`, `PositionServices*`, ścieżka zapisu rezerwacji `app/Services/Booking/**`, każde miejsce pytające o sprzedawalność doby albo pobytu albo o usługi stanowiska | `docs/conventions/dostepnosc.md` |
 | `app/Services/StayPricing*`, `PriceRule*`, `StayOffer*`, `RefundPolicy*`, `app/Models/PriceRule.php`, jednostka usług dodatkowych, każde miejsce pytające o cenę albo zwrot | `docs/conventions/cennik.md` |
 | `routes/**`, widoki Breeze, `resources/views/**` (poza `filament/`), portal wędkarza | `docs/conventions/strona-publiczna.md` |
-| Ekrany i przepływy rezerwacji: `ReservationResource/**`, `ManageReservations`, `ManageAnglers`, warstwa „Rezerwacje" kalendarza (z `app/Support/CalendarBarShape.php`, wspólnym z kalendarzem portalu), `app/Services/Reservation*`, `AnglerLinking`, `AnglerLinkSession`, maile o rezerwacjach (rdzeń zapisu → `dostepnosc.md` §6) | `docs/conventions/rezerwacje.md` |
+| Ekrany i przepływy rezerwacji: `ReservationResource/**`, `ManageReservations`, `ManageAnglers`, warstwa „Rezerwacje" kalendarza (z `app/Support/CalendarBarShape.php`, wspólnym z kalendarzem portalu), `app/Services/Reservation*`, `AnglerLinking`, `AnglerLinkSession`, `OrganizationAnglers`, `FisheryAnglerResolver`, maile o rezerwacjach (rdzeń zapisu → `dostepnosc.md` §6) | `docs/conventions/rezerwacje.md` |
 | Pozwolenia wędkarzy: `PermitPurchase`, `app/Services/Permits/**`, `PermitPurchaseResource*`, `ManagePermitPurchases`, `ManageToContact`, `PermitLinkController`, maile o pozwoleniach (rodzaje pozwoleń → `konfiguracja-lowiska.md` §11) | `docs/conventions/pozwolenia-wedkarzy.md` |
 
 **Dokumentacja projektu** - znajduje się w katalogu docs

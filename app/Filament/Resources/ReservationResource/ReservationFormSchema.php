@@ -204,17 +204,19 @@ final class ReservationFormSchema
 
         if ($record === null) {
             $fields[] = Select::make('fishery_angler_id')
-                ->label(__('Angler of this fishery'))
-                ->helperText(__('Pick a returning angler or fill in the fields below.'))
+                ->label(__('Returning angler'))
+                ->helperText(__('Pick an angler of this fishery or of another fishery of the owner, or fill in the fields below.'))
                 ->searchable()
                 ->getSearchResultsUsing(fn (string $search, Get $get): array => self::anglerOptions($fishery($get), $search))
                 ->getOptionLabelUsing(fn ($value, Get $get): ?string => self::anglerOptions($fishery($get), null, (int) $value)[(int) $value] ?? null)
                 ->live()
                 ->afterStateUpdated(function (?string $state, Get $get, Set $set) use ($fishery): void {
-                    $angler = ReservationFormSubmission::findAngler($fishery($get), $state);
-                    $set('angler_name', $angler?->effectiveContact()['name']);
-                    $set('angler_phone', $angler?->effectiveContact()['phone']);
-                    $set('angler_email', $angler?->effectiveContact()['email']);
+                    $resolved = $fishery($get);
+                    $angler = ReservationFormSubmission::findAngler($resolved, $state);
+                    $contact = $angler === null ? null : self::visibleContact($angler, $resolved);
+                    $set('angler_name', $contact['name'] ?? null);
+                    $set('angler_phone', $contact['phone'] ?? null);
+                    $set('angler_email', $contact['email'] ?? null);
                 });
         }
 
@@ -268,19 +270,21 @@ final class ReservationFormSchema
             $candidate = fn (Get $get): ?FisheryAngler => $candidates($get)[$slot] ?? null;
 
             $rows[] = Flex::make([
-                Text::make(fn (Get $get): HtmlString => self::candidateHtml($candidate($get))),
+                Text::make(fn (Get $get): HtmlString => self::candidateHtml($candidate($get), $fishery($get))),
                 Action::make('useSimilarAngler'.$slot)
                     ->label(__('Use this angler'))
                     ->link()
                     ->action(function (Get $get, Set $set) use ($fishery, $candidate): void {
-                        // ⚠️ Wskazany kandydat ponownie z zawężenia do łowiska — stan formularza to dane od klienta.
-                        $angler = ReservationFormSubmission::findAngler($fishery($get), $candidate($get)?->getKey());
+                        // ⚠️ Wskazany kandydat ponownie z zawężenia do łowiska (i organizacji, 063) — stan formularza
+                        // to dane od klienta.
+                        $resolved = $fishery($get);
+                        $angler = ReservationFormSubmission::findAngler($resolved, $candidate($get)?->getKey());
 
                         if ($angler === null || $angler->status === AnglerLinkStatus::Revoked) {
                             return;
                         }
 
-                        $contact = $angler->effectiveContact();
+                        $contact = self::visibleContact($angler, $resolved);
                         $set('fishery_angler_id', (string) $angler->getKey());
                         $set('angler_name', $contact['name']);
                         $set('angler_phone', $contact['phone']);
@@ -292,22 +296,30 @@ final class ReservationFormSchema
                 ->visible(fn (Get $get): bool => $candidate($get) !== null);
         }
 
-        return Callout::make(__('This fishery already has an angler with these details'))
+        return Callout::make(__('An angler with these details is already known'))
             ->warning()
             ->description(__('Use the existing angler to keep their reservation history in one place, or save to add a new one.'))
             ->footer($rows)
             ->visible(fn (Get $get): bool => $candidates($get) !== []);
     }
 
-    /** Wiersz kandydata: nazwa, telefon, e-mail z danych efektywnych i liczba rezerwacji w łowisku. */
-    private static function candidateHtml(?FisheryAngler $angler): HtmlString
+    /**
+     * Wiersz kandydata: nazwa, telefon, e-mail i liczba rezerwacji w łowisku; wędkarz innego łowiska organizacji —
+     * zamiast liczby rezerwacji nazwa jego łowiska (zadanie 063, R1).
+     */
+    private static function candidateHtml(?FisheryAngler $angler, ?Fishery $fishery): HtmlString
     {
-        if ($angler === null) {
+        if ($angler === null || $fishery === null) {
             return new HtmlString('');
         }
 
-        $contact = $angler->effectiveContact();
-        $details = collect([$contact['phone'], $contact['email'], __('Reservations: :count', ['count' => (int) $angler->reservations_count])])
+        $own = (int) $angler->fishery_id === (int) $fishery->getKey();
+        $contact = self::visibleContact($angler, $fishery);
+        $details = collect([
+            $contact['phone'],
+            $contact['email'],
+            $own ? __('Reservations: :count', ['count' => (int) $angler->reservations_count]) : __('From :fishery', ['fishery' => (string) $angler->fishery?->name]),
+        ])
             ->filter()
             ->map(fn (string $value): string => e($value))
             ->implode(' · ');
@@ -317,12 +329,12 @@ final class ReservationFormSchema
 
     /**
      * Krótki formularz: relacja wybrana z podpowiedzi i „Change", które ją odpina i odblokowuje pola (052, R4).
-     * Pełny formularz cofa wybór wyczyszczeniem pola „Angler of this fishery".
+     * Pełny formularz cofa wybór wyczyszczeniem pola „Returning angler".
      */
     private static function chosenAngler(): Flex
     {
         return Flex::make([
-            Text::make(__('Existing angler of this fishery')),
+            Text::make(__('Existing angler')),
             Action::make('changeAngler')
                 ->label(__('Change'))
                 ->link()
@@ -576,7 +588,8 @@ final class ReservationFormSchema
     }
 
     /**
-     * Podpowiedzi wyłącznie z relacji TEGO łowiska (ADR-024) — bez globalnej wyszukiwarki.
+     * Podpowiedzi z relacji TEGO łowiska, a po nich wędkarze innych łowisk organizacji, których łowisko jeszcze nie zna
+     * (zadanie 063) — z nazwą ich łowiska. Bez globalnej wyszukiwarki (ADR-024).
      *
      * @return array<int, string>
      */
@@ -586,7 +599,7 @@ final class ReservationFormSchema
             return [];
         }
 
-        return FisheryAngler::query()
+        $own = FisheryAngler::query()
             ->with('user')
             ->where('fishery_id', $fishery->getKey())
             ->when($id !== null, fn ($query) => $query->whereKey($id))
@@ -595,14 +608,44 @@ final class ReservationFormSchema
             // Ta sama reguła danych efektywnych co lista wędkarzy i wyszukiwarka rezerwacji (048).
             ->when(filled($search), fn ($query) => $query->matchingContact((string) $search))
             ->orderByRaw(FisheryAngler::effectiveSql('name'))
-            ->limit(30)
-            ->get()
-            ->mapWithKeys(function (FisheryAngler $angler): array {
-                $contact = $angler->effectiveContact();
+            ->limit(self::ANGLER_OPTIONS_LIMIT)
+            ->get();
+        $shared = FisheryAngler::query()
+            ->with(['user', 'fishery'])
+            ->sharedWith($fishery)
+            ->when($id !== null, fn ($query) => $query->whereKey($id))
+            // Wyszukiwanie po danych widocznych dla innego łowiska — bez telefonu nadpisanego w łowisku relacji (R1).
+            ->when(filled($search), fn ($query) => $query->matchingContact((string) $search, false))
+            ->orderByRaw(FisheryAngler::effectiveSql('name'))
+            ->limit(max(0, self::ANGLER_OPTIONS_LIMIT - $own->count()))
+            ->get();
 
-                return [(int) $angler->getKey() => collect([$contact['name'], $contact['phone'], $contact['email']])->filter()->implode(' · ')];
+        return $own->concat($shared)
+            ->mapWithKeys(function (FisheryAngler $angler) use ($fishery): array {
+                $contact = self::visibleContact($angler, $fishery);
+                $label = collect([$contact['name'], $contact['phone'], $contact['email']])->filter()->implode(' · ');
+
+                return [(int) $angler->getKey() => (int) $angler->fishery_id === (int) $fishery->getKey()
+                    ? $label
+                    : $label.' — '.__('From :fishery', ['fishery' => (string) $angler->fishery?->name])];
             })
             ->all();
+    }
+
+    /** Najwięcej pozycji w polu wyboru wędkarza. */
+    private const ANGLER_OPTIONS_LIMIT = 30;
+
+    /**
+     * Dane wędkarza, które widzi operator łowiska `$fishery`: własna relacja — dane efektywne; wędkarz innego łowiska
+     * organizacji — bez telefonu nadpisanego w tamtym łowisku (zadanie 063, R1).
+     *
+     * @return array{name: ?string, email: ?string, phone: ?string}
+     */
+    private static function visibleContact(FisheryAngler $angler, ?Fishery $fishery): array
+    {
+        return $fishery !== null && (int) $angler->fishery_id === (int) $fishery->getKey()
+            ? $angler->effectiveContact()
+            : $angler->sharedContact();
     }
 
     /** ⚠️ `fishery_id` z pola `Hidden` to dane od klienta — wyłącznie łowisko dostępne użytkownikowi. */

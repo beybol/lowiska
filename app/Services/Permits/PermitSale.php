@@ -146,7 +146,11 @@ final class PermitSale
             throw new PermitSaleRefused(PermitSaleProblem::ChildNameRequired);
         }
 
-        $angler = FisheryAnglerResolver::resolve($request->angler, (int) $fishery->getKey());
+        $angler = FisheryAnglerResolver::resolve(
+            $request->angler,
+            (int) $fishery->getKey(),
+            fn () => throw new PermitSaleRefused(PermitSaleProblem::EmailTaken),
+        );
         $this->assertOnePerPerson($permit, $angler, PermitPurchase::normalizeChildName($childName));
 
         if ($permit->is_for_child) {
@@ -224,14 +228,15 @@ final class PermitSale
     }
 
     /**
-     * Jedno pozwolenie danego rodzaju na osobę w nakładającym się sezonie: osoba = relacja posiadacza, a przy
-     * pozwoleniu dla dziecka — para (relacja opiekuna, znormalizowane imię i nazwisko dziecka) — ADR-033.
+     * Jedno pozwolenie danego rodzaju na osobę w nakładającym się sezonie: osoba = osoba wędkarza w organizacji
+     * (relacje posiadacza we wszystkich łowiskach, ADR-034), a przy pozwoleniu dla dziecka — para (osoba opiekuna,
+     * znormalizowane imię i nazwisko dziecka) — ADR-033.
      */
     private function assertOnePerPerson(LongTermPermit $permit, FisheryAngler $angler, ?string $child): void
     {
         $taken = $permit->purchases()
             ->live()
-            ->where('fishery_angler_id', $angler->getKey())
+            ->whereHas('angler', fn (Builder $anglers) => $anglers->where('organization_angler_id', $angler->organization_angler_id))
             ->when($child === null, fn (Builder $query) => $query->whereNull('child_name_normalized'))
             ->when($child !== null, fn (Builder $query) => $query->where('child_name_normalized', $child))
             ->whereDate('valid_from', '<=', $permit->valid_to)
@@ -244,7 +249,8 @@ final class PermitSale
     }
 
     /**
-     * Opiekun ma WŁASNE (nie dla dziecka) żywe pozwolenie, którego zamrożony zakres obejmuje łowisko sprzedaży,
+     * Opiekun (osoba w organizacji, ADR-034) ma WŁASNE (nie dla dziecka) żywe pozwolenie — kupione w dowolnym łowisku
+     * organizacji — którego zamrożony zakres obejmuje łowisko sprzedaży,
      * a sezon nakłada się na sezon pozwolenia dziecka. Oczekujące się liczy — opiekun i dziecko często
      * dostają pozwolenia jednym wpisem, a potwierdzenie przychodzi jednym kliknięciem.
      */
@@ -252,7 +258,7 @@ final class PermitSale
     {
         $holds = PermitPurchase::query()
             ->live()
-            ->where('fishery_angler_id', $angler->getKey())
+            ->whereHas('angler', fn (Builder $anglers) => $anglers->where('organization_angler_id', $angler->organization_angler_id))
             ->where('is_for_child', false)
             ->whereDate('valid_from', '<=', $permit->valid_to)
             ->whereDate('valid_to', '>=', $permit->valid_from)

@@ -31,6 +31,9 @@ enum PermitSaleProblem: string
     /** Numer zajęty w organizacji. */
     case NumberTaken = 'number_taken';
 
+    /** Wędkarz wybrany z innego łowiska organizacji ma adres używany w tym łowisku przez inną osobę (zadanie 063). */
+    case EmailTaken = 'email_taken';
+
     /** Cena uzgodniona bez powodu. */
     case AgreedPriceReasonRequired = 'agreed_price_reason_required';
 
@@ -51,6 +54,7 @@ enum PermitSaleProblem: string
             self::ChildNameRequired => __('Give the name of the child'),
             self::GuardianWithoutPermit => __('The guardian needs their own valid permit covering this fishery'),
             self::NumberTaken => __('Another permit of this organization already has this number'),
+            self::EmailTaken => __('Another angler of this fishery already uses this email address'),
             self::AgreedPriceReasonRequired => __('Give a reason for the agreed price'),
             self::NotLive => __('The permit is no longer active'),
             self::ValidityStarted => __('The permit is already valid — it can no longer be cancelled'),

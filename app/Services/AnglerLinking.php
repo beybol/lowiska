@@ -347,6 +347,9 @@ final class AnglerLinking
                 'link_email' => null,
             ])->save();
 
+            // Konto jest już osobą w organizacji (relacja w innym łowisku) → jedna osoba (zadanie 063, ADR-034).
+            OrganizationAnglers::joinAccount($locked);
+
             $this->consents->recordDocuments($user, $fisheryDocuments, ConsentContext::AnglerLink, $locked, $ipAddress);
             $this->log($locked, 'linked');
 

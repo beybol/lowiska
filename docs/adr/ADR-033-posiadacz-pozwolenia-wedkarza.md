@@ -89,3 +89,13 @@ imieniu). Zamrożenie wzorem ADR-026 (kopia warunków + tabela zakresu) jest wsp
 
 ## Decyzja
 Decyzja: A
+
+## Aktualizacja (2026-12-07) — osoba w organizacji (zadanie 063)
+
+Zakup nadal wskazuje relację łowiska sprzedaży. Za „osobę” uznaje się jednak osobę wędkarza w organizacji
+([ADR-034](ADR-034-tozsamosc-wedkarza-w-organizacji.md)), a nie samą relację:
+
+- „jedno pozwolenie danego rodzaju na osobę” liczy pozwolenia wszystkich relacji tej osoby w organizacji;
+- własne pozwolenie opiekuna przy pozwoleniu dla dziecka może pochodzić z innego łowiska organizacji, jeśli jego
+  zamrożony zakres obejmuje łowisko sprzedaży;
+- status posiadacza w łowisku X wyznaczają żywe zakupy osoby z zamrożonym zakresem obejmującym X.

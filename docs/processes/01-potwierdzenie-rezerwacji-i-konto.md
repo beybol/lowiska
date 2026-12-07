@@ -29,6 +29,11 @@ rezerwacje **i** pozwolenia wędkarza w łowisku. Każde pozwolenie ma też wła
   obsługa oddała wpłatę.
 - „To nie ja” niczego nie anuluje, a jedynie kładzie pozwolenie na liście „Do kontaktu”.
 
+**Wędkarz z innego łowiska tego samego właściciela** (zadanie 063) w nowym łowisku jest jak nowy wędkarz. Jego
+pierwsza rezerwacja albo pozwolenie wysyła prośbę o potwierdzenie z dokumentami **tego** łowiska. Zgody i połączenie
+z kontem są osobne dla każdego łowiska. Gdy wędkarz połączy konto, a w innym łowisku właściciela to konto już jest
+połączone, system uznaje obie relacje za tę samą osobę. Liczy się to dla pozwoleń na kilka łowisk.
+
 Dlaczego tak: link z maila mógł trafić w niepowołane ręce (przekazany mail, podgląd w skrzynce). Dlatego link
 potwierdza rezerwację, ale **nie daje dostępu do konta** — do tego trzeba się zalogować.
 
@@ -88,6 +93,7 @@ konta zmienia to na **„Potwierdzone konto"**.
 | Połączenie / konto z linku | `AnglerLinking::link()` / `registerAndLink()` | ADR-024 akt., ADR-028 |
 | Zgody | `ConsentRegistry` | ADR-028 |
 | Rezygnacja, „to nie ja" | `AnglerLinking::resign()` / `notMe()` | zadanie 043, 047 |
+| Połączenie konta znanego w organizacji (jedna osoba) | `OrganizationAnglers::joinAccount()` w `AnglerLinking::link()` | zadanie 063, ADR-034 |
 | Pozwolenie: prośba, potwierdzenie, rezygnacja | `PermitLinking::requestConfirmation()` / `resign()` / `notMe()`, potwierdzenie w `AnglerLinking::confirmReservations()` | zadanie 062, ADR-033 |
 
 Konwencje: [`rezerwacje.md`](../conventions/rezerwacje.md) §3, [`strona-publiczna.md`](../conventions/strona-publiczna.md) §8,

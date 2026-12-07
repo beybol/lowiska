@@ -53,6 +53,14 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Obsługa mogła potwierdzić, anulować (bez wpłaty) albo oznaczyć jako zwrócone (wpłatę oddano) pozwolenie przed
   początkiem jego ważności; lista rodzajów pozwoleń pokazywała liczbę sprzedanych wobec limitu, a podgląd wędkarza —
   jego pozwolenia.
+- Wędkarze stali się wspólni dla łowisk tego samego właściciela. Przy rezerwacji i wpisie pozwolenia obsługa
+  wybierała także wędkarza z innego łowiska właściciela: podpowiedź pokazywała jego dane kontaktowe i nazwę łowiska,
+  bez notatek, rezerwacji i pozwoleń tamtego łowiska. Pierwszy zapis w nowym łowisku dodawał go jako nowego wędkarza
+  tego łowiska, z prośbą o potwierdzenie i dokumentami tego łowiska.
+- Strona „Wędkarze” dostała zakładkę „Z innych łowisk właściciela” z akcją „Dodaj do łowiska”.
+- Pozwolenie kupione w jednym łowisku na kilka jezior było widoczne przy wędkarzu w każdym łowisku, które obejmowało.
+  Reguła „jedno pozwolenie danego rodzaju na osobę” i wymóg własnego pozwolenia opiekuna liczyły pozwolenia ze
+  wszystkich łowisk właściciela.
 
 ### Zmienione
 - Lista „Do kontaktu” stała się osobnym ekranem łowiska, wspólnym dla rezerwacji i pozwoleń, z kolumną rodzaju;

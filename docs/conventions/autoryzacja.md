@@ -277,6 +277,13 @@ Wzorzec: `tests/Feature/OwnerPanelTest.php`, przypadki „Owner can not…".
   Zasób rejestruje jawnie `OwnerPanelProvider`. Strony łowiska bez własnej polityki — „Pozwolenia wędkarzy"
   (`ManageRelatedRecords`) i „Do kontaktu" (`ManageToContact`, `mount()` pyta `view` na łowisku) — autoryzują się przez
   `FisheryPolicy`; akcje na wierszach pytają `update` na rekordzie w `visible()` i w `action()`.
+- **Wędkarze innych łowisk organizacji (zadanie 063, ADR-034)** — granicą widoczności wędkarzy jest organizacja
+  łowiska, nie samo łowisko, ale wyłącznie przez `FisheryAngler::sharedWith()` i `sharedContact()` (bez notatek,
+  rezerwacji, pozwoleń, zgód i nadpisanego telefonu innego łowiska; [`rezerwacje.md`](rezerwacje.md) §7). Id wędkarza
+  z formularza sprawdza jedno miejsce — `OrganizationAnglers::selectable()` (relacja łowiska albo `sharedWith()` łowiska
+  formularza). Usługa zapisu odrzuca relację spoza organizacji wyjątkiem, nie odmową. Zakładka „Z innych łowisk
+  właściciela" na stronie „Wędkarze" ma własne zapytanie tabeli z tego zakresu, a jedyny zapis strony („Dodaj do
+  łowiska") pyta `FisheryPolicy::update` w `visible()` i w `action()`.
 - **Zawężenie widoczności bierze się z rodzica.** Strona ustawień jest stroną `FisheryResource`,
   więc wiązanie rekordu przechodzi przez `getEloquentQuery()` z `forCurrentUser()`, a
   `EditRecord::authorizeAccess()` pyta `FisheryPolicy::update()`. Cudze łowisko **nie istnieje**

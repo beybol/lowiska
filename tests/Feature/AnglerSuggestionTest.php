@@ -77,11 +77,11 @@ test('the full form suggests the existing angler and using it books without a ne
     Livewire::withQueryParams(['fishery' => $fishery->id])
         ->test(CreateReservation::class)
         ->fillForm(['angler_name' => 'jan kowalski', 'position_id' => $position->id, 'starts_on' => '2026-05-20', 'nights' => 1, 'anglers' => 1, 'companions' => 0])
-        ->assertSee(__('This fishery already has an angler with these details'))
+        ->assertSee(__('An angler with these details is already known'))
         ->assertSeeHtml('data-similar-angler="'.$existing->id.'"')
         ->callAction(TestAction::make('useSimilarAngler0')->schemaComponent('similarAngler0'))
         ->assertSchemaStateSet(['fishery_angler_id' => (string) $existing->id, 'angler_name' => 'Jan Kowalski', 'angler_phone' => '+48 500 100 200'])
-        ->assertDontSee(__('This fishery already has an angler with these details'))
+        ->assertDontSee(__('An angler with these details is already known'))
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -97,7 +97,7 @@ test('without using the suggestion the form books a new relation as before', fun
     Livewire::withQueryParams(['fishery' => $fishery->id])
         ->test(CreateReservation::class)
         ->fillForm(['angler_name' => 'Jan Kowalski', 'position_id' => $position->id, 'starts_on' => '2026-05-20', 'nights' => 1, 'anglers' => 1, 'companions' => 0])
-        ->assertSee(__('This fishery already has an angler with these details'))
+        ->assertSee(__('An angler with these details is already known'))
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -114,10 +114,10 @@ test('the quick calendar form suggests the existing angler, can undo the choice 
     Livewire::test(ManageCalendar::class, ['record' => $fishery->getKey()])
         ->mountAction($quickBook)
         ->fillForm(['angler_name' => 'Klient', 'angler_phone' => '+48 600 100 200'])
-        ->assertMountedActionModalSee(__('This fishery already has an angler with these details'))
+        ->assertMountedActionModalSee(__('An angler with these details is already known'))
         ->callAction(TestAction::make('useSimilarAngler0')->schemaComponent('similarAngler0', 'mountedActionSchema0'))
         ->assertSchemaStateSet(['fishery_angler_id' => (string) $existing->id, 'angler_name' => 'Jan Kowalski'], 'mountedActionSchema0')
-        ->assertMountedActionModalSee(__('Existing angler of this fishery'))
+        ->assertMountedActionModalSee(__('Existing angler'))
         // „Change" odpina relację i zostawia wpisane wartości.
         ->callAction(TestAction::make('changeAngler')->schemaComponent('chosenAngler', 'mountedActionSchema0'))
         ->assertSchemaStateSet(['fishery_angler_id' => null, 'angler_name' => 'Jan Kowalski'], 'mountedActionSchema0')

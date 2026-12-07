@@ -7,6 +7,7 @@ use App\Enums\PriceRuleKind;
 use App\Enums\SaleMode;
 use App\Services\FisheryImages;
 use App\Services\LongTermPermitScope;
+use App\Services\OrganizationAnglers;
 use App\Services\PortalSlugs;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -143,6 +144,8 @@ class Fishery extends Model implements HasMedia
         static::updated(function (Fishery $fishery): void {
             if ($fishery->wasChanged('organization_id')) {
                 LongTermPermitScope::detachFromForeignPermits($fishery);
+                // Wędkarze łowiska przechodzą do osób nowej organizacji (zadanie 063, ADR-034).
+                OrganizationAnglers::moveFishery($fishery);
             }
         });
     }

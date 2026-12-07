@@ -13,6 +13,7 @@ use App\Services\Booking\BookingRequest;
 use App\Services\Booking\ReservationBooking;
 use App\Services\FisheryAccess;
 use App\Services\FishingDayCalendar;
+use App\Services\OrganizationAnglers;
 use App\Services\ReservationConfirmation;
 
 /**
@@ -147,12 +148,12 @@ final class ReservationFormSubmission
         return $services;
     }
 
+    /**
+     * Wędkarz wskazany w formularzu nowego wpisu: relacja TEGO łowiska albo wędkarz innego łowiska tej samej
+     * organizacji, którego łowisko jeszcze nie zna (zadanie 063) — zapis założy wtedy relację z tym łowiskiem.
+     */
     public static function findAngler(?Fishery $fishery, mixed $id): ?FisheryAngler
     {
-        if ($fishery === null || ! is_numeric($id)) {
-            return null;
-        }
-
-        return FisheryAngler::query()->where('fishery_id', $fishery->getKey())->whereKey((int) $id)->first();
+        return OrganizationAnglers::selectable($fishery, $id);
     }
 }

@@ -17,6 +17,11 @@ Trzy rodzaje odpowiedzi:
 
 Wędkarz kupujący sam w portalu (etap 4) nie ma żadnych wyjątków — dostaje odmowę.
 
+**Wędkarz** to wędkarz tego łowiska albo wędkarz innego łowiska tego samego właściciela (zadanie 063). Podpowiedź
+pokazuje przy nim nazwę jego łowiska i tylko dane kontaktowe. Wybór takiego wędkarza zakłada przy zapisie jego
+relację z tym łowiskiem. Jego notatki i historia z tamtego łowiska tam zostają. Jeśli w tym łowisku jego adres
+e-mail ma już ktoś inny, zapis kończy się odmową. Osoby nie są wtedy scalane.
+
 Po zapisie rezerwacja ma **zamrożone warunki**: cenę z rozbiciem, politykę zwrotu, wersje dokumentów i dane
 kontaktowe z tej chwili. Późniejsza zmiana cennika czy regulaminu jej nie zmienia.
 
@@ -85,5 +90,6 @@ informacją.
 | Wyjątki operatora | `Booking\BookingExceptions` (reguła), `ReservationTermsSnapshot::exception()` (zapis), `ReservationSource::allowsExceptions()` | ADR-026 pkt 8, ADR-027 pkt 7 |
 | Usługi i limit egzemplarzy | `StayOffer::services()`, `Booking\BookingServiceCheck`, `ServiceStock::remaining()` | zadanie 020, 047 |
 | Formularze | `ReservationFormSchema`, `ReservationFormSubmission` | zadanie 041, 047 |
+| Wędkarz z innego łowiska organizacji (wybór, relacja z łowiskiem zapisu) | `OrganizationAnglers::selectable()` / `adopt()` przez `FisheryAnglerResolver` | zadanie 063, ADR-034 |
 
 Konwencje: [`dostepnosc.md`](../conventions/dostepnosc.md) §2–§6, [`rezerwacje.md`](../conventions/rezerwacje.md) §1.

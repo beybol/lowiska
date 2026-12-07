@@ -9,7 +9,7 @@ zapisu (`app/Services/Booking/**`) należy do [`dostepnosc.md`](dostepnosc.md) �
 [`dostepnosc.md`](dostepnosc.md) §6** (oś „czy wolno sprzedać") i [`cennik.md`](cennik.md) (warunki
 i zwrot). Ten plik niesie reguły EKRANÓW i PRZEPŁYWÓW, które na tym rdzeniu stoją.
 
-Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049. Decyzje: ADR-024…028.
+Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063. Decyzje: ADR-024…028, ADR-034.
 
 ---
 
@@ -87,15 +87,23 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049. Decyzje: ADR-024…
 - **Anulacja pobytu w toku** wymaga zaznaczenia potwierdzenia w modalu (walidacja `accepted`); akcja
   zbiorcza takie pobyty pomija. Zwrot: z warunków albo wyjątek z powodem. Po anulacji mail do wędkarza
   (`ReservationMailer`); brak adresu albo błąd wysyłki → „Do kontaktu".
-- **Wyszukiwanie wędkarza wyłącznie w relacjach TEGO łowiska** (ADR-024): tabela po zawężonym zapytaniu,
-  podpowiedzi w formularzu z `fishery_anglers` łowiska — nigdy z `users`. Wyszukiwarka listy szuka po danych efektywnych
-  tą samą regułą co strona „Wędkarze" (`FisheryAngler::matchingContact()`, §6) — cofnięty dostęp nie pasuje nigdy.
+- **Wyszukiwanie wędkarza: relacje TEGO łowiska, a w formularzu nowego wpisu także wędkarze innych łowisk organizacji**
+  (ADR-024 z aktualizacją 2026-12-07, ADR-034) — nigdy `users`, nigdy inna organizacja. Tabela rezerwacji szuka
+  w relacjach łowiska po danych efektywnych tą samą regułą co strona „Wędkarze" (`FisheryAngler::matchingContact()`, §6);
+  cofnięty dostęp nie pasuje nigdy. Pole „Returning angler" i podpowiedź (052) dokładają po własnych relacjach wędkarzy
+  z `FisheryAngler::sharedWith()` (§7) z dopiskiem łowiska.
+- ⚠️ **Wskazany wędkarz to dana od klienta — jeden dom sprawdzenia: `OrganizationAnglers::selectable()`**
+  (przez `ReservationFormSubmission::findAngler()`). Przepuszcza relację łowiska albo relację z `sharedWith()` łowiska
+  formularza i nic więcej. Relacja innego łowiska organizacji idzie do zapisu jako `FisheryAngler`, a
+  `FisheryAnglerResolver` zakłada w transakcji relację osoby z łowiskiem zapisu (§7).
 - **Podpowiedź istniejącego wędkarza przy zakładaniu (052)** — w formularzu C i w krótkim formularzu kalendarza, nigdy
   w edycji. Gdy wpisywane dane nowego wędkarza pasują do relacji łowiska, pod polami kontaktu stoi ramka z kandydatami
   i „Use this angler" (ustawia `fishery_angler_id`, wypełnia i blokuje pola; w krótkim formularzu ukryte pole
   i „Change" odpina wybór). Regułę ma jeden dom — `FisheryAngler::similarTo()`: efektywna nazwa zawiera frazę
   (od 3 znaków) albo ostatnie 9 cyfr efektywnego telefonu jest równe, najwyżej 5 kandydatów, cofnięty dostęp nigdy.
-  E-mail nie jest kryterium — łączy po nim sam zapis (`ReservationBooking::angler()`). ⚠️ **Nic nie dowiązuje się bez
+  E-mail nie jest kryterium — łączy po nim sam zapis (`FisheryAnglerResolver`, tylko w obrębie łowiska).
+  Po kandydatach łowiska idą kandydaci z innych łowisk organizacji (`sharedWith()`, dopasowanie po telefonie bez
+  nadpisania), pokazywani z nazwą łowiska zamiast liczby rezerwacji. ⚠️ **Nic nie dowiązuje się bez
   kliknięcia** (ADR-024 pkt 4): nazwa i telefon nie identyfikują osoby, więc nie wracaj do automatycznego łączenia
   po danych opisowych. Wskazany kandydat przechodzi ponownie przez `ReservationFormSubmission::findAngler()`.
 
@@ -335,14 +343,20 @@ Decyzja: [ADR-027](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md); zasad
 
 ---
 
-## 6. Wędkarze łowiska — podgląd tylko do odczytu (zadanie 048)
+## 6. Wędkarze łowiska — lista i podgląd (zadania 048, 063)
 
 Strona `FisheryResource\Pages\ManageAnglers` — pozycja sub-nawigacji **za „Rezerwacjami" i „Do kontaktu"**, w obu
 panelach; zaraz za nią „Pozwolenia wędkarzy" (zadanie 062).
 
-- ⚠️ **Źródłem są wyłącznie relacje łowiska (`fishery_anglers`), nigdy `users`** (ADR-024 pkt 2). Strona **niczego nie
-  zapisuje**; `FisheryAngler` nie ma zasobu ani polityki, dostęp wynika z dostępu do łowiska jak przy „Rezerwacjach"
-  (`autoryzacja.md` §5). Cudze łowisko to 404.
+- ⚠️ **Źródłem są wyłącznie relacje `fishery_anglers`, nigdy `users`** (ADR-024 pkt 2). `FisheryAngler` nie ma zasobu
+  ani polityki, dostęp wynika z dostępu do łowiska jak przy „Rezerwacjach" (`autoryzacja.md` §5). Cudze łowisko to 404.
+- **Dwie zakładki (zadanie 063, R3):** „Wędkarze tego łowiska" (domyślna, wszystko niżej) i „Z innych łowisk
+  właściciela". Druga ma WŁASNE zapytanie tabeli (`Table::query()` ma pierwszeństwo przed relacją strony):
+  `FisheryAngler::sharedWith()` łowiska strony. Rekordy akcji rozwiązują się z tego samego zapytania. Kolumny:
+  `sharedContact()` i nazwa łowiska. Bez agregatów rezerwacji, podglądu i filtrów — filtry są ukryte, a ich zapytania
+  i tak nic nie robią na tej zakładce (`ownOnly()`), bo dotyczą rezerwacji innego łowiska. Jedyny zapis strony to
+  **„Dodaj do łowiska"** (`OrganizationAnglers::addToFishery()`), dla kogo może edytować łowisko (`FisheryPolicy::update`).
+  Liczniki i „Do kontaktu" liczą wyłącznie własne relacje.
 - **Dane efektywne ma jedna reguła — `FisheryAngler::effectiveContact()`**; jej odpowiednikiem w SQL jest
   `FisheryAngler::effectiveSql()` (wyszukiwanie i sortowanie). ⚠️ Zmiana jednej wymaga zmiany drugiej — pilnuje tego
   test porównujący obie dla każdego stanu relacji. Wyszukiwarka (`matchingContact()`) szuka po danych efektywnych:
@@ -350,8 +364,9 @@ panelach; zaraz za nią „Pozwolenia wędkarzy" (zadanie 062).
 - **Stan danych na liście i w filtrze to trzy stany z `AnglerLinkStatus::accountLabel()`** (wpisane ręcznie, potwierdzone
   konto, dostęp cofnięty) — to samo słownictwo co podpis pod nazwiskiem na liście rezerwacji (§1, §3). Czterostanowy status
   (`label()`) i ważność linku są dopiero w podglądzie wędkarza.
-- **Podgląd pokazuje też pozwolenia wędkarza sprzedane w TYM łowisku** (także dla dzieci, których jest opiekunem), a filtr
-  „Do kontaktu" obejmuje rezerwacje i pozwolenia (zadanie 062).
+- **Podgląd pokazuje pozwolenia OSOBY obejmujące to łowisko** (`FisheryAngler::permitsCoveringFishery()` — sprzedane tu
+  albo w innym łowisku organizacji, po zamrożonym zakresie, także dla dzieci, których jest opiekunem; kolumna łowiska
+  sprzedaży; zadania 062, 063). Filtr „Do kontaktu" obejmuje rezerwacje i pozwolenia relacji tego łowiska.
 - **Liczba rezerwacji w kolumnie to rezerwacje aktywne, a podgląd pokazuje wszystkie statusy z TEGO łowiska, od najnowszej**
   (`FisheryAngler::reservationHistory()`); numer prowadzi do szczegółów tylko, gdy `ReservationPolicy` pozwala (`view`).
   Liczba i najbliższy pobyt to agregaty w zapytaniu (`withCount`, `withMin`), nie zapytania na wiersz.
@@ -359,3 +374,41 @@ panelach; zaraz za nią „Pozwolenia wędkarzy" (zadanie 062).
   pola `given_*` do stanu Livewire w przeglądarce, także przy cofniętym dostępie. Dlatego `fillForm(fn () => [])`,
   a każdy wpis schematu ma jawny `state()` z rekordu. Treść modala nie trafia do `html()` komponentu w testach Livewire — testy renderują
   schemat zamontowanej akcji (`previewHtml()` w `FisheryAnglersPageTest`).
+
+---
+
+## 7. Wędkarze wspólni w organizacji (zadanie 063)
+
+Decyzje: ADR-034 (opcja C), ADR-024 (aktualizacja 2026-12-07). Logika: [`OrganizationAnglers`](../../app/Services/OrganizationAnglers.php).
+
+- **Każda relacja `fishery_anglers` należy do osoby w organizacji** (`organization_angler_id` → `organization_anglers`,
+  NOT NULL). Osoba to wyłącznie klucz grupujący, bez danych osobowych, ekranu i polityki. Relacja wpisana od zera
+  dostaje nową osobę w haku `creating`; ⚠️ jeden adres e-mail wpisany w dwóch łowiskach **nie** daje jednej osoby.
+- **Osoby łączą dwie drogi i tylko one:**
+  - jawny wybór operatora: `adopt()` zakłada relację z łowiskiem z osobą relacji źródłowej;
+  - zweryfikowane konto: `joinAccount()` w `AnglerLinking::link()` przepina całą osobę relacji do osoby, która ma już
+    to konto w organizacji.
+
+  Scalanie po danych opisowych nie wchodzi w grę (ADR-024 pkt 4).
+- **`FisheryAngler::sharedWith($fishery)` — jedyny dom reguły „kogo z innych łowisk widzi łowisko”:**
+  - relacje nieusuniętych łowisk tej samej organizacji, bez cofniętego dostępu;
+  - bez osób, które mają już relację z `$fishery` (wtedy obowiązuje własna relacja, R4);
+  - jeden wiersz na osobę — relacja ostatnio aktualizowana (R5).
+
+  Operator widzi z nich wyłącznie `sharedContact()`: dane efektywne bez `phone_override` tamtego łowiska, a w SQL
+  `effectiveSql($field, false)` oraz `matchingContact($term, false)`. Do tego nazwę łowiska relacji (R1). Nowe
+  miejsce pokazujące wędkarzy innych łowisk bierze ich wyłącznie z tego zakresu.
+- **`adopt()` — relacja osoby z łowiskiem:**
+  - woła ją `FisheryAnglerResolver` w transakcji zapisu (rezerwacja i pozwolenie);
+  - pod blokadą wiersza osoby — istniejąca relacja osoby w łowisku wygrywa;
+  - nowa jest `unlinked`, z `sharedContact()` jako danymi od operatora, bez notatek i nadpisania;
+  - dalej dane żyją niezależnie (R2), więc zmiana w jednym łowisku nie przechodzi do innych;
+  - adres używany w łowisku przez inną osobę daje `AnglerEmailTaken`, a wołający ma odmowę `EmailTaken` (rezerwacja
+    i pozwolenie), nie scalenie;
+  - pierwsze potwierdzenie idzie zwykłą ścieżką (§3) z dokumentami tego łowiska.
+- ⚠️ **Osoba należy do organizacji łowisk swoich relacji.** Zmiana organizacji łowiska (`Fishery::booted()`, `updated`)
+  przepina jego relacje przez `moveFishery()` na osoby nowej organizacji: tę z tym samym kontem albo nową. Osoby
+  starej organizacji bez relacji są usuwane. Nowa ścieżka zmiany organizacji łowiska musi przejść przez ten hak.
+- **Status posiadacza pozwolenia w łowisku** to zakupy osoby z zamrożonym zakresem obejmującym łowisko
+  (`FisheryAngler::permitsCoveringFishery()`, [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §2).
+

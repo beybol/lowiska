@@ -136,3 +136,21 @@ niewidoczne.
 5. **Bez zmian:** komunikat dla operatora (nie ujawnia istnienia konta), tożsamość = zweryfikowany e-mail
    (pkt 4), działania „Zrezygnuj” i „To nie ja” bez logowania (pkt 8). W pkt 8 przycisk w mailu nie
    obiecuje już połączenia z kontem.
+
+## Aktualizacja (2026-12-07) — wędkarze wspólni w organizacji
+
+Zmiana pkt 2 (decyzja autora z 03.12.2026, zadanie [063](../tasks/063-wedkarze-w-obrebie-organizacji.md), tożsamość
+według [ADR-034](ADR-034-tozsamosc-wedkarza-w-organizacji.md) opcja C):
+
+1. **Widoczność kończy się na granicy organizacji, nie łowiska.** Operator widzi wędkarzy swojego łowiska oraz
+   wędkarzy pozostałych łowisk tej samej organizacji, których jego łowisko jeszcze nie zna. W podpowiedzi
+   i w zakładce listy „Wędkarze” widzi wyłącznie imię i nazwisko, e-mail, telefon (bez nadpisania innego łowiska)
+   i nazwę łowiska. Notatki, rezerwacje, pozwolenia, zgody i status połączenia innego łowiska pozostają niewidoczne.
+   Zdanie pkt 2 „podpowiedzi wyłącznie z własnych relacji” przestaje obowiązywać. Nadal nie ma globalnej
+   wyszukiwarki, a wędkarze innych organizacji są niewidoczni.
+2. **Relacja z łowiskiem zostaje per łowisko.** Wybór wędkarza z innego łowiska zakłada nową relację z bieżącym
+   łowiskiem: dane kontaktowe są kopiowane jako dane od operatora, status jest jak dla nowego wędkarza, a pierwsze
+   potwierdzenie przechodzi z dokumentami tego łowiska. Dane od operatora nie propagują się między łowiskami.
+3. **Tożsamością między łowiskami jest osoba w organizacji** (`organization_anglers`, ADR-034). Nowa relacja
+   z wyboru dziedziczy osobę, a połączenie z kontem już znanym w organizacji scala osoby. Pkt 4 bez zmian:
+   niezweryfikowany e-mail nikogo nie łączy.

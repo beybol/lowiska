@@ -8,8 +8,8 @@ o pozwoleniach (`PermitRequestMail`, `PermitNoticeMail`).
 Rodzaje pozwoleń (definicja, zakres łowisk, limity rezerwacji) to [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11.
 Wspólny z rezerwacjami mechanizm potwierdzenia — [`rezerwacje.md`](rezerwacje.md) §3 i §5.
 
-Zadania źródłowe: 062. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
-ADR-031 (zakres łowisk).
+Zadania źródłowe: 062, 063. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
+ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 
 ---
 
@@ -17,7 +17,10 @@ ADR-031 (zakres łowisk).
 
 - **Pozwolenie wędkarza (`PermitPurchase`) wskazuje relację `fishery_anglers` ŁOWISKA SPRZEDAŻY, nigdy `users`**
   (ADR-033 A, ADR-024). Relację rozwiązuje `FisheryAnglerResolver` — ta sama reguła co przy rezerwacji (adres e-mail
-  w tym łowisku, telefon nie łączy). Wędkarz bez konta jest pełnoprawnym posiadaczem.
+  w tym łowisku, telefon nie łączy; wędkarz wybrany z innego łowiska organizacji dostaje relację z łowiskiem sprzedaży,
+  [`rezerwacje.md`](rezerwacje.md) §7). Wędkarz bez konta jest pełnoprawnym posiadaczem.
+- **Posiadacz w innym łowisku zakresu = ta sama OSOBA w organizacji** (ADR-034): status posiadacza w łowisku X to żywe
+  zakupy osoby, których zamrożony zakres obejmuje X — jeden dom: `FisheryAngler::permitsCoveringFishery()`.
 - **Pozwolenie dla dziecka:** posiadaczem w bazie jest opiekun (relacja), dziecko to `child_name`
   (+ `child_name_normalized` — małe litery, pojedyncze spacje, jedyny dom: `PermitPurchase::normalizeChildName()`).
   Dziecko nie jest kontem ani osobnym rekordem.
@@ -44,11 +47,13 @@ ADR-031 (zakres łowisk).
   1. rodzaj aktywny, tej samej organizacji co łowisko, z niepustym zakresem, który **obejmuje łowisko sprzedaży**;
   2. **brak wpisu po końcu sezonu** rodzaju (dzień w strefie łowiska); wpis w trakcie sezonu i przed nim dozwolony;
   3. **limit sprzedaży** rodzaju: żywe pozwolenia < `sales_limit` (`NULL` = bez limitu);
-  4. **jedno pozwolenie danego rodzaju na osobę w nakładającym się sezonie** — osoba = relacja posiadacza
-     (`child_name_normalized` puste), a przy pozwoleniu dla dziecka para (relacja opiekuna, znormalizowane imię
-     dziecka); opiekun kupi pozwolenia kilkorgu dzieciom;
-  5. **pozwolenie dla dziecka wymaga własnego żywego pozwolenia opiekuna** (nie dla dziecka), którego ZAMROŻONY zakres
-     obejmuje łowisko sprzedaży, a sezon nakłada się na sezon pozwolenia dziecka. Oczekujące się liczy — opiekun
+  4. **jedno pozwolenie danego rodzaju na osobę w nakładającym się sezonie** — osoba = osoba wędkarza w organizacji
+     (`organization_angler_id` relacji posiadacza — pozwolenia ze WSZYSTKICH łowisk organizacji, ADR-034;
+     `child_name_normalized` puste), a przy pozwoleniu dla dziecka para (osoba opiekuna, znormalizowane imię dziecka);
+     opiekun kupi pozwolenia kilkorgu dzieciom;
+  5. **pozwolenie dla dziecka wymaga własnego żywego pozwolenia opiekuna** (nie dla dziecka, kupionego w dowolnym łowisku
+     organizacji przez tę samą osobę), którego ZAMROŻONY zakres obejmuje łowisko sprzedaży, a sezon nakłada się na sezon
+     pozwolenia dziecka. Oczekujące się liczy — opiekun
      i dziecko dostają często pozwolenia jednym wpisem i jednym kliknięciem potwierdzenia.
 - **Cena uzgodniona wymaga powodu** (jak w rezerwacji); kwota do zapłaty = uzgodniona, a bez niej zamrożona cena rodzaju
   (`PermitPurchase::totalCents()`).
@@ -99,5 +104,7 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   odstępstwo na warunkach `ReservationActions`: rekord z zawężonego zapytania, polityka w `visible()` i w `action()`,
   zapis przez `PermitSale`.
 - **„Do kontaktu" (`ManageToContact`) to wspólna kolejka z rezerwacjami** — reguły w [`rezerwacje.md`](rezerwacje.md) §1.
-- Karta wędkarza („Wędkarze") pokazuje jego pozwolenia z łowiska; lista rodzajów ma kolumnę „Sprzedane / limit".
-- Status posiadacza w rezerwacji i rozpoznawanie posiadacza w innych łowiskach zakresu — poza tym plikiem (zadania 063, 064).
+- Karta wędkarza („Wędkarze") pokazuje pozwolenia osoby obejmujące to łowisko, z łowiskiem sprzedaży (063); lista
+  rodzajów ma kolumnę „Sprzedane / limit".
+- Lista „Pozwolenia wędkarzy" łowiska pokazuje wyłącznie pozwolenia SPRZEDANE w tym łowisku (akcje należą do łowiska
+  sprzedaży). Status posiadacza w rezerwacji — zadanie 064.

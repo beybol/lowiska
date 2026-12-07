@@ -371,7 +371,12 @@ final class ReservationBooking
         $this->assertStock($services->limited, $stay, $existing);
 
         // 8. Zapis.
-        $angler = FisheryAnglerResolver::resolve($request->angler, $fishery->getKey());
+        // Wędkarz z innego łowiska organizacji z adresem zajętym tutaj przez inną osobę → odmowa (063, R4).
+        $angler = FisheryAnglerResolver::resolve(
+            $request->angler,
+            (int) $fishery->getKey(),
+            fn () => $this->refuseWith(BookingOutcome::problem(BookingProblem::EmailTaken)),
+        );
         $reservation = $this->saveReservation($request, $stay, $angler, $existing);
         $this->occupy($reservation, $stay, $quote);
 
