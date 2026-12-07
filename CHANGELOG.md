@@ -22,6 +22,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Lista „Do kontaktu” pokazywała rezerwacje i pozwolenia wyłącznie osobom z dostępem do ich list.
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
+## [0.0.3] - 2026-12-07
+
 ### Dodane
 - Administrator wybierał właściciela firmy przy jej zakładaniu i edycji; lista obejmowała wyłącznie konta
   właścicieli łowisk, z wyszukiwaniem po nazwie i adresie e-mail.

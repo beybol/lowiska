@@ -4,7 +4,7 @@
 
 Część uprawnień zależy od **rodzaju** pozwolenia. Przykład z cennika Zielonki 2027: łódkę RC mogą używać
 wyłącznie posiadacze pozwolenia „Open RC”, a pozwoleń tych jest ograniczona liczba. Ustalenie z założeń
-([POZWOLENIA-DLUGOOKRESOWE.md](../project/POZWOLENIA-DLUGOOKRESOWE.md)): uprawnienie jest **usługą
+([POZWOLENIA-DLUGOOKRESOWE.md](../../project/POZWOLENIA-DLUGOOKRESOWE.md)): uprawnienie jest **usługą
 dodatkową** dostępną na wybranych stanowiskach, a operator wskazuje, które rodzaje pozwoleń ją odblokowują.
 
 W bazie istnieje tabela `additional_service_long_term_permit` (od 2025 r.) bez relacji Eloquenta, bez UI
@@ -55,7 +55,7 @@ i bez znaczenia (G13, zadania 020 i 057). To zadanie nadaje jej znaczenie:
 
 ### Projekt formularza
 
-- Makieta przed implementacją: [`makieta-059-uslugi-wymagajace-pozwolenia.html`](../project/mockups/makieta-059-uslugi-wymagajace-pozwolenia.html)
+- Makieta przed implementacją: [`makieta-059-uslugi-wymagajace-pozwolenia.html`](../../project/mockups/makieta-059-uslugi-wymagajace-pozwolenia.html)
   (pole w formularzu usługi, plakietka na liście, wpis w liście usług kalendarza podglądowego).
   Rozstrzygnięcia z przeglądu makiety wiążą tak samo jak treść zadania. Odstępstwa od makiety: lista opcji wg R4
   (nie „nieaktywne wyszarzone”), usługa z wymogiem w kalendarzu jako niedostępna z powodem (R1).
@@ -141,4 +141,4 @@ Z przeglądu `/review-task` (06.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md) — kontekst
+- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md) — kontekst

@@ -9,7 +9,7 @@ wymagające pozwolenia (059) oraz cenę posiadacza (060). W systemie nie ma jedn
 Dziś pozwolenia sprzedaje się poza systemem (przelew, siedziba, sklepy, telefon). Pierwszym krokiem jest więc
 **wpisanie przez operatora** pozwolenia sprzedanego poza systemem — tak jak rezerwacja ręczna z etapu 3 — wraz
 z potwierdzeniem przez wędkarza tym samym mechanizmem co rezerwacja
-([POZWOLENIA-DLUGOOKRESOWE.md](../project/POZWOLENIA-DLUGOOKRESOWE.md), [ROADMAPA.md](../project/ROADMAPA.md), etap 4.2).
+([POZWOLENIA-DLUGOOKRESOWE.md](../../project/POZWOLENIA-DLUGOOKRESOWE.md), [ROADMAPA.md](../../project/ROADMAPA.md), etap 4.2).
 Zakup przez wędkarza w portalu — etap 7.
 
 ## Wymagania
@@ -153,7 +153,7 @@ Zakup przez wędkarza w portalu — etap 7.
 
 Z przeglądu `/review-task` (07.12.2026):
 
-- **R1. Posiadacz, dziecko i zamrożenie — [ADR-033](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)** (pytanie 1;
+- **R1. Posiadacz, dziecko i zamrożenie — [ADR-033](../../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)** (pytanie 1;
   rekomendacja: relacja wędkarza z łowiskiem sprzedaży, dziecko jako pola na zakupie, zamrożone kolumny + tabela
   zakresu).
 - **R2. Strony pod tokenem: wspólne „Potwierdź”, osobna strona „Zrezygnuj / To nie ja” z własnym tokenem pozwolenia**
@@ -172,8 +172,8 @@ Z przeglądu `/review-task` (07.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-024 — Wędkarz jako tożsamość globalna i relacja z łowiskiem](../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md)
-- [ADR-026 — Zamrożenie warunków rezerwacji](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
-- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md)
-- [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md) —
+- [ADR-024 — Wędkarz jako tożsamość globalna i relacja z łowiskiem](../../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md)
+- [ADR-026 — Zamrożenie warunków rezerwacji](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
+- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md)
+- [ADR-033 — Posiadacz pozwolenia wędkarza](../../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md) —
   **Decyzja do wypełnienia przez autora**

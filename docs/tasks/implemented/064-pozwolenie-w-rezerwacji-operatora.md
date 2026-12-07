@@ -125,9 +125,9 @@ proces od strony paneli.
 
 ## Powiązane ADR-y
 
-- [ADR-026 — Zamrożenie warunków rezerwacji](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
-- [ADR-027 — Kolizje konfiguracji z rezerwacjami](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md)
-- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md)
-- [ADR-032 — Opłata rezerwacyjna i cena posiadacza](../adr/ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md)
-- [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)
-- [ADR-034 — Tożsamość wędkarza w organizacji](../adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md)
+- [ADR-026 — Zamrożenie warunków rezerwacji](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
+- [ADR-027 — Kolizje konfiguracji z rezerwacjami](../../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md)
+- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md)
+- [ADR-032 — Opłata rezerwacyjna i cena posiadacza](../../adr/ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md)
+- [ADR-033 — Posiadacz pozwolenia wędkarza](../../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)
+- [ADR-034 — Tożsamość wędkarza w organizacji](../../adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md)

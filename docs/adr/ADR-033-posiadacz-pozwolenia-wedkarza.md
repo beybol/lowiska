@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-07
-- **Zadanie:** [062 — Pozwolenie wędkarza: przypisanie przez operatora i potwierdzenie](../tasks/062-pozwolenie-wedkarza-przypisanie-i-potwierdzenie.md)
+- **Zadanie:** [062 — Pozwolenie wędkarza: przypisanie przez operatora i potwierdzenie](../tasks/implemented/062-pozwolenie-wedkarza-przypisanie-i-potwierdzenie.md)
 
 ## Kontekst
 

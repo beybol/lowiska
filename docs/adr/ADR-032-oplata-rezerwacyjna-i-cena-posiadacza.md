@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-06
-- **Zadanie:** [060 — Opłata rezerwacyjna i cena posiadacza pozwolenia](../tasks/060-oplata-rezerwacyjna-i-cena-posiadacza.md)
+- **Zadanie:** [060 — Opłata rezerwacyjna i cena posiadacza pozwolenia](../tasks/implemented/060-oplata-rezerwacyjna-i-cena-posiadacza.md)
 
 ## Kontekst
 

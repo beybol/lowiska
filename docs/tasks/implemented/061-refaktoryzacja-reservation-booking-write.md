@@ -177,8 +177,8 @@ funkcjonalnego.
 
 ## Powiązane ADR-y
 
-- Brak nowych (R5). Obowiązują bez zmian: [ADR-025](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md)
-  pkt 4 (jedna ścieżka zapisu), [ADR-026](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md) (zamrożone
-  warunki, wyjątki operatora), [ADR-027](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md) pkt 7
-  (wyjątki z kolizji, `block_id`) i [ADR-029](../adr/ADR-029-pamiec-odczytow-dostepnosci-na-zadanie.md)
+- Brak nowych (R5). Obowiązują bez zmian: [ADR-025](../../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md)
+  pkt 4 (jedna ścieżka zapisu), [ADR-026](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md) (zamrożone
+  warunki, wyjątki operatora), [ADR-027](../../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md) pkt 7
+  (wyjątki z kolizji, `block_id`) i [ADR-029](../../adr/ADR-029-pamiec-odczytow-dostepnosci-na-zadanie.md)
   (świeży odczyt pod blokadą).

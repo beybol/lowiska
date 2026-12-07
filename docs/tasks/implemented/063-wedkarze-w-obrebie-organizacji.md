@@ -22,7 +22,7 @@ jego dokumenty i zgody.
 - **Pierwsza interakcja z łowiskiem:** wybór wędkarza z innego łowiska organizacji tworzy **nową relację z bieżącym
   łowiskiem** (dane kontaktowe skopiowane jako dane od operatora, status jak dla nowego wędkarza), a potwierdzenie
   przez wędkarza wymaga akceptacji dokumentów **tego** łowiska — dokładnie jak dziś dla nowego wędkarza.
-- **Tożsamość między łowiskami:** sposób rozstrzyga [ADR-034](../adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md).
+- **Tożsamość między łowiskami:** sposób rozstrzyga [ADR-034](../../adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md).
   Pozwolenie kupione w Gackim ma rozpoznawać posiadacza w Leśnym, także gdy wędkarz nie ma konta.
 - **Co zostaje na poziomie łowiska:** bez zmian zostają notatki operatora, telefon nadpisany w łowisku, status
   połączenia z kontem i zgody. Dane od operatora (`given_*`) są kopiowane przy pierwszym wyborze, potem niezależne:
@@ -70,6 +70,8 @@ jego dokumenty i zgody.
 ## Rozstrzygnięcia
 
 - **Wędkarze wspólni w organizacji, relacja i zgody per łowisko** (decyzja autora, 03.12.2026).
+- **Pytanie 3: zmiany kontaktu nie propagują się między łowiskami** (decyzja autora, 07.12.2026) — model zmian
+  kontaktu ustala zadanie 069 (etap 5).
 - **R1 — dane przed wyborem:** operator widzi o wędkarzu z innego łowiska tylko:
   - imię i nazwisko, e-mail, telefon (bez `phone_override` innego łowiska);
   - nazwę łowiska źródłowego.
@@ -91,9 +93,9 @@ jego dokumenty i zgody.
 
 ## Powiązane ADR-y
 
-- [ADR-024 — Wędkarz jako tożsamość globalna i relacja z łowiskiem](../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md) — do aktualizacji
-- [ADR-030 — Właściciel jako byt](../adr/ADR-030-wlasciciel-jako-byt.md)
-- [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md) — rozpoznanie posiadacza
+- [ADR-024 — Wędkarz jako tożsamość globalna i relacja z łowiskiem](../../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md) — do aktualizacji
+- [ADR-030 — Właściciel jako byt](../../adr/ADR-030-wlasciciel-jako-byt.md)
+- [ADR-033 — Posiadacz pozwolenia wędkarza](../../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md) — rozpoznanie posiadacza
   poza łowiskiem sprzedaży, „jedno na osobę”
-- [ADR-034 — Tożsamość wędkarza między łowiskami jednej organizacji](../adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md)
+- [ADR-034 — Tożsamość wędkarza między łowiskami jednej organizacji](../../adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md)
   — **decyzja do wypełnienia przez autora**

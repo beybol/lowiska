@@ -139,7 +139,7 @@ niewidoczne.
 
 ## Aktualizacja (2026-12-07) — wędkarze wspólni w organizacji
 
-Zmiana pkt 2 (decyzja autora z 03.12.2026, zadanie [063](../tasks/063-wedkarze-w-obrebie-organizacji.md), tożsamość
+Zmiana pkt 2 (decyzja autora z 03.12.2026, zadanie [063](../tasks/implemented/063-wedkarze-w-obrebie-organizacji.md), tożsamość
 według [ADR-034](ADR-034-tozsamosc-wedkarza-w-organizacji.md) opcja C):
 
 1. **Widoczność kończy się na granicy organizacji, nie łowiska.** Operator widzi wędkarzy swojego łowiska oraz

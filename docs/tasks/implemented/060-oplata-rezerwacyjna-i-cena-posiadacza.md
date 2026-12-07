@@ -3,7 +3,7 @@
 ## Opis problemu
 
 Łowiska stojące na pozwoleniach długookresowych sprzedają rezerwację jako **dwie opłaty**
-([POZWOLENIA-DLUGOOKRESOWE.md](../project/POZWOLENIA-DLUGOOKRESOWE.md)):
+([POZWOLENIA-DLUGOOKRESOWE.md](../../project/POZWOLENIA-DLUGOOKRESOWE.md)):
 
 - **opłata stanowiskowa** — dzisiejszy cennik regułowy (ADR-014);
 - **opłata rezerwacyjna** — nowa, płacona przez każdego.
@@ -55,7 +55,7 @@ posiadacz pozwolenia nie wchodzi do reguł cenowych”) zostaje świadomie **odw
 
 ### Projekt formularza
 
-- Makieta przed implementacją: [`makieta-060-oplata-rezerwacyjna.html`](../project/mockups/makieta-060-oplata-rezerwacyjna.html)
+- Makieta przed implementacją: [`makieta-060-oplata-rezerwacyjna.html`](../../project/mockups/makieta-060-oplata-rezerwacyjna.html)
   (sekcje cennika, rozbicie ceny, przełącznik kalendarza podglądowego, portal). Rozstrzygnięcia z przeglądu makiety
   wiążą tak samo jak treść zadania.
 
@@ -108,7 +108,7 @@ posiadacz pozwolenia nie wchodzi do reguł cenowych”) zostaje świadomie **odw
 - `StayPricing` nie pyta o sprzedawalność; warstwa oferty nie liczy niczego własnego (`cennik.md` §5).
 
 - Kształt opłaty rezerwacyjnej i ceny posiadacza w modelu — wg decyzji
-  [ADR-032](../adr/ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md).
+  [ADR-032](../../adr/ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md).
 - Rozbicie ceny ma jedno miejsce (`cennik.md` §5) — opłata rezerwacyjna i zniżka nie są liczone w kalendarzu,
   portalu ani formularzu rezerwacji osobno.
 
@@ -136,7 +136,7 @@ Z przeglądu `/review-task` (06.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-014 — Cennik jako lista reguł](../adr/ADR-014-cennik-jako-lista-regul-z-warunkami.md) — do aktualizacji
-- [ADR-026 — Zamrożenie warunków rezerwacji](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md) — kontekst
-- [ADR-032 — Opłata rezerwacyjna i cena posiadacza](../adr/ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md) —
+- [ADR-014 — Cennik jako lista reguł](../../adr/ADR-014-cennik-jako-lista-regul-z-warunkami.md) — do aktualizacji
+- [ADR-026 — Zamrożenie warunków rezerwacji](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md) — kontekst
+- [ADR-032 — Opłata rezerwacyjna i cena posiadacza](../../adr/ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md) —
   **Decyzja do wypełnienia przez autora**

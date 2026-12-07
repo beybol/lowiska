@@ -3,7 +3,7 @@
 ## Opis problemu
 
 Po zadaniach 056 i 057 łowisko definiuje **rodzaje** pozwoleń długookresowych, ale nie ma jak powiedzieć,
-**co posiadanie pozwolenia zmienia w rezerwacjach** ([POZWOLENIA-DLUGOOKRESOWE.md](../project/POZWOLENIA-DLUGOOKRESOWE.md)):
+**co posiadanie pozwolenia zmienia w rezerwacjach** ([POZWOLENIA-DLUGOOKRESOWE.md](../../project/POZWOLENIA-DLUGOOKRESOWE.md)):
 które stanowiska może zarezerwować tylko posiadacz pozwolenia i ile rezerwacji może mieć posiadacz.
 
 Pierwsza wersja tego zadania (06.12.2026) przewidywała osobną stronę „Zasady pozwoleń” z globalnym wymogiem,
@@ -79,7 +79,7 @@ uprościł model (06.12.2026): **wymóg żyje na stanowisku, limity na rodzaju p
 
 ### Projekt formularza
 
-- Makieta przed implementacją: [`makieta-058-ustawienia-pozwolen.html`](../project/mockups/makieta-058-ustawienia-pozwolen.html)
+- Makieta przed implementacją: [`makieta-058-ustawienia-pozwolen.html`](../../project/mockups/makieta-058-ustawienia-pozwolen.html)
   (wersja 2). Rozstrzygnięcia z przeglądu makiety wiążą tak samo jak treść zadania.
 
 ## Kryteria akceptacji
@@ -176,4 +176,4 @@ Z przeglądu `/review-task` (06.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md) — do aktualizacji
+- [ADR-031 — Rodzaj pozwolenia z zakresem łowisk](../../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md) — do aktualizacji

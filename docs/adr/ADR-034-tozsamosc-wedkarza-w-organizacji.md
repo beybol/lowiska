@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-07
-- **Zadanie:** [063 — Wędkarze w obrębie organizacji](../tasks/063-wedkarze-w-obrebie-organizacji.md)
+- **Zadanie:** [063 — Wędkarze w obrębie organizacji](../tasks/implemented/063-wedkarze-w-obrebie-organizacji.md)
 
 ## Kontekst
 
