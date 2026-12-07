@@ -10,7 +10,7 @@ use App\Models\Position;
 use App\Models\PositionGroup;
 use App\Models\User;
 use App\Services\AdditionalServiceSync;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -38,10 +38,10 @@ beforeEach(function () {
 function twoOwners(): array
 {
     $attacker = User::factory()->create(['name' => 'Wlasciciel A']);
-    OwnerRoleProvisioner::addOwnerRole($attacker);
+    OrganizationProvisioner::forOwner($attacker);
 
     $victim = User::factory()->create(['name' => 'Wlasciciel B']);
-    OwnerRoleProvisioner::addOwnerRole($victim);
+    OrganizationProvisioner::forOwner($victim);
 
     return [
         $attacker,

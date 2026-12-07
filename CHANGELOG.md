@@ -13,14 +13,32 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 
 <!-- Kolejne wpisy trafiają tutaj, pogrupowane w sekcje:
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
-- Po poprawieniu adresu e-mail wędkarza linki „Zrezygnuj / to nie ja” wysłane na stary adres przestawały działać —
-  obca osoba z pomylonym adresem nie mogła już anulować cudzej rezerwacji ani pozwolenia.
-- Jeden adres e-mail dostawał z portalu najwyżej 20 wiadomości o rezerwacjach i pozwoleniach na dobę, także gdy
-  łowisko nie wymagało potwierdzenia.
-- Kliknięcie „To nie ja” albo poprawka adresu w trakcie potwierdzania linkiem nie przegrywały już z potwierdzeniem.
-- Strony otwierane z linków w mailach nie były zapisywane w pamięci podręcznej przeglądarki.
-- Lista „Do kontaktu” pokazywała rezerwacje i pozwolenia wyłącznie osobom z dostępem do ich list.
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
+
+### Dodane
+- Strona „Załóż konto łowiska” — nowe konto albo, po zalogowaniu, istniejące konto wędkarza (z zachowaniem jego
+  rezerwacji i połączeń z łowiskami) stawało się kontem łowiska i przechodziło do kreatora łowiska. Prowadził do niej
+  wyłącznie przycisk na stronie „Dla łowisk”, która dostała opis przebiegu rejestracji (wersja robocza).
+- Administrator nadawał dostęp do panelu łowiska wskazanemu kontu akcją „Nadaj dostęp do panelu łowiska”.
+- Dokumenty Fisherya miały adresata — „Dla wędkarzy” albo „Dla łowisk”; rejestracja łowiska wymagała akceptacji
+  dokumentów dla łowisk, a portal pokazywał „Regulamin dla łowisk” i „Politykę prywatności dla łowisk”.
+- Nagłówek portalu pokazywał niezalogowanym „Zaloguj się” i „Załóż konto”.
+
+### Zmienione
+- Rejestracja w portalu i przez Google zakładała konto wędkarza — bez dostępu do panelu łowiska; po zalogowaniu
+  wędkarz trafiał na stronę główną portalu.
+- Do panelu łowiska wchodziły wyłącznie konta łowisk; konto wędkarza wracało do portalu z informacją, jak założyć
+  konto łowiska. Konta zarejestrowane wcześniej bez firmy i łowiska stały się kontami wędkarzy.
+- Odnośnik „Dla łowisk” przeniósł się z nagłówka portalu do stopki.
+
+### Poprawione
+- „Utwórz i utwórz kolejne” przy stanowiskach, grupach stanowisk, usługach dodatkowych i blokadach zachowywało
+  łowisko — kolejny rekord dawał się zapisać, a okruszki prowadziły do właściwego łowiska.
+- Okruszki w formularzach nowej rezerwacji i nowego pozwolenia nie gubiły łowiska po zmianie pola formularza.
+
+### Usunięte
+- Rejestracja w panelu administratora i w panelu łowiska oraz odnośnik „Zarejestruj łowisko” na ekranach logowania
+  i rejestracji.
 
 ## [0.0.3] - 2026-12-07
 
@@ -121,6 +139,13 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   przez obsługę sesji i stref czasowych — CVE-2026-115560, CVE-2026-129496).
 - Zaktualizowane biblioteki aplikacji (framework, panele administracyjne, komponenty obsługi żądań, tras, poczty
   i oczyszczania treści HTML) do wersji z poprawkami zgłoszonych podatności.
+- Po poprawieniu adresu e-mail wędkarza linki „Zrezygnuj / to nie ja” wysłane na stary adres przestawały działać —
+  obca osoba z pomylonym adresem nie mogła już anulować cudzej rezerwacji ani pozwolenia.
+- Jeden adres e-mail dostawał z portalu najwyżej 20 wiadomości o rezerwacjach i pozwoleniach na dobę, także gdy
+  łowisko nie wymagało potwierdzenia.
+- Kliknięcie „To nie ja” albo poprawka adresu w trakcie potwierdzania linkiem nie przegrywały już z potwierdzeniem.
+- Strony otwierane z linków w mailach nie były zapisywane w pamięci podręcznej przeglądarki.
+- Lista „Do kontaktu” pokazywała rezerwacje i pozwolenia wyłącznie osobom z dostępem do ich list.
 
 ### Poprawione
 - Administrator mógł utworzyć łowisko w panelu administratora dla dowolnej firmy — wcześniej zapis kończył

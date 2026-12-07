@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Hash;
 test('registration screen can be rendered', function () {
     $this->get('/register')
         ->assertStatus(200)
-        ->assertSee(__('Register fishery'));
+        ->assertSee(__('Register'));
 });
 
 test('new users can register', function () {

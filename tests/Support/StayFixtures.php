@@ -12,7 +12,7 @@ use App\Models\PriceRule;
 use App\Models\SalePeriod;
 use App\Models\User;
 use App\Models\WholeTermPeriod;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\StayOffer;
 use App\Services\StayPricing;
 use App\Services\StaySellability;
@@ -44,7 +44,7 @@ final class StayFixtures
     public static function fisheryWithPosition(array $attributes = []): array
     {
         $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-        OwnerRoleProvisioner::addOwnerRole($owner);
+        OrganizationProvisioner::forOwner($owner);
 
         $fishery = Fishery::factory()->forUser($owner)->create(array_merge([
             'day_start_time' => '15:00:00',

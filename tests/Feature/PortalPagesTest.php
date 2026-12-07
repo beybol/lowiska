@@ -8,7 +8,7 @@ use App\Models\FisheryType;
 use App\Models\Position;
 use App\Models\State;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 
 /**
  * Strona główna, landing, strony informacyjne, favicon i Umami portalu — zadanie 031.
@@ -119,6 +119,6 @@ test('umami loads in the portal only when configured, and never in the panels or
     $this->get('/login')->assertDontSee('umami.example.test', escape: false);
 
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner)->get('/owner/fisheries')->assertDontSee('umami.example.test', escape: false);
 });

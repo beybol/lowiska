@@ -9,7 +9,7 @@ use App\Models\Fishery;
 use App\Models\FishingMethod;
 use App\Models\State;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -49,7 +49,7 @@ test('the fishing methods picked in the form are saved, shown again and can be u
  */
 test('the owner saves the fishing methods of their own fishery', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     Filament::setCurrentPanel('owner');
     $fishery = Fishery::factory()->forUser($owner)->create([
@@ -67,7 +67,7 @@ test('the owner saves the fishing methods of their own fishery', function () {
 
 test('the fishing methods picked in the last step of the owner wizard are saved', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     Filament::setCurrentPanel('owner');
     $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);

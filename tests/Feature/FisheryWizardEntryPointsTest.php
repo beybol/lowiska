@@ -3,7 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
+use App\Services\PortalRoutes;
 
 /**
  * Regresja dla zadania 012: wejścia do kreatora zakładania łowiska.
@@ -20,7 +21,7 @@ use App\Services\OwnerRoleProvisioner;
  */
 test('no view links to the retired wizard entry point', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     $pages = [
         '/owner/fisheries',
@@ -39,7 +40,7 @@ test('no view links to the retired wizard entry point', function () {
 
 test('the create button on the fisheries list opens the wizard', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     $html = $this->actingAs($owner)->get('/owner/fisheries')->getContent();
 
@@ -47,13 +48,13 @@ test('the create button on the fisheries list opens the wizard', function () {
     expect($html)->not->toContain('/owner/companies/create');
 });
 
-test('the public register-fishery link points at the wizard', function () {
-    // Ekran logowania Breeze zaprasza do założenia łowiska — bez warunku `if`,
-    // żeby zniknięcie tego linku zaczerwieniło test zamiast go wyciszyć. Strona
-    // powitalna zniknęła w zadaniu 031 (`/` prowadzi do portalu).
-    $html = $this->get('/login')->getContent();
+test('the Breeze screens no longer invite to register a fishery', function () {
+    // Zadanie 065 (R2): rejestracja łowiska jest linkowana wyłącznie z landingu „Dla łowisk". Ekrany logowania
+    // i rejestracji Breeze zakładają konto wędkarza — bez odnośnika do kreatora łowiska.
+    foreach (['/login', '/register'] as $path) {
+        $html = $this->get($path)->assertOk()->getContent();
 
-    expect($html)->toContain(__('Register fishery'));
-    expect($html)->toContain('/owner/fisheries/create');
-    expect($html)->not->toContain('companies/create?wizard');
+        expect($html)->not->toContain('/owner/fisheries/create')
+            ->and($html)->not->toContain(PortalRoutes::fisheryRegistrationUrl());
+    }
 });

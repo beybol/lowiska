@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w `app/Filament/Resources/**`,
 `app/Providers/Filament/AdminPanelProvider.php`.
 
-Zadania źródłowe: 005, 009, 011, 013, 014, 020, 021, 022, 028, 029, 030, 031, 054, 056, 057. Uzasadnienia w ADR-0013/ADR-0014 (`gcp-foundation`, cross-repo).
+Zadania źródłowe: 005, 009, 011, 013, 014, 020, 021, 022, 028, 029, 030, 031, 054, 056, 057, 065. Uzasadnienia w ADR-0013/ADR-0014 (`gcp-foundation`, cross-repo).
 
 ---
 
@@ -355,8 +355,12 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
 - **`PlatformDocumentResource` żyje WYŁĄCZNIE w `/admin`** (grupa „Słowniki", po szablonach) — wersje regulaminu
   i polityki prywatności portalu. Model `PlatformDocument` to ta sama tabela `documents` z zakresem
   `fishery_id IS NULL` (powód osobnej klasy: własna polityka — [`autoryzacja.md`](autoryzacja.md) §7).
-- **Reguły wersji jak u łowiska** (ADR-017): jedna wersja obowiązująca na rodzaj, data najwcześniej jutro i wolna
-  dla rodzaju (`DocumentEffectiveDateIsAhead(null)`, `DocumentEffectiveDateIsFree(null, …)` — strefa domyślna
+- **Adresat — „Dla kogo": wędkarze albo łowiska** (`audience`, `PlatformAudience`, zadanie 065, ADR-035). Ustawiany
+  przy tworzeniu, potem zablokowany (pole zamrożone jak rodzaj); lista grupuje wersje po adresacie. Każdy adresat ma
+  własny komplet rodzajów i własną wersję obowiązującą — rejestracja wędkarza pyta o dokumenty wędkarzy, „Załóż konto
+  łowiska" o dokumenty łowisk. Wiersz bez adresata dostaje przy tworzeniu „wędkarzy".
+- **Reguły wersji jak u łowiska** (ADR-017): jedna wersja obowiązująca na parę (rodzaj, adresat), data najwcześniej
+  jutro i wolna dla tej pary (`DocumentEffectiveDateIsAhead(null)`, `DocumentEffectiveDateIsFree(null, …)` — strefa domyślna
   portalu), nienaruszalność od dnia wejścia w życie razem z wariantami językowymi (`DocumentTranslation`) —
   pilnuje model. Usunąć wolno wyłącznie wersję zaplanowaną. Flaga „wymagany przy zakładaniu konta" jest
   edytowalna zawsze.
@@ -374,6 +378,10 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
   dostawcy), **„Google"** (dostawca, hasło nieznane użytkownikowi) i **„Google + hasło"** (dostawca
   i hasło ustawione przez człowieka). Reguła żyje w enumie `SignInMethod` (etykieta i zapytanie
   filtra) i wynika z dwóch kolumn: `provider` oraz `has_password`.
+- **Akcja „Nadaj dostęp do panelu łowiska"** (`UserResource\GrantFisheryAccessAction`, lista i edycja konta,
+  zadanie 065): zakłada kontu organizację, członkostwo i rolę `owner` przez `OrganizationProvisioner::forOwner()`.
+  Widoczna tylko dla konta bez organizacji (lista ładuje `withExists('organizations')` — bez zapytania na wiersz),
+  autoryzacja `update` na koncie. Panel administratora nie ma rejestracji.
 - ⚠️ **Nie wyprowadzaj sposobu logowania z samego `provider`** — konto założone przez Google ma
   hasło losowe, więc bez `has_password` „Google" i „Google + hasło" są nie do odróżnienia
   ([`autoryzacja.md`](autoryzacja.md) §6).
@@ -422,7 +430,8 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
   `owner` w organizacji firmy, przy zapisie `CompanyResource::assignOrganization()` ustawia `organization_id`
   na organizację wybranego konta — zakładając ją, gdy konto jej nie ma ([`autoryzacja.md`](autoryzacja.md) §8).
   Konto, które już należy do organizacji firmy, firmy nie przenosi; inne konto przepina firmę razem z jej
-  łowiskami. Pole jest wymagane, **bez wartości domyślnej** (domyślny „zalogowany admin" dawał łowiska
+  łowiskami. Od zadania 065 rola `owner` idzie z członkostwem, więc pole podpowiada w praktyce konta łowisk;
+  dostęp kontu bez organizacji nadaje akcja w `UserResource` (§9). Pole jest wymagane, **bez wartości domyślnej** (domyślny „zalogowany admin" dawał łowiska
   niewidoczne dla operatora) i obejmuje wyłącznie konta z rolą `owner` (`OwnerRoleProvisioner::ROLE`),
   z wyszukiwaniem po nazwie i e-mailu. Ról się tu nie nadaje.
   ⚠️ Pole szuka przez `getSearchResultsUsing()` bez `options()`, więc przynależność wartości do listy sprawdza

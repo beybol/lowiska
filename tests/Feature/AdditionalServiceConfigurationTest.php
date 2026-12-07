@@ -14,7 +14,7 @@ use App\Models\Position;
 use App\Models\PositionAttribute;
 use App\Models\User;
 use App\Services\AdditionalServiceSync;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -26,7 +26,7 @@ use Spatie\Activitylog\Models\Activity;
 function serviceOwnerFishery(): Fishery
 {
     $owner = User::factory()->create(['name' => 'Wlasciciel Uslug']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     test()->actingAs($owner);
     Filament::setCurrentPanel('owner');
 

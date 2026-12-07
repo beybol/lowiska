@@ -37,6 +37,9 @@ final class OwnerRoleProvisioner
 
     /**
      * Przypisuje rolę `owner` użytkownikowi. Istniejącej roli NIE dotyka.
+     *
+     * ⚠️ Woła je wyłącznie `OrganizationProvisioner` przy zakładaniu członkostwa (zadanie 065) — rejestracja
+     * i logowanie roli nie nadają. Sama rola nie otwiera `/owner`: wejście rozstrzyga członkostwo.
      */
     public static function addOwnerRole(User $user): void
     {

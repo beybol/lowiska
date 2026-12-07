@@ -16,7 +16,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Services\FisheryImages;
 use App\Services\FisheryPublicationReadiness;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
@@ -246,7 +246,7 @@ test('a published fishery can not be saved without a state', function () {
 test('only the owner of the fishery and the admin may publish it', function () {
     [$fishery, $owner] = publishableFishery();
     $stranger = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($stranger);
+    OrganizationProvisioner::forOwner($stranger);
     $admin = $this->createSuperAdmin();
 
     expect(Gate::forUser($owner)->allows('publish', $fishery))->toBeTrue()
@@ -259,7 +259,7 @@ test('only the owner of the fishery and the admin may publish it', function () {
 test('another owner can not reach the publish action of a foreign fishery', function () {
     [$fishery] = publishableFishery();
     $stranger = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($stranger);
+    OrganizationProvisioner::forOwner($stranger);
 
     // Cudze łowisko NIE ISTNIEJE dla strony (`autoryzacja.md` §5) — akcja nie ma na czym działać.
     $this->actingAs($stranger)

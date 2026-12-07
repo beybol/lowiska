@@ -11,7 +11,7 @@ use App\Models\AdditionalService;
 use App\Models\Currency;
 use App\Models\PositionAttribute;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Date;
@@ -157,7 +157,7 @@ test('właściciel nie otwiera kalendarza cudzego łowiska', function () {
     [$fishery] = StayFixtures::fisheryWithPosition();
 
     $intruder = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($intruder);
+    OrganizationProvisioner::forOwner($intruder);
     $this->actingAs($intruder);
 
     $this->get(FisheryResource::getUrl('calendar', ['record' => $fishery]))->assertNotFound();

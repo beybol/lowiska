@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AvailabilityBlockResource\Pages;
 
+use App\Filament\Concerns\CreatesInFisheryContext;
 use App\Filament\Resources\AvailabilityBlockResource;
 use App\Filament\Resources\FisheryResource\Pages\ManageAvailabilityBlocks;
 use App\Services\CollisionGate;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class CreateAvailabilityBlock extends CreateRecord
 {
+    use CreatesInFisheryContext;
+
     protected static string $resource = AvailabilityBlockResource::class;
 
     /**
@@ -55,7 +58,7 @@ class CreateAvailabilityBlock extends CreateRecord
 
     public function mount(): void
     {
-        FisheryAccess::assertFisheryAccessOrAbort();
+        $this->rememberFisheryContext();
         parent::mount();
     }
 
@@ -66,7 +69,7 @@ class CreateAvailabilityBlock extends CreateRecord
 
     public function getBreadcrumbs(): array
     {
-        $fisheryId = request()->get('fishery');
+        $fisheryId = $this->contextFisheryId;
 
         return FisheryNavigation::fisheryBreadcrumbs(
             $fisheryId,
@@ -79,7 +82,7 @@ class CreateAvailabilityBlock extends CreateRecord
     public function getRedirectUrl(): string
     {
         // Źródłem prawdy jest ZAPISANY rekord, nie parametr URL.
-        $fisheryId = $this->record->fishery_id ?? request()->get('fishery');
+        $fisheryId = $this->record->fishery_id ?? $this->contextFisheryId;
 
         return self::sectionUrl($fisheryId);
     }

@@ -14,7 +14,7 @@ use App\Models\PositionAttributeValue;
 use App\Models\PositionGroup;
 use App\Models\User;
 use App\Services\AdditionalServiceSync;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\PositionServices;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Collection;
@@ -37,7 +37,7 @@ beforeEach(function () {
 function pinOwnerFishery(int $count = 3): array
 {
     $owner = User::factory()->create(['name' => 'Wlasciciel Przypiec']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     foreach (range(1, $count) as $i) {

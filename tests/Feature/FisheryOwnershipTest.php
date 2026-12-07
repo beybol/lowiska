@@ -34,7 +34,7 @@ use Spatie\Permission\Models\Role;
 function ownershipOwner(string $name = 'Operator'): User
 {
     $owner = User::factory()->create(['name' => $name]);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     return $owner;
 }
@@ -241,7 +241,9 @@ test('changing the owner of a company moves all its fisheries including soft del
 
 test('admin creates a company for a chosen owner and provisions the organization once', function () {
     actingAsAdminInAdminPanel();
-    $operator = ownershipOwner();
+    // Rola bez organizacji — stan sprzed zadania 065 albo rola zaznaczona ręcznie na koncie w `/admin`.
+    $operator = User::factory()->create(['name' => 'Operator']);
+    OwnerRoleProvisioner::addOwnerRole($operator);
     $state = State::factory()->create();
 
     // Konto bez organizacji — zapis ją zakłada (056 R7).

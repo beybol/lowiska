@@ -7,18 +7,24 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Wyznacza organizację konta przy tworzeniu firmy (ADR-030, zadanie 056 R6).
+ * Wyznacza organizację konta i zakłada członkostwo (ADR-030, zadania 056 R6 i 065).
+ *
+ * ⚠️ JEDYNE miejsce, które nadaje rolę Shielda `owner` (zadanie 065, ADR-030 „Aktualizacja"): rola idzie razem
+ * z założeniem członkostwa — rejestracja i logowanie w portalu jej nie nadają. Wejście do `/owner` rozstrzyga
+ * członkostwo (`User::canAccessPanel()`), rola — co wolno w panelu.
  *
  * ⚠️ JEDYNE miejsce, które zakłada „konto ma najwyżej jedną organizację". Model danych i sprawdzenie
  * dostępu (`User::organizationIds()`) działają dla wielu organizacji — gdy dojdzie przełącznik
  * bieżącej organizacji, zmienia się ta klasa, nie klucze ani polityki (zadanie 056 R5).
  *
- * Wołające: `CreateCompany` (oba panele), kreator łowiska (gałąź „nowa firma"), fabryki.
+ * Wołające: rejestracja łowiska (`FisheryAccountRegistration`), akcja administratora „Nadaj dostęp do panelu
+ * łowiska", `CreateCompany` (oba panele), kreator łowiska (gałąź „nowa firma"), fabryki.
  */
 final class OrganizationProvisioner
 {
     /**
-     * Organizacja, w której konto ma rolę `owner`; zakłada nową, gdy konto takiej nie ma.
+     * Organizacja, w której konto ma rolę `owner`; zakłada nową (z członkostwem i rolą Shielda), gdy konto
+     * takiej nie ma.
      */
     public static function forOwner(User $user): Organization
     {
@@ -37,6 +43,8 @@ final class OrganizationProvisioner
 
             $organization = Organization::query()->create();
             $organization->users()->attach($user->getKey(), ['role' => Organization::ROLE_OWNER]);
+            // ⚠️ Samo przypisanie roli — bez `syncPermissions()` (`autoryzacja.md` §6).
+            OwnerRoleProvisioner::addOwnerRole($user);
 
             return $organization;
         });

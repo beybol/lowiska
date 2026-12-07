@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\MailPreviewController;
+use App\Http\Controllers\Portal\FisheryRegistrationController;
 use App\Http\Controllers\Portal\PermitLinkController;
 use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\Portal\ReservationLinkController;
@@ -83,6 +84,25 @@ Route::middleware(SetPortalLocale::class)->group(function () {
         Route::post("{$locale}/{$slug}", [ReservationLinkController::class, 'accountSubmit'])
             ->middleware(['two_factor', 'throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1'])
             ->name(PortalRoutes::reservationAccountRouteName($locale).'.submit')
+            ->defaults('locale', $locale);
+    }
+
+    // „Załóż konto łowiska" (zadanie 065) — gość albo zalogowane konto bez organizacji. `two_factor`: sesja
+    // z nieprzepisanym kodem 2FA nie zakłada konta łowiska. Limit zapisu jak `POST /register`.
+    foreach (PortalRoutes::FISHERY_REGISTRATION_PAGE as $locale => $slug) {
+        $name = PortalRoutes::fisheryRegistrationRouteName($locale);
+
+        Route::get("{$locale}/{$slug}", [FisheryRegistrationController::class, 'show'])
+            ->middleware('two_factor')
+            ->name($name)
+            ->defaults('locale', $locale);
+        Route::post("{$locale}/{$slug}", [FisheryRegistrationController::class, 'submit'])
+            ->middleware(['two_factor', 'throttle:6,1'])
+            ->name($name.'.submit')
+            ->defaults('locale', $locale);
+        Route::get("{$locale}/{$slug}/".($locale === 'pl' ? 'zaloguj' : 'sign-in'), [FisheryRegistrationController::class, 'signIn'])
+            ->middleware('guest')
+            ->name($name.'.sign-in')
             ->defaults('locale', $locale);
     }
 

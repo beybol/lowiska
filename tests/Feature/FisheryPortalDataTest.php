@@ -12,7 +12,7 @@ use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\State;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
@@ -34,7 +34,7 @@ function ownedFishery(User $owner, array $attributes = []): Fishery
 function portalOwner(): User
 {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     test()->actingAs($owner);
     Filament::setCurrentPanel('owner');
 

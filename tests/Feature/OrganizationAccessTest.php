@@ -11,7 +11,6 @@ use App\Models\Organization;
 use App\Models\State;
 use App\Models\User;
 use App\Services\OrganizationProvisioner;
-use App\Services\OwnerRoleProvisioner;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -25,7 +24,7 @@ use Livewire\Livewire;
 function organizationOperator(string $name = 'Operator'): User
 {
     $user = User::factory()->create(['name' => $name]);
-    OwnerRoleProvisioner::addOwnerRole($user);
+    OrganizationProvisioner::forOwner($user);
 
     return $user;
 }
@@ -49,7 +48,8 @@ test('the first company of an operator creates the organization and the next one
         'state_id' => $state->id,
     ];
 
-    expect($operator->organizations()->count())->toBe(0);
+    // Konto łowiska ma organizację od założenia (zadanie 065) — firmy dołączają do niej.
+    expect($operator->organizations()->count())->toBe(1);
 
     Livewire::test(CreateCompany::class)->fillForm($data('Pierwsza'))->call('create')->assertHasNoFormErrors();
     Livewire::test(CreateCompany::class)->fillForm($data('Druga'))->call('create')->assertHasNoFormErrors();
@@ -121,7 +121,7 @@ test('memberships are read once per account instance and refreshed by the provis
     expect($membershipQueries)->toBe(1);
 
     // Pamięć nie może przeżyć założenia organizacji przez provisioner.
-    $newcomer = organizationOperator('Nowy');
+    $newcomer = User::factory()->create(['name' => 'Nowy']);
     expect($newcomer->organizationIds())->toBe([]);
     $organization = OrganizationProvisioner::forOwner($newcomer);
     expect($newcomer->organizationIds())->toBe([$organization->id]);

@@ -1,6 +1,7 @@
 {{--
     Stopka portalu (portal-v3 §1.1): desktop w pięciu kolumnach, telefon w dwóch.
     Stałe zdanie o stronie umowy — TODO-1 §2.1. Regulamin i polityka ŁOWISKA są na stronie łowiska.
+    „Dla łowisk" (landing) i „Panel łowiska" są tylko tutaj — nagłówek jest dla wędkarzy (zadanie 065, R8).
 --}}
 @use('App\Services\PortalRoutes')
 @php
@@ -13,6 +14,7 @@
         __('For fisheries') => [
             [PortalRoutes::pageUrl('for-fisheries'), __('Add your fishery')],
             [\Filament\Facades\Filament::getPanel('owner')->getUrl(), __('Fishery panel')],
+            [PortalRoutes::pageUrl('fishery-terms'), __('Terms for fisheries')],
         ],
         __('Rules') => [
             [PortalRoutes::pageUrl('terms'), __('Portal terms')],

@@ -17,6 +17,9 @@ enum ConsentContext: string
     /** Link wypisu w wiadomości marketingowej (kolejne zadanie). */
     case UnsubscribeLink = 'unsubscribe_link';
 
+    /** Założenie konta łowiska — „Załóż konto łowiska" (zadanie 065), dokumenty Fisherya dla łowisk. */
+    case FisheryRegistration = 'fishery_registration';
+
     /** Zakup (etap 4). */
     case Purchase = 'purchase';
 }

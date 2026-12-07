@@ -18,7 +18,7 @@ use App\Models\User;
 use App\Rules\AvailabilityBlockEffectMatchesAttribute;
 use App\Rules\PositionsBelongToFishery;
 use App\Services\AvailabilityBlockSelectionResolver;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
@@ -35,7 +35,7 @@ beforeEach(function () {
 function ownerWithFisheryForBlocks(): array
 {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     return [$owner, Fishery::factory()->forUser($owner)->create()];
 }

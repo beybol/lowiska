@@ -18,7 +18,7 @@ use App\Mail\ReservationCancelledMail;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\AnglerDetails;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -328,7 +328,7 @@ test('an owner of another fishery can neither open nor act on the reservation', 
     [, $position] = ReservationFixtures::bookableFishery();
     $reservation = ReservationFixtures::book($position, '2026-05-13');
     $stranger = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($stranger);
+    OrganizationProvisioner::forOwner($stranger);
     $this->actingAs($stranger);
 
     $this->get(ReservationResource::getUrl('view', ['record' => $reservation], panel: 'owner'))->assertNotFound();

@@ -4,11 +4,20 @@ Obowiązuje przy zmianach w `app/Filament/Owner/**`,
 `app/Providers/Filament/OwnerPanelProvider.php` oraz w zasobach współdzielonych,
 gdy dotykasz ich zachowania **w panelu właściciela**.
 
-Zadania źródłowe: 012, 013, 029, 048. Ekrany konfiguracji jednego łowiska (§6–§10: ustawienia, doba i sezony, stanowiska,
+Zadania źródłowe: 012, 013, 029, 048, 065. Ekrany konfiguracji jednego łowiska (§6–§10: ustawienia, doba i sezony, stanowiska,
 dokumenty, publikacja) żyją w [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md). Uzasadnienia w [ADR-006](../adr/ADR-006-natywne-komponenty-filamenta-zamiast-recznych-przeplywow.md)
 i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
 
 ---
+
+## 0. Wejście do panelu i brak rejestracji (zadanie 065)
+
+- **Do `/owner` wchodzi wyłącznie członek organizacji** (`User::canAccessPanel()`, ADR-030 „Aktualizacja") — sama
+  rola `owner` nie wystarcza, administrator też potrzebuje członkostwa. Konto bez organizacji dostaje przekierowanie
+  do portalu z komunikatem (`OwnerPanelAuthenticate` w `authMiddleware` — nie wracaj do gołego `Authenticate`,
+  bo konto wędkarza dostałoby 403). Szczegóły: [`autoryzacja.md`](autoryzacja.md) §6.
+- **Panel nie ma rejestracji** (`->registration()` zdjęte w obu panelach). Konto łowiska zakłada strona
+  „Załóż konto łowiska" w portalu ([`strona-publiczna.md`](strona-publiczna.md) §10) albo administrator.
 
 ## 1. Natywne komponenty Filamenta zamiast ręcznych zamienników
 
@@ -121,6 +130,13 @@ i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
   z klikalnymi dwoma pierwszymi elementami. Nie buduj tej tablicy ręcznie w stronie:
   `getBreadcrumbs()` bez łowiska w środku gubi drogę powrotną, a tego nie widać w żadnym
   teście sprawdzającym tylko status odpowiedzi.
+
+- ⚠️ **Strona `Create*` zasobu podrzędnego wobec łowiska czyta łowisko z `$contextFisheryId`, nie z `?fishery`**
+  (trait `App\Filament\Concerns\CreatesInFisheryContext`: `rememberFisheryContext()` w `mount()`, właściwość
+  `#[Locked]`) — także rezerwacja i pozwolenie wędkarza. Każde żądanie po `mount()` („Utwórz i utwórz kolejne",
+  każda zmiana pola `live()`) idzie przez Livewire bez `?fishery` — odczyt z `request()` w okruszkach,
+  przekierowaniu albo polu łowiska gubi wtedy łowisko, a drugi zapis po „Utwórz i utwórz kolejne" kończy się 404.
+  Zapis i tak przechodzi przez `FisheryAccess::forceVerifiedFishery()`. Pilnuje tego `CreateAnotherInFisheryTest`.
 
 ## 3. Formularze współdzielone między panelami
 

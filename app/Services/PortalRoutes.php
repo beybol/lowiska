@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DocumentType;
+use App\Enums\PlatformAudience;
 use App\Models\Document;
 use App\Models\Fishery;
 use Illuminate\Routing\Route;
@@ -38,6 +39,9 @@ final class PortalRoutes
         'contact' => ['pl' => 'kontakt', 'en' => 'contact'],
         'terms' => ['pl' => 'dokumenty-prawne/regulamin', 'en' => 'legal/terms'],
         'privacy' => ['pl' => 'dokumenty-prawne/polityka-prywatnosci', 'en' => 'legal/privacy'],
+        // Dokumenty Fisherya dla łowisk (zadanie 065, ADR-035) — pola zgód rejestracji łowiska linkują tutaj.
+        'fishery-terms' => ['pl' => 'dokumenty-prawne/regulamin-dla-lowisk', 'en' => 'legal/fishery-terms'],
+        'fishery-privacy' => ['pl' => 'dokumenty-prawne/polityka-prywatnosci-dla-lowisk', 'en' => 'legal/fishery-privacy'],
         'cookies' => ['pl' => 'dokumenty-prawne/pliki-cookie', 'en' => 'legal/cookies'],
         'report-content' => ['pl' => 'dokumenty-prawne/zglos-nielegalna-tresc', 'en' => 'legal/report-content'],
     ];
@@ -222,17 +226,47 @@ final class PortalRoutes
     }
 
     /**
+     * Strona „Załóż konto łowiska" (zadanie 065, R3) — trzy segmenty, rejestrowana przed trasą łowiska jak strony
+     * informacyjne. Wejście wyłącznie z landingu „Dla łowisk" (R2).
+     *
+     * @var array<string, string>
+     */
+    public const FISHERY_REGISTRATION_PAGE = ['pl' => 'dla-lowisk/zaloz-konto', 'en' => 'for-fisheries/create-account'];
+
+    public static function fisheryRegistrationRouteName(string $locale): string
+    {
+        return "portal.fishery-registration.{$locale}";
+    }
+
+    public static function fisheryRegistrationUrl(?string $locale = null): string
+    {
+        return route(self::fisheryRegistrationRouteName($locale ?? app()->getLocale()));
+    }
+
+    /**
+     * Strona dokumentu Fisherya dla pary (rodzaj, adresat) — `null`, gdy portal takiej strony nie ma (rodzaj „inny").
+     */
+    public static function platformDocumentPage(DocumentType $type, PlatformAudience $audience): ?string
+    {
+        return match ([$audience, $type]) {
+            [PlatformAudience::Angler, DocumentType::Terms] => 'terms',
+            [PlatformAudience::Angler, DocumentType::PrivacyPolicy] => 'privacy',
+            [PlatformAudience::Fishery, DocumentType::Terms] => 'fishery-terms',
+            [PlatformAudience::Fishery, DocumentType::PrivacyPolicy] => 'fishery-privacy',
+            default => null,
+        };
+    }
+
+    /**
      * Gdzie przeczytać dokument z pola zgody (049): dokument Fisherya — strona regulaminu albo polityki
      * prywatności portalu; dokument łowiska — zakładka „Dokumenty" strony łowiska. `null` = brak strony.
      */
     public static function documentUrl(Document $document, ?string $locale = null): ?string
     {
         if ($document->fishery_id === null) {
-            return match ($document->type) {
-                DocumentType::Terms => self::pageUrl('terms', $locale),
-                DocumentType::PrivacyPolicy => self::pageUrl('privacy', $locale),
-                default => null,
-            };
+            $page = self::platformDocumentPage($document->type, $document->audience ?? PlatformAudience::Angler);
+
+            return $page === null ? null : self::pageUrl($page, $locale);
         }
 
         $fishery = $document->fishery;
@@ -307,6 +341,10 @@ final class PortalRoutes
 
         if (is_string($name) && str_starts_with($name, 'portal.reservation.account.') && ! str_ends_with($name, '.submit')) {
             return self::reservationAccountUrl($locale);
+        }
+
+        if (is_string($name) && str_starts_with($name, 'portal.fishery-registration.') && ! str_ends_with($name, '.submit') && ! str_ends_with($name, '.sign-in')) {
+            return self::fisheryRegistrationUrl($locale);
         }
 
         if ($name === 'portal.fishery') {

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\SignInMethod;
+use App\Filament\Resources\UserResource\GrantFisheryAccessAction;
 use App\Filament\Resources\UserResource\Pages\CreateUser;
 use App\Filament\Resources\UserResource\Pages\EditUser;
 use App\Filament\Resources\UserResource\Pages\ListUsers;
@@ -77,6 +78,8 @@ class UserResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // Widoczność akcji „Nadaj dostęp do panelu łowiska" bez zapytania na wiersz (zadanie 065).
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withExists('organizations'))
             ->columns([
                 TextColumn::make('name')
                     ->label(__('Name'))
@@ -110,6 +113,7 @@ class UserResource extends Resource
             ])
             ->recordActions([RowActions::menu([
                 EditAction::make(),
+                GrantFisheryAccessAction::make(),
             ])])
             ->toolbarActions([
                 BulkActionGroup::make([

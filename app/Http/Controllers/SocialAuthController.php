@@ -7,7 +7,6 @@ use App\Enums\SignInMethod;
 use App\Models\User;
 use App\Notifications\SendTwoFactorCode;
 use App\Services\ConsentRegistry;
-use App\Services\OwnerRoleProvisioner;
 use App\Services\PanelHome;
 use Filament\Facades\Filament;
 use Illuminate\Http\RedirectResponse;
@@ -197,10 +196,8 @@ class SocialAuthController extends Controller
     private function finishSignIn(User $user, ?string $status): RedirectResponse
     {
         if ($user->wasRecentlyCreated) {
-            // ⚠️ Rola nadawana WYŁĄCZNIE przy zakładaniu konta. Wołanie tego przy każdym
-            // logowaniu przywracało rolę odebraną wcześniej przez administratora
-            // (security-review, 2026-09-20).
-            OwnerRoleProvisioner::addOwnerRole($user);
+            // Nowe konto to konto wędkarza — bez roli Shielda (zadanie 065). Rolę `owner` nadaje
+            // wyłącznie założenie członkostwa w organizacji (`OrganizationProvisioner`).
             $user->forceFill(['email_verified_at' => now()])->save();
         }
 

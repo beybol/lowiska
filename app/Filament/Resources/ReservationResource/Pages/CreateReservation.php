@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ReservationResource\Pages;
 
+use App\Filament\Concerns\CreatesInFisheryContext;
 use App\Filament\Resources\FisheryResource\Pages\ManageReservations;
 use App\Filament\Resources\ReservationResource;
 use App\Filament\Resources\ReservationResource\ReservationFormSchema;
@@ -33,14 +34,16 @@ use Throwable;
  */
 class CreateReservation extends CreateRecord
 {
+    use CreatesInFisheryContext;
+
     protected static string $resource = ReservationResource::class;
 
     public function mount(): void
     {
-        FisheryAccess::assertFisheryAccessOrAbort();
+        $this->rememberFisheryContext();
         parent::mount();
 
-        $fisheryId = (int) request()->get('fishery');
+        $fisheryId = (int) $this->contextFisheryId;
         $position = request()->get('position');
         $prefill = array_filter([
             'position_id' => is_numeric($position) && Position::query()->where('fishery_id', $fisheryId)->whereKey($position)->exists()
@@ -107,7 +110,7 @@ class CreateReservation extends CreateRecord
     public function getRedirectUrl(): string
     {
         // Źródłem prawdy jest ZAPISANY rekord, nie parametr URL.
-        $fisheryId = $this->record->fishery_id ?? request()->get('fishery');
+        $fisheryId = $this->record->fishery_id ?? $this->contextFisheryId;
 
         return FisheryNavigation::fisherySectionUrl(ReservationResource::class, ManageReservations::class, $fisheryId);
     }
@@ -119,7 +122,8 @@ class CreateReservation extends CreateRecord
 
     public function getBreadcrumbs(): array
     {
-        $fisheryId = request()->get('fishery');
+        // ⚠️ Okruszki renderują się przy KAŻDYM żądaniu Livewire (pola `live()`), a te nie niosą `?fishery`.
+        $fisheryId = $this->contextFisheryId;
 
         return FisheryNavigation::fisheryBreadcrumbs(
             $fisheryId,

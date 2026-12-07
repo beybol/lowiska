@@ -95,13 +95,24 @@ class User extends Authenticatable implements FilamentUser, HasName, MustVerifyE
         });
     }
 
+    /**
+     * Wejście do panelu (zadanie 065, ADR-030 „Aktualizacja"): `/admin` — flaga `is_admin` (ADR-018); `/owner` —
+     * członkostwo w organizacji, nie rola Shielda (także dla administratora). Nieznany panel — odmowa.
+     * Konto bez organizacji `/owner` odsyła do portalu (`OwnerPanelAuthenticate`).
+     */
     public function canAccessPanel(Panel $panel): bool
     {
-        if ($panel->getId() === 'admin') {
-            return $this->is_admin == 1;
-        }
+        return match ($panel->getId()) {
+            'admin' => $this->is_admin == 1,
+            'owner' => $this->hasOrganization(),
+            default => false,
+        };
+    }
 
-        return true;
+    /** Czy konto jest kontem łowiska — należy do co najmniej jednej organizacji (zadanie 065). */
+    public function hasOrganization(): bool
+    {
+        return $this->organizationIds() !== [];
     }
 
     public function getFilamentName(): string

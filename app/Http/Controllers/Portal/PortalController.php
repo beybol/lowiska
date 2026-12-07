@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Portal;
 
 use App\Enums\DocumentType;
+use App\Enums\PlatformAudience;
 use App\Http\Controllers\Controller;
 use App\Models\Fishery;
 use App\Services\PlatformDocuments;
@@ -56,19 +57,22 @@ class PortalController extends Controller
     }
 
     /**
-     * Regulamin i polityka prywatności portalu — wersja obowiązująca dokumentu Fisherya w języku odwiedzającego
-     * (zadanie 049, ADR-028), treść przez `Str::sanitizeHtml()`. `null` = „Treść w przygotowaniu".
+     * Regulamin i polityka prywatności portalu — dla wędkarzy i dla łowisk (zadanie 065, ADR-035) — wersja
+     * obowiązująca dokumentu Fisherya w języku odwiedzającego (zadanie 049, ADR-028), treść przez `Str::sanitizeHtml()`. `null` = „Treść w przygotowaniu".
      *
      * @return array{title: string, body: string}|null
      */
     private function platformDocument(string $page): ?array
     {
-        $type = match ($page) {
-            'terms' => DocumentType::Terms,
-            'privacy' => DocumentType::PrivacyPolicy,
-            default => null,
-        };
-        $document = $type === null ? null : (new PlatformDocuments)->current($type);
+        $document = null;
+
+        foreach (PlatformAudience::cases() as $audience) {
+            foreach ([DocumentType::Terms, DocumentType::PrivacyPolicy] as $type) {
+                if (PortalRoutes::platformDocumentPage($type, $audience) === $page) {
+                    $document = (new PlatformDocuments)->current($type, $audience);
+                }
+            }
+        }
 
         if ($document === null) {
             return null;

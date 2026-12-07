@@ -11,7 +11,7 @@ use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\PositionGroup;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\PositionLabelDuplicateGuard;
 use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
@@ -29,7 +29,7 @@ beforeEach(function () {
 function ownerWithFisheryForGroups(): array
 {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     return [$owner, Fishery::factory()->forUser($owner)->create()];
 }

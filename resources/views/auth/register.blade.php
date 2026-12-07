@@ -171,8 +171,6 @@
             <div class="mt-6 w-full">
                 <x-social-auth-buttons type="register" />
             </div>
-
-            <x-create-fishery-link />
         </div>
     </form>
 </x-guest-layout>

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PermitPurchaseResource\Pages;
 
 use App\Enums\ReservationSource;
+use App\Filament\Concerns\CreatesInFisheryContext;
 use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
 use App\Filament\Resources\PermitPurchaseResource;
 use App\Filament\Resources\ReservationResource\ReservationActions;
@@ -43,6 +44,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class CreatePermitPurchase extends CreateRecord
 {
+    use CreatesInFisheryContext;
+
     /** Czy mail o pozwoleniu wyszedł — komunikat po zapisie mówi prawdę także przy limicie wysyłek (przegląd 058–064). */
     protected bool $mailed = false;
 
@@ -50,7 +53,7 @@ class CreatePermitPurchase extends CreateRecord
 
     public function mount(): void
     {
-        FisheryAccess::assertFisheryAccessOrAbort();
+        $this->rememberFisheryContext();
         parent::mount();
     }
 
@@ -212,7 +215,7 @@ class CreatePermitPurchase extends CreateRecord
     public function getRedirectUrl(): string
     {
         // Źródłem prawdy jest ZAPISANY rekord, nie parametr URL.
-        $fisheryId = $this->record->fishery_id ?? request()->get('fishery');
+        $fisheryId = $this->record->fishery_id ?? $this->contextFisheryId;
 
         return FisheryNavigation::fisherySectionUrl(PermitPurchaseResource::class, ManagePermitPurchases::class, $fisheryId);
     }
@@ -224,7 +227,8 @@ class CreatePermitPurchase extends CreateRecord
 
     public function getBreadcrumbs(): array
     {
-        $fisheryId = request()->get('fishery');
+        // ⚠️ Okruszki renderują się przy KAŻDYM żądaniu Livewire (pola `live()`), a te nie niosą `?fishery`.
+        $fisheryId = $this->contextFisheryId;
 
         return FisheryNavigation::fisheryBreadcrumbs(
             $fisheryId,

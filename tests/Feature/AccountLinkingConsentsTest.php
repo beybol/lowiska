@@ -291,10 +291,10 @@ test('without a Fisherya document in force there is nothing to accept', function
     expect(User::query()->where('email', 'ola@example.com')->exists())->toBeTrue();
 });
 
-test('the panel registration form asks for the Fisherya documents', function () {
-    $terms = platformDocument049();
-
-    $this->assertStringContainsString('data.consents.'.$terms->id, $this->get('/admin/register')->getContent());
+test('the panels have no registration form any more', function () {
+    // Zadanie 065 (R3): konto zakłada się w portalu — wędkarza w `/register`, łowiska na stronie „Załóż konto łowiska".
+    $this->get('/admin/register')->assertNotFound();
+    $this->get('/owner/register')->assertNotFound();
 });
 
 test('a new Google account is not created before the consents, also from the sign-in page', function () {

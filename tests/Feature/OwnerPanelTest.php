@@ -22,7 +22,8 @@ use App\Models\Position;
 use App\Models\User;
 use App\Services\FisheryAccess;
 use App\Services\FisheryNavigation;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
+use App\Services\PortalRoutes;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -61,7 +62,7 @@ test('Owner panel is accessible.', function () {
     // na 5000 losowań. Ten sam wzorzec dotyczy każdej asercji „nie widać" na krótkim
     // polskim słowie (zadanie 012).
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     // ⚠️ Zadanie 009: usunięto `assertSee(__('Panel'))` — patrz komentarz
     // w tests/Feature/AdminPanelTest.php.
@@ -95,10 +96,18 @@ test('Owner panel is accessible.', function () {
     }
 });
 
-test('Admin has access to owner panel.', function () {
+test('Admin enters the owner panel only with an organization membership.', function () {
+    // Zadanie 065 (R7): wejście do `/owner` rozstrzyga członkostwo, także dla administratora.
     $admin = $this->createSuperAdmin();
 
     $this->actingAs($admin)
+        ->get('/owner')
+        ->assertRedirect(PortalRoutes::homeUrl());
+
+    OrganizationProvisioner::forOwner($admin);
+    $admin->forgetOrganizationIds();
+
+    $this->actingAs($admin->fresh())
         ->get('/owner')
         ->assertStatus(200)
         ->assertSee(__('Companies'));
@@ -106,7 +115,7 @@ test('Admin has access to owner panel.', function () {
 
 test('Owner can view only his company.', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     // Nazwy wprost — losowe bywają swoimi podciągami, a asercja „nie widać" jest
     // wtedy zielona albo czerwona zależnie od losowania.
     $company = Company::factory()->forUser($owner)->create(['name' => 'Firma Wlasna XYZ']);
@@ -122,7 +131,7 @@ test('Owner can view only his company.', function () {
 
 test('Owner can view only his fishery.', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create(['name' => 'Lowisko Wlasne XYZ']);
     $otherUser = User::factory()->create();
     $otherFishery = Fishery::factory()->forUser($otherUser)->create(['name' => 'Lowisko Obce QWE']);
@@ -136,7 +145,7 @@ test('Owner can view only his fishery.', function () {
 
 test('Owner see management fishery button on fisheries list.', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     $this->actingAs($owner)
@@ -147,7 +156,7 @@ test('Owner see management fishery button on fisheries list.', function () {
 
 test('Owner can view manage fishery page.', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     $this->actingAs($owner)
@@ -179,7 +188,7 @@ test('Section pages render sub-resource records inline.', function (
     Filament::setCurrentPanel('owner');
 
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     // ⚠️ Etykieta jest KRÓTKA i ustawiana wprost. `LongTermPermit` nie ma kolumny
@@ -215,7 +224,7 @@ test('Section URL built by the helper opens that section.', function () {
     Filament::setCurrentPanel('owner');
 
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
@@ -228,7 +237,7 @@ test('Section URL built by the helper opens that section.', function () {
 
 test('Manage fishery data tab links to the fishery edit form.', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     // Zakładka z danymi łowiska jest podglądem, więc bez tego przycisku z huba
@@ -249,7 +258,7 @@ test('Saving a sub-resource returns to its tab in the fishery hub.', function (
     Filament::setCurrentPanel('owner');
 
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     $record = $model::factory()->create([
@@ -284,7 +293,7 @@ test('Fishery edit page keeps the record sub-navigation.', function () {
     // rekordu jest z założenia na KAŻDEJ stronie rekordu — operator nie wypada
     // z nawigacji łowiska, wchodząc w edycję (ADR-006, aktualizacja z zadania 016).
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     $this->actingAs($owner)
@@ -296,7 +305,7 @@ test('Fishery edit page keeps the record sub-navigation.', function () {
 
 test('Owner can see only active long term permits count on manage fishery page.', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     // Pozwolenia przez zakres (zadanie 057): także to na wiele łowisk liczy się w każdym z nich.
     LongTermPermit::factory()->forFisheries([$fishery, Fishery::factory()->forUser($owner)->create()])
@@ -317,7 +326,7 @@ test('Owner can see only active long term permits count on manage fishery page.'
 
 test('Owner can see only active additional services count on manage fishery page.', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     AdditionalService::factory()
         ->create([
@@ -340,7 +349,7 @@ test('Owner can see only active additional services count on manage fishery page
 
 test('Owner can see only active positions count on manage fishery page.', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     Position::factory()
         ->create([
@@ -367,7 +376,7 @@ test('Owner can not view position create page for fishery he does not own.', fun
     // 404 przychodziło z routingu i test przeszedłby tak samo dla WŁASNEGO łowiska.
     // Stąd para przypadków: cudze → 404, własne → 200.
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $otherUser = User::factory()->create();
     $foreignFishery = Fishery::factory()->forUser($otherUser)->create();
     $ownFishery = Fishery::factory()->forUser($owner)->create();
@@ -393,7 +402,7 @@ test('Sub-resource queries exclude fisheries the owner does not own.', function 
     Filament::setCurrentPanel('owner');
 
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $otherUser = User::factory()->create();
     $this->actingAs($owner);
 
@@ -417,7 +426,7 @@ test('Owner can not open the edit page of a sub-resource he does not own.', func
 ) {
     // Skutek warstwy 1 widziany od strony HTTP: cudzy rekord nie rozwiązuje się z trasy.
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $otherUser = User::factory()->create();
     $foreignRecord = $model::factory()->create([
         'fishery_id' => Fishery::factory()->forUser($otherUser)->create()->id,
@@ -436,7 +445,7 @@ test('Non-numeric fishery parameter gives 404, not a server error.', function (s
     // przed poprawką `?fishery=abc` wywalało TypeError (500) zanim bramka zdążyła
     // odpowiedzieć 404.
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     $this->actingAs($owner)
         ->get("/owner/{$path}?fishery=abc")
@@ -456,7 +465,7 @@ test('Owner can not list sub-resources of a fishery he does not own by tampering
     Filament::setCurrentPanel('owner');
 
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $otherUser = User::factory()->create();
     $ownFishery = Fishery::factory()->forUser($owner)->create();
     $foreignFishery = Fishery::factory()->forUser($otherUser)->create();
@@ -503,7 +512,7 @@ test('Owner can not move a sub-resource under a fishery he does not own by editi
     Filament::setCurrentPanel('owner');
 
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $otherUser = User::factory()->create();
     $ownFishery = Fishery::factory()->forUser($owner)->create();
     $foreignFishery = Fishery::factory()->forUser($otherUser)->create();
@@ -552,7 +561,7 @@ test('Owner can not create a sub-resource under a fishery he does not own.', fun
     Filament::setCurrentPanel('owner');
 
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $otherUser = User::factory()->create();
     $ownFishery = Fishery::factory()->forUser($owner)->create();
     $foreignFishery = Fishery::factory()->forUser($otherUser)->create();

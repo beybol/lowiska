@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DocumentChangeKind;
 use App\Enums\DocumentType;
+use App\Enums\PlatformAudience;
 use App\Services\FisheryDocuments;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -39,10 +40,11 @@ class Document extends Model
      * Pola zamrożone od dnia wejścia w życie. Rodzaj zmiany i data ogłoszenia należą do znaczenia prawnego
      * wersji (kogo i jak powiadomić), więc też są zamrożone (ADR-028 §2).
      */
-    public const LOCKED_FIELDS = ['type', 'locale', 'title', 'content', 'effective_from', 'change_kind', 'announced_on'];
+    public const LOCKED_FIELDS = ['type', 'audience', 'locale', 'title', 'content', 'effective_from', 'change_kind', 'announced_on'];
 
     protected $fillable = [
         'fishery_id',
+        'audience',
         'type',
         'locale',
         'title',
@@ -61,6 +63,7 @@ class Document extends Model
 
     protected $casts = [
         'type' => DocumentType::class,
+        'audience' => PlatformAudience::class,
         'change_kind' => DocumentChangeKind::class,
         'effective_from' => 'date',
         'announced_on' => 'date',

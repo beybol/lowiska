@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Enums\DocumentChangeKind;
 use App\Enums\DocumentStatus;
 use App\Enums\DocumentType;
+use App\Enums\PlatformAudience;
 use App\Filament\Resources\PlatformDocumentResource\Pages\CreatePlatformDocument;
 use App\Filament\Resources\PlatformDocumentResource\Pages\EditPlatformDocument;
 use App\Filament\Resources\PlatformDocumentResource\Pages\ListPlatformDocuments;
@@ -42,6 +43,9 @@ use Filament\Tables\Table;
  * językowymi — pilnuje tego MODEL, wyłączone pola formularza są tylko wygodą. Usunąć wolno wyłącznie
  * wersję zaplanowaną. Flaga „wymagany przy zakładaniu konta" jest edytowalna zawsze.
  *
+ * Adresat (zadanie 065, ADR-035): dokumenty dla wędkarzy albo dla łowisk — wersja obowiązująca liczy się osobno dla
+ * każdego adresata, a adresata nie zmienia się po utworzeniu wersji.
+ *
  * Treść wiążąca jest w języku wersji (`locale`); warianty w innych językach to tłumaczenia tej samej treści.
  */
 class PlatformDocumentResource extends Resource
@@ -60,6 +64,13 @@ class PlatformDocumentResource extends Resource
                 Section::make()
                     ->columns(2)
                     ->schema([
+                        Select::make('audience')
+                            ->label(__('For whom'))
+                            ->options(PlatformAudience::options())
+                            ->default(PlatformAudience::Angler->value)
+                            ->required()
+                            ->live()
+                            ->disabled(fn (?PlatformDocument $record): bool => $record instanceof PlatformDocument),
                         Select::make('type')
                             ->label(__('Document'))
                             ->options(DocumentType::options())
@@ -89,7 +100,12 @@ class PlatformDocumentResource extends Resource
                             // odrzuciłyby sam zapis flagi. Datę wersji obowiązującej chroni model.
                             ->rules(fn (?PlatformDocument $record, Get $get): array => $locked($record) ? [] : [
                                 new DocumentEffectiveDateIsAhead(null),
-                                new DocumentEffectiveDateIsFree(null, $record instanceof PlatformDocument ? $record->type : $get('type'), $record?->getKey()),
+                                new DocumentEffectiveDateIsFree(
+                                    null,
+                                    $record instanceof PlatformDocument ? $record->type : $get('type'),
+                                    $record?->getKey(),
+                                    $record instanceof PlatformDocument ? $record->audience : $get('audience'),
+                                ),
                             ]),
                         Select::make('change_kind')
                             ->label(__('Kind of change'))
@@ -147,6 +163,9 @@ class PlatformDocumentResource extends Resource
                 TextColumn::make('title')
                     ->label(__('Title'))
                     ->searchable(),
+                TextColumn::make('type')
+                    ->label(__('Document'))
+                    ->formatStateUsing(fn (DocumentType $state): string => $state->label()),
                 TextColumn::make('locale')
                     ->label(__('Binding language'))
                     ->formatStateUsing(fn (string $state): string => self::localeOptions()[$state] ?? $state),
@@ -165,9 +184,10 @@ class PlatformDocumentResource extends Resource
                     ->label(__('Required when creating an account'))
                     ->boolean(),
             ])
-            ->defaultGroup(Group::make('type')
-                ->label(__('Document'))
-                ->getTitleFromRecordUsing(fn (PlatformDocument $record): string => $record->type->label()))
+            // Grupa = adresat: wersje dla wędkarzy i dla łowisk to dwa osobne zestawy (ADR-035).
+            ->defaultGroup(Group::make('audience')
+                ->label(__('For whom'))
+                ->getTitleFromRecordUsing(fn (PlatformDocument $record): string => ($record->audience ?? PlatformAudience::Angler)->label()))
             ->recordActions([RowActions::menu([
                 EditAction::make(),
                 DeleteAction::make()

@@ -6,7 +6,7 @@ use App\Filament\Resources\FisheryResource;
 use App\Filament\Resources\FisheryResource\Pages\ManageSaleRules;
 use App\Models\User;
 use App\Models\WholeTermPeriod;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 use Tests\Support\StayFixtures;
@@ -151,7 +151,7 @@ test('an owner can not open the sale rules of a fishery he does not own', functi
     [$fishery] = StayFixtures::fisheryWithPosition();
 
     $intruder = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($intruder);
+    OrganizationProvisioner::forOwner($intruder);
     $this->actingAs($intruder);
 
     $this->get(FisheryResource::getUrl('sale-rules', ['record' => $fishery]))

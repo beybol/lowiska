@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AdditionalServiceResource\Pages;
 
+use App\Filament\Concerns\CreatesInFisheryContext;
 use App\Filament\Resources\AdditionalServiceResource;
 use App\Filament\Resources\FisheryResource\Pages\ManageAdditionalServices;
 use App\Models\AdditionalService;
@@ -12,11 +13,13 @@ use Filament\Resources\Pages\CreateRecord;
 
 class CreateAdditionalService extends CreateRecord
 {
+    use CreatesInFisheryContext;
+
     protected static string $resource = AdditionalServiceResource::class;
 
     public function mount(): void
     {
-        FisheryAccess::assertFisheryAccessOrAbort();
+        $this->rememberFisheryContext();
         parent::mount();
     }
 
@@ -68,7 +71,7 @@ class CreateAdditionalService extends CreateRecord
 
     public function getBreadcrumbs(): array
     {
-        $fisheryId = request()->get('fishery');
+        $fisheryId = $this->contextFisheryId;
 
         return FisheryNavigation::fisheryBreadcrumbs(
             $fisheryId,
@@ -82,7 +85,7 @@ class CreateAdditionalService extends CreateRecord
     {
         // Źródłem prawdy jest ZAPISANY rekord, nie parametr URL — przy właścicielu
         // dwóch łowisk rekord mógł wylądować w B, a przekierowanie prowadzić do A.
-        $fisheryId = $this->record->fishery_id ?? request()->get('fishery');
+        $fisheryId = $this->record->fishery_id ?? $this->contextFisheryId;
 
         return self::sectionUrl($fisheryId);
     }

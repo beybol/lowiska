@@ -4,7 +4,7 @@ Obowiązuje przy zmianach w `routes/**`, widokach Breeze i `resources/views/**` 
 `resources/views/filament/**` — w szczególności w portalu wędkarza (`resources/views/portal/**`,
 `app/Http/Controllers/Portal/**`, `App\Services\Portal*`).
 
-Zadania źródłowe: 029, 031, 032, 033, 034, 036, 037, 038, 040, 043, 046, 049, 055. Uzasadnienia: [ADR-020](../adr/ADR-020-tailwind-portalu-i-potok-zasobow.md)
+Zadania źródłowe: 029, 031, 032, 033, 034, 036, 037, 038, 040, 043, 046, 049, 055, 065. Uzasadnienia: [ADR-020](../adr/ADR-020-tailwind-portalu-i-potok-zasobow.md)
 (potok stylów), [ADR-021](../adr/ADR-021-schemat-adresow-portalu.md) (schemat adresów).
 Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 
@@ -253,18 +253,23 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 ## 7. Breeze po zadaniu 031
 
 - **Pulpitu Breeze (`/dashboard`) nie ma.** Po logowaniu, rejestracji, weryfikacji adresu i 2FA
-  użytkownik trafia do panelu — jedna reguła `PanelHome::urlFor()` ([`autoryzacja.md`](autoryzacja.md) §6).
+  administrator trafia do `/admin`, członek organizacji do `/owner`, konto wędkarza na stronę główną portalu —
+  jedna reguła `PanelHome::urlFor()` ([`autoryzacja.md`](autoryzacja.md) §6).
   `redirect()->intended()` zostaje: cel „zamierzony" nadal wygrywa. **Wyjątek: trwa łączenie konta z łowiskiem**
   (znacznik `AnglerLinkSession`, zadanie 049) — logowanie hasłem, Google, kod 2FA i rejestracja wracają na stronę
   łączenia (`PanelHome::redirectAfterSignIn()`, §8).
-- **Rejestracja (`/register`) i ekran zgód przed kontem z Google (`auth/consents`)** pokazują pola wymaganych
-  dokumentów Fisherya (`auth.partials.consents`); trasa zgód stoi PRZED `auth/{provider}`.
-- **`POST /register` ma `throttle:6,1`** (zadanie 055) — jak pozostałe trasy auth w `routes/auth.php`; rejestracja
-  w panelach ma własny limit Filamenta. Limity per IP liczą się po adresie z [`autoryzacja.md`](autoryzacja.md) §6.
-- **Regulamin i polityka prywatności portalu** pokazują wersję obowiązującą dokumentu Fisherya w języku
-  odwiedzającego (`PortalController::platformDocument()`, treść przez `Str::sanitizeHtml()`), bez niej —
-  „Treść w przygotowaniu".
-- `/` należy do portalu. Widoki logowania i profilu Breeze zostają do etapu 4 (konta wędkarzy).
+- **Rejestracja (`/register`) i ekran zgód przed kontem z Google (`auth/consents`) zakładają KONTO WĘDKARZA**
+  (bez roli, bez organizacji — zadanie 065) i pokazują pola wymaganych dokumentów Fisherya **dla wędkarzy**
+  (`auth.partials.consents`); trasa zgód stoi PRZED `auth/{provider}`. Ekrany Breeze nie linkują do rejestracji
+  łowiska (§10).
+- **`POST /register` ma `throttle:6,1`** (zadanie 055) — jak pozostałe trasy auth w `routes/auth.php` i zapis strony
+  „Załóż konto łowiska". Panele nie mają rejestracji (zadanie 065). Limity per IP liczą się po adresie z [`autoryzacja.md`](autoryzacja.md) §6.
+- **Regulamin i polityka prywatności portalu — dla wędkarzy (`terms`, `privacy`) i dla łowisk (`fishery-terms`,
+  `fishery-privacy`)** — pokazują wersję obowiązującą dokumentu Fisherya danego adresata w języku odwiedzającego
+  (`PortalController::platformDocument()`, treść przez `Str::sanitizeHtml()`), bez niej — „Treść w przygotowaniu".
+  Para (rodzaj, adresat) → strona: jeden dom, `PortalRoutes::platformDocumentPage()` (z niego korzysta też
+  `documentUrl()` w polach zgód).
+- `/` należy do portalu. Widoki logowania i profilu Breeze zostają do kont wędkarzy w portalu (zadanie 066).
 
 ## 8. Strony pod tokenem z maila o rezerwacji (zadanie 043)
 
@@ -313,3 +318,22 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 - Kalendarz portalu nie ma pamięci podręcznej fragmentów (fragment ma `Cache-Control: no-store`, §6) — zmiana
   rezerwacji jest widoczna od razu, bez unieważniania.
 
+
+## 10. Portal dla wędkarzy, rejestracja łowiska z landingu (zadanie 065)
+
+- **Nagłówek portalu jest dla wędkarzy**: „Łowiska", „Jak to działa", język, a dla gościa „Zaloguj się" (`login`)
+  i „Załóż konto" (`register` — konto wędkarza). **„Dla łowisk" żyje wyłącznie w stopce** (grupa „Dla łowisk":
+  landing, „Panel łowiska", „Regulamin dla łowisk"). Nie przywracaj go w nagłówku.
+- ⚠️ **Odnośnik do strony „Załóż konto łowiska" jest WYŁĄCZNIE na landingu „Dla łowisk"** (`for-fisheries`) —
+  nie w nagłówku, stopce, na ekranach Breeze ani w nawigacji Breeze. Landing ma sekcję „Jak przebiega rejestracja"
+  (dziś placeholder) i wezwanie „Załóż konto łowiska"; „Napisz do nas" zostaje jako wezwanie dodatkowe.
+- **Strona „Załóż konto łowiska"** (`PortalRoutes::FISHERY_REGISTRATION_PAGE`, `/pl/dla-lowisk/zaloz-konto`,
+  `/en/for-fisheries/create-account`; trzy segmenty — rejestrowana przed trasą łowiska) ma dwa stany:
+  gość — formularz nowego konta; zalogowany bez organizacji — potwierdzenie dla bieżącego konta. Konto
+  z organizacją trafia do `/owner`. Zgody — dokumenty Fisherya **dla łowisk**. Bez przycisków Google: nowe konto
+  Google powstaje w portalu jako konto wędkarza, a „Zaloguj się" (`…/zaloguj`, `…/sign-in`) zapisuje stronę jako
+  `url.intended` i po logowaniu (hasło, Google, 2FA) wraca na nią. Zapis: `throttle:6,1`, obie trasy `two_factor`.
+  Logika — `FisheryAccountRegistration`, nie kontroler. Po zapisie — kreator łowiska w `/owner`.
+- **Komunikat portalu z sesji** — `portal.partials.notice` (klucz `PanelHome::NOTICE`). Dziś jeden: konto bez
+  organizacji weszło na `/owner` → strona główna z „To konto nie ma dostępu do panelu łowiska" i odsyłaczem do
+  landingu.

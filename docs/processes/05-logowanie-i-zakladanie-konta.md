@@ -4,16 +4,25 @@
 
 **Logowanie.** Do konta wchodzi się adresem e-mail i hasłem albo przez Google. Po **każdym** logowaniu na adres
 konta przychodzi sześciocyfrowy kod (ważny 10 minut, pięć prób). Dopiero po jego wpisaniu użytkownik trafia do
-panelu — administrator do panelu administratora, pozostali do panelu łowiska. Wyjątek: jeśli wędkarz właśnie
-łączy rezerwację z kontem (proces 1), po logowaniu wraca na stronę łączenia.
+panelu — administrator do panelu administratora, członek organizacji (konto łowiska) do panelu łowiska, wędkarz
+na stronę główną portalu. Wyjątek: jeśli wędkarz właśnie łączy rezerwację z kontem (proces 1), po logowaniu wraca
+na stronę łączenia. Konto wędkarza, które wejdzie na adres panelu łowiska, wraca do portalu z informacją, jak
+założyć konto łowiska.
 
 **Google a istniejące konto.** Jeśli ktoś ma konto założone hasłem i zaloguje się przez Google na ten sam adres,
 system łączy oba sposoby logowania — ale tylko gdy Google **potwierdza** adres. Hasło dalej działa. Jedno konto
 może mieć jednego dostawcę logowania.
 
-**Zakładanie konta.** Konto zakłada wyłącznie sam użytkownik — formularzem, w panelu, przez Google albo
-z linku w mailu o rezerwacji. Za każdym razem musi **zaakceptować regulamin i zapoznać się z polityką
-prywatności Fisherya** (gdy Fisherya ma obowiązującą wersję). Przy Google zgody zaznacza się na osobnym ekranie
+**Zakładanie konta.** Konto zakłada wyłącznie sam użytkownik — formularzem w portalu, przez Google albo
+z linku w mailu o rezerwacji. Takie konto to **konto wędkarza**: bez dostępu do panelu łowiska. Za każdym razem
+musi **zaakceptować regulamin i zapoznać się z polityką prywatności Fisherya dla wędkarzy** (gdy Fisherya ma
+obowiązującą wersję).
+
+**Konto łowiska.** Powstaje na dwa sposoby. (1) Strona „Załóż konto łowiska", do której prowadzi wyłącznie landing
+„Dla łowisk" w stopce portalu: nowe konto albo — po zalogowaniu — istniejące konto wędkarza (zachowuje swoje
+rezerwacje i połączenia z łowiskami). Wymaga akceptacji **dokumentów Fisherya dla łowisk**; potem kreator łowiska.
+(2) Administrator nadaje dostęp wskazanemu kontu w panelu administratora. W obu przypadkach konto dostaje
+organizację i rolę właściciela — rola nie przychodzi z samą rejestracją ani logowaniem. Przy Google zgody zaznacza się na osobnym ekranie
 po powrocie od Google — konto powstaje dopiero potem. System zapisuje, kto, kiedy, gdzie i którą wersję
 (w którym języku) zaakceptował.
 
@@ -35,15 +44,18 @@ flowchart TD
     IN --> CODE["Kod na adres konta<br/>(10 min, 5 prób)"]
     CODE --> W{"Trwa łączenie rezerwacji<br/>z kontem?"}
     W -- "tak" --> LINK["Strona łączenia (proces 1)"]
-    W -- "nie" --> PANEL["Panel: administratora albo łowiska"]
+    W -- "nie" --> PANEL{"Kim jest konto?"}
+    PANEL -- "administrator" --> ADM["Panel administratora"]
+    PANEL -- "członek organizacji" --> OWN["Panel łowiska"]
+    PANEL -- "wędkarz" --> POR["Strona główna portalu"]
 ```
 
 ## Zakładanie konta
 
 ```mermaid
 flowchart TD
-    S{"Skąd?"} -- "formularz /register<br/>albo rejestracja w panelu" --> F["Dane + hasło + zgody Fisherya"]
-    S -- "Google (nowy adres)" --> GC["Ekran zgód Fisherya<br/>(dane z Google czekają)"]
+    S{"Skąd?"} -- "formularz /register" --> F["Dane + hasło + zgody Fisherya dla wędkarzy"]
+    S -- "Google (nowy adres)" --> GC["Ekran zgód Fisherya dla wędkarzy<br/>(dane z Google czekają)"]
     S -- "link z maila o rezerwacji" --> RL["Dane + hasło na adres z rezerwacji<br/>+ zgody Fisherya i łowiska"]
     F --> V{"Zgody zaznaczone?"}
     GC --> V
@@ -51,8 +63,24 @@ flowchart TD
     V -- "nie" --> FX["Konto nie powstaje,<br/>formularz pokazuje brakujące zgody"]
     V -- "tak" --> C["Konto + zapis akceptacji<br/>(kto, kiedy, gdzie, wersja, język)"]
     C --> R{"Skąd?"}
-    R -- "formularz / panel / Google" --> ROLE["Rola właściciela łowiska;<br/>kod logowania (Google) albo weryfikacja adresu"]
-    R -- "link z maila" --> ANG["Bez roli, adres już zweryfikowany;<br/>od razu połączone z łowiskiem"]
+    R -- "formularz / Google" --> ROLE["Konto wędkarza, bez roli;<br/>kod logowania (Google) albo weryfikacja adresu"]
+    R -- "link z maila" --> ANG["Konto wędkarza, adres już zweryfikowany;<br/>od razu połączone z łowiskiem"]
+```
+
+## Konto łowiska
+
+```mermaid
+flowchart TD
+    L["Landing „Dla łowisk”<br/>(link w stopce portalu)"] --> RP{"Strona „Załóż konto łowiska”<br/>— kto?"}
+    RP -- "gość" --> NF["Dane + hasło<br/>+ zgody Fisherya dla łowisk"]
+    RP -- "gość z kontem wędkarza" --> SI["Zaloguj się (hasło albo Google)<br/>→ powrót na stronę"]
+    SI --> CF
+    RP -- "zalogowany, bez organizacji" --> CF["Potwierdzenie dla konta<br/>+ zgody Fisherya dla łowisk"]
+    RP -- "zalogowany, z organizacją" --> OP["Panel łowiska"]
+    NF --> ORG["Organizacja + członkostwo + rola właściciela<br/>+ zapis zgód"]
+    CF --> ORG
+    ADM["Administrator: „Nadaj dostęp do panelu łowiska”"] --> ORG2["Organizacja + członkostwo + rola właściciela"]
+    ORG --> WZ["Kreator łowiska w panelu łowiska"]
 ```
 
 ## Dla zespołu
@@ -61,9 +89,11 @@ flowchart TD
 |---|---|---|
 | Kod 2FA, licznik prób | `TwoFactorController`, `TwoFactorMiddleware` | `autoryzacja.md` §6 |
 | Google i dowiązanie po adresie | `SocialAuthController` | ADR-019 |
-| Dokąd po logowaniu | `PanelHome::urlFor()` / `redirectAfterSignIn()` | zadanie 031, 049 R2 |
-| Zgody przy rejestracji | `RegisteredUserController`, `Filament\Pages\Auth\Register`, `SocialAuthController::consents*()` | ADR-028, zadanie 049 R3 |
+| Dokąd po logowaniu | `PanelHome::urlFor()` / `redirectAfterSignIn()` | zadanie 031, 049 R2, 065 R6 |
+| Wejście do panelu łowiska | `User::canAccessPanel()`, `OwnerPanelAuthenticate` | ADR-030 „Aktualizacja", zadanie 065 |
+| Zgody przy rejestracji | `RegisteredUserController`, `SocialAuthController::consents*()` (dla wędkarzy), `FisheryRegistrationController` (dla łowisk) | ADR-028, ADR-035, zadanie 049 R3 |
+| Konto łowiska | `FisheryAccountRegistration`, `OrganizationProvisioner::forOwner()`, `UserResource\GrantFisheryAccessAction` | zadanie 065 |
 | Konto z linku | `AnglerLinking::registerAndLink()` | ADR-024 akt. 2026-10-11 |
 | Rejestr zgód | `ConsentRegistry`, `consent_events` | ADR-028 |
 
-Konwencje: [`autoryzacja.md`](../conventions/autoryzacja.md) §6, [`strona-publiczna.md`](../conventions/strona-publiczna.md) §7.
+Konwencje: [`autoryzacja.md`](../conventions/autoryzacja.md) §6, [`strona-publiczna.md`](../conventions/strona-publiczna.md) §7, §10.

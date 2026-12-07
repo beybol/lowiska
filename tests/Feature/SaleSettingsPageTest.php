@@ -9,7 +9,7 @@ use App\Filament\Resources\FisheryResource\Pages\ManageSaleSettings;
 use App\Models\Fishery;
 use App\Models\SalePeriod;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -24,7 +24,7 @@ beforeEach(function () {
 function ownerWithFishery(): array
 {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     return [$owner, Fishery::factory()->forUser($owner)->create()];
 }

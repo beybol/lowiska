@@ -3,7 +3,6 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
-use App\Filament\Pages\Auth\Register;
 use App\Filament\Resources\AdditionalServiceResource;
 use App\Filament\Resources\AvailabilityBlockResource;
 use App\Filament\Resources\CompanyResource;
@@ -13,8 +12,8 @@ use App\Filament\Resources\PermitPurchaseResource;
 use App\Filament\Resources\PositionGroupResource;
 use App\Filament\Resources\PositionResource;
 use App\Filament\Resources\ReservationResource;
+use App\Http\Middleware\OwnerPanelAuthenticate;
 use App\Http\Middleware\TwoFactorMiddleware;
-use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -40,7 +39,7 @@ class OwnerPanelProvider extends PanelProvider
             ->id('owner')
             ->path('owner')
             ->login(Login::class)
-            ->registration(Register::class)
+            // Bez rejestracji (zadanie 065, R3): konto łowiska zakłada strona „Załóż konto łowiska" w portalu.
             ->emailVerification()
             ->brandName(__('Fisherya owner panel'))
             ->topNavigation()
@@ -100,7 +99,8 @@ class OwnerPanelProvider extends PanelProvider
                 TwoFactorMiddleware::class,
             ])
             ->authMiddleware([
-                Authenticate::class,
+                // Konto bez organizacji wraca do portalu zamiast dostać 403 (zadanie 065, R6).
+                OwnerPanelAuthenticate::class,
             ]);
     }
 }

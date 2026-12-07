@@ -81,3 +81,18 @@ w łowiskach i firmach znikają; rola członkostwa jest odrębna od roli Shielda
 
 ## Decyzja
 Decyzja: B
+
+## Aktualizacja (zadanie 065, 07.12.2026) — dostęp do panelu właściciela = członkostwo
+
+Do zadania 065 panel `/owner` wpuszczał każde konto, a rolę Shielda `owner` nadawały rejestracja i pierwsze logowanie
+przez Google. Od zadania 065 obowiązuje:
+
+- **Wejście do `/owner` rozstrzyga członkostwo w organizacji** (`User::organizationIds()` niepuste), a nie rola
+  Shielda. Rola mówi, co wolno robić w panelu, a członkostwo, czy konto w ogóle jest kontem łowiska. Przyszłe role
+  pracowników dochodzą jako kolejne role członkostwa i nie zmieniają kryterium wejścia.
+- **Rolę `owner` nadaje wyłącznie założenie członkostwa** (`OrganizationProvisioner`). Rejestracja i logowanie
+  w portalu tworzą konto wędkarza: bez roli i bez organizacji.
+- Konto może być naraz wędkarzem (relacje z łowiskami, ADR-024/034) i członkiem organizacji. To dwie niezależne rzeczy.
+
+Uzasadnienie: kryterium wiąże każdą przyszłą rolę w organizacji. Rola nadawana „przy okazji” logowania mieszała dwie
+grupy użytkowników (TODO-6). Decyzja autora zapisana w wymaganiach zadania 065.

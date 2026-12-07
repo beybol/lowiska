@@ -3,7 +3,6 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
-use App\Filament\Pages\Auth\Register;
 use App\Http\Middleware\TwoFactorMiddleware;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Http\Middleware\Authenticate;
@@ -35,7 +34,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login(Login::class)
-            ->registration(Register::class)
+            // Bez rejestracji (zadanie 065, R3): konto zakłada się w portalu.
             ->emailVerification()
             // ⚠️ Pasek boczny panelu administratora da się zwinąć, bo sub-nawigacja
             // rekordu (`FisheryResource::getSubNavigationPosition()`) jest po lewej —

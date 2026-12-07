@@ -8,6 +8,7 @@ use App\Enums\ConsentDecision;
 use App\Enums\ConsentKind;
 use App\Enums\ConsentSender;
 use App\Enums\DocumentType;
+use App\Enums\PlatformAudience;
 use App\Models\ConsentEvent;
 use App\Models\Document;
 use App\Models\Fishery;
@@ -32,13 +33,16 @@ use Carbon\CarbonImmutable;
 final class ConsentRegistry
 {
     /**
+     * Wymagane przy zakładaniu konta dokumenty Fisherya danego adresata (zadanie 065, ADR-035): wędkarza — rejestracja
+     * w portalu, Google, konto z linku łowiska; łowiska — „Załóż konto łowiska".
+     *
      * @return list<Document>
      */
-    public function requiredPlatformDocuments(): array
+    public function requiredPlatformDocuments(PlatformAudience $audience = PlatformAudience::Angler): array
     {
         $documents = new PlatformDocuments;
 
-        return $this->required(fn (DocumentType $type): ?Document => $documents->current($type));
+        return $this->required(fn (DocumentType $type): ?Document => $documents->current($type, $audience));
     }
 
     /**

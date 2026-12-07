@@ -21,7 +21,7 @@ use App\Models\Position;
 use App\Models\User;
 use App\Rules\PermitsRequirableInFishery;
 use App\Services\AdditionalServiceSync;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\PositionServices;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -120,7 +120,7 @@ test('the value rule rejects a permit of another fishery and a hidden one, also 
     [$fishery] = permitServiceFishery();
     $service = AdditionalService::factory()->create(['fishery_id' => $fishery->id, 'is_active' => true]);
     $foreignOwner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($foreignOwner);
+    OrganizationProvisioner::forOwner($foreignOwner);
     $foreign = servicePermit(Fishery::factory()->forUser($foreignOwner)->create(), 'Cudze');
     $past = servicePermit($fishery, 'Open RC 2025', '2025-01-01', '2025-12-31');
 

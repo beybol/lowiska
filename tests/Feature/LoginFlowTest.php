@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\Auth\Login;
 use App\Models\User;
 use App\Notifications\SendTwoFactorCode;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Support\Facades\Event;
@@ -38,7 +38,7 @@ test('panel login starts the second factor and remembers the panel it came from'
     Notification::fake();
     $user = $panel === 'admin' ? test()->createSuperAdmin() : User::factory()->create();
     if ($panel === 'owner') {
-        OwnerRoleProvisioner::addOwnerRole($user);
+        OrganizationProvisioner::forOwner($user);
     }
     Filament::setCurrentPanel($panel);
 

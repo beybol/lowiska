@@ -56,7 +56,7 @@ function googleCallback()
     return test()->get(route('social.callback', ['provider' => 'google']));
 }
 
-test('a new address creates an owner account signed in with Google, without a known password', function () {
+test('a new address creates an angler account signed in with Google, without a known password', function () {
     fakeGoogle('nowy@example.com');
 
     googleCallback()->assertRedirect(route('verify.index'));
@@ -67,7 +67,9 @@ test('a new address creates an owner account signed in with Google, without a kn
         ->and($user->provider_id)->toBe('google-123')
         ->and($user->has_password)->toBeFalse()
         ->and($user->email_verified_at)->not->toBeNull()
-        ->and($user->hasRole('owner'))->toBeTrue()
+        // Konto wędkarza — bez roli i bez organizacji (zadanie 065).
+        ->and($user->hasRole('owner'))->toBeFalse()
+        ->and($user->hasOrganization())->toBeFalse()
         ->and(SignInMethod::of($user))->toBe(SignInMethod::Provider);
 
     Notification::assertSentTo($user, SendTwoFactorCode::class);

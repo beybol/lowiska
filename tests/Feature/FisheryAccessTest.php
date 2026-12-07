@@ -12,7 +12,7 @@ use App\Models\Position;
 use App\Models\User;
 use App\Services\FisheryAccess;
 use App\Services\FisheryNavigation;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -31,7 +31,7 @@ beforeEach(function () {
 
 test('gate returns the verified id for a fishery the user owns', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
@@ -42,7 +42,7 @@ test('gate returns the verified id for a fishery the user owns', function () {
 
 test('gate aborts for a fishery owned by somebody else', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     $foreign = Fishery::factory()->forUser(User::factory()->create())->create();
 
@@ -52,7 +52,7 @@ test('gate aborts for a fishery owned by somebody else', function () {
 
 test('gate aborts for missing and non-numeric identifiers', function (mixed $value) {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     expect(fn () => FisheryAccess::assertFisheryAccessOrAbort($value))
@@ -61,7 +61,7 @@ test('gate aborts for missing and non-numeric identifiers', function (mixed $val
 
 test('forceVerifiedFishery rewrites the submitted fishery id through the gate', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     $own = Fishery::factory()->forUser($owner)->create();
     $foreign = Fishery::factory()->forUser(User::factory()->create())->create();
@@ -75,7 +75,7 @@ test('forceVerifiedFishery rewrites the submitted fishery id through the gate', 
 
 test('scopeToOwnedFisheries hides records of other owners', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     $own = Position::factory()->create([
@@ -111,7 +111,7 @@ test('scopeToOwnedFisheries does not narrow anything in the admin panel', functi
 
 test('section url points at the page of that section', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
@@ -127,7 +127,7 @@ test('section url points at the page of that section', function () {
 
 test('hub url is null when the fishery cannot be resolved', function (mixed $value) {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     expect(FisheryNavigation::fisheryHubUrl($value, ManagePositions::class))->toBeNull();
@@ -135,7 +135,7 @@ test('hub url is null when the fishery cannot be resolved', function (mixed $val
 
 test('section url falls back to the standalone list when there is no fishery', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     expect(FisheryNavigation::fisherySectionUrl(PositionResource::class, ManagePositions::class, null))
@@ -144,7 +144,7 @@ test('section url falls back to the standalone list when there is no fishery', f
 
 test('breadcrumbs link back to the fisheries list and to the fishery hub', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     $fishery = Fishery::factory()->forUser($owner)->create(['name' => 'Lowisko Okruszkowe']);
 
@@ -158,7 +158,7 @@ test('breadcrumbs link back to the fisheries list and to the fishery hub', funct
 
 test('breadcrumbs drop the fishery level when there is no fishery', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     expect(FisheryNavigation::fisheryBreadcrumbs(null, 'Stanowiska'))
@@ -172,7 +172,7 @@ test('breadcrumbs never reveal the name of a fishery owned by somebody else', fu
     // okruszki i zwracał nazwę cudzego łowiska wraz z linkiem do jego huba,
     // pozwalając enumerować katalog po ID (audyt bezpieczeństwa, zadanie 012).
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     $foreign = Fishery::factory()
@@ -190,9 +190,9 @@ test('owner policies deny records belonging to another owner', function () {
     // ⚠️ Rola `owner` ma PEŁNY zestaw `*:fishery` i `*:company`, więc samo `can()`
     // przepuszczało cudzy rekord — polityka musi sprawdzić właściciela na rekordzie.
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $other = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($other);
+    OrganizationProvisioner::forOwner($other);
     $this->actingAs($owner);
 
     $ownFishery = Fishery::factory()->forUser($owner)->create();
@@ -211,7 +211,7 @@ test('owner policies deny records belonging to another owner', function () {
 test('admin keeps full access even when he also holds the owner role', function () {
     // Administrator bywa jednocześnie właścicielem — zawężenie nie może go dotyczyć.
     $admin = $this->createSuperAdmin();
-    OwnerRoleProvisioner::addOwnerRole($admin);
+    OrganizationProvisioner::forOwner($admin);
     $this->actingAs($admin);
 
     $foreignFishery = Fishery::factory()->forUser(User::factory()->create())->create();
@@ -232,9 +232,9 @@ test('admin keeps full access even when he also holds the owner role', function 
  */
 test('the fishery cache never serves one owner the record of another', function () {
     $first = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($first);
+    OrganizationProvisioner::forOwner($first);
     $second = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($second);
+    OrganizationProvisioner::forOwner($second);
 
     $fishery = Fishery::factory()->forUser($first)->create();
 
@@ -257,7 +257,7 @@ test('the fishery cache never serves one owner the record of another', function 
  */
 test('the unscoped variant is deliberate and does not share a cache entry with the scoped one', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $foreign = Fishery::factory()->forUser(User::factory()->create())->create();
 
     $this->actingAs($owner);
@@ -277,7 +277,7 @@ test('the unscoped variant is deliberate and does not share a cache entry with t
  */
 test('the fishery cache never serves one fishery in place of another', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $first = Fishery::factory()->forUser($owner)->create();
     $second = Fishery::factory()->forUser($owner)->create();
 

@@ -8,7 +8,7 @@ use App\Filament\Resources\FisheryResource;
 use App\Filament\Resources\FisheryResource\Pages\ManagePricing;
 use App\Models\PriceRule;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\PricingConfigurationAudit;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -303,7 +303,7 @@ test('an owner can not open the pricing of a fishery he does not own', function 
     [$fishery] = StayFixtures::fisheryWithPosition();
 
     $intruder = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($intruder);
+    OrganizationProvisioner::forOwner($intruder);
     $this->actingAs($intruder);
 
     $this->get(FisheryResource::getUrl('pricing', ['record' => $fishery]))

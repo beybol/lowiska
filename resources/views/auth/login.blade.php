@@ -49,6 +49,4 @@
     <div class="mt-6">
         <x-social-auth-buttons type="login" />
     </div>
-
-    <x-create-fishery-link />
 </x-guest-layout>

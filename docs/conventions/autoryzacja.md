@@ -2,7 +2,7 @@
 
 Obowiązuje przy zmianach w `app/Policies/**`, rolach i uprawnieniach Shielda, `User`.
 
-Zadania źródłowe: 008, 009, 012, 013, 015, 021, 025, 030, 031, 054, 056, 057; security-review 2026-09-20.
+Zadania źródłowe: 008, 009, 012, 013, 015, 021, 025, 030, 031, 054, 056, 057, 065; security-review 2026-09-20.
 
 ---
 
@@ -207,15 +207,16 @@ Pozwolenie należy do **organizacji** (`organization_id`) i obejmuje **zakres** 
 Polityka `LongTermPermitPolicy` sprawdza organizację pozwolenia (`belongsToOrganization($permit->organization_id)`).
 Testy: `LongTermPermitResourceTest`.
 
-### Rola nadawana przy zakładaniu konta, uprawnienia definiowane osobno
+### Rola nadawana z członkostwem, uprawnienia definiowane osobno
 
-⚠️ **`OwnerRoleProvisioner::addOwnerRole()` NIE ustawia uprawnień roli.** Wołają je ścieżki
-rejestracji i logowania, czyli obsługa żądania nieuprzywilejowanego użytkownika — a wcześniej
-metoda kończyła się `syncPermissions()`. Skutkowało to tym, że dowolny użytkownik jednym
-żądaniem przywracał uprawnienia globalnej roli `owner` do literałów z kodu, kasując zmiany
-administratora, a rola odebrana komuś wracała przy następnym logowaniu przez Google.
-Uprawnienia ustawia `provisionRole()` — wołane z bootstrapu, gdy roli **jeszcze nie ma**.
-⚠️ **Logowanie społecznościowe nadaje rolę wyłącznie pod `wasRecentlyCreated`.**
+- **Rolę `owner` nadaje wyłącznie założenie członkostwa w organizacji** — `OrganizationProvisioner::forOwner()`
+  woła `OwnerRoleProvisioner::addOwnerRole()` w tej samej transakcji (zadanie 065, ADR-030 „Aktualizacja").
+  Rejestracja (`/register`), logowanie i nowe konto Google tworzą **konto wędkarza** — bez roli i bez organizacji.
+  Nie dopisuj `addOwnerRole()` w innym miejscu.
+- ⚠️ **`addOwnerRole()` NIE ustawia uprawnień roli.** Woła je obsługa żądania nieuprzywilejowanego użytkownika
+  (strona „Załóż konto łowiska"), a wcześniej metoda kończyła się `syncPermissions()` — dowolny użytkownik jednym
+  żądaniem przywracał uprawnienia globalnej roli `owner` do literałów z kodu, kasując zmiany administratora.
+  Uprawnienia ustawia `provisionRole()` — wołane z bootstrapu, gdy roli **jeszcze nie ma**.
 
 ### Inline editable columns
 
@@ -350,7 +351,7 @@ powierzchnia mass-assignment; zapis wyłącznie przez `forceFill`. Kontroler:
     (`has_password = false`), komunikat na ekranie 2FA o ustawieniu hasła przez reset;
 - odmawia, gdy adres ma już **innego** dostawcę;
 - zapisuje dowiązanie w dzienniku zmian **z nazwą dostawcy, bez `provider_id`**;
-- nadaje rolę `owner` wyłącznie przy zakładaniu konta.
+- **nie nadaje żadnej roli** — nowe konto to konto wędkarza (zadanie 065).
 
 ⚠️ **Dowiązanie po adresie jest bezpieczne wyłącznie dzięki TRZEM warunkom naraz** (ADR-019):
 jawne potwierdzenie adresu u dostawcy, `->emailVerification()` w **obu** panelach (konto
@@ -368,9 +369,10 @@ dowiązują się na tych samych zasadach.
 ⚠️ **2FA obowiązuje na tej ścieżce tak samo jak przy haśle** — `TwoFactorMiddleware` nie wyłapie
 braku, bo pusty kod traktuje jako „brak oczekującego wyzwania".
 
-- **Dokąd po logowaniu — jedna reguła: `PanelHome::urlFor()`** (zadanie 031). Pulpitu Breeze nie ma;
+- **Dokąd po logowaniu — jedna reguła: `PanelHome::urlFor()`** (zadania 031, 065). Pulpitu Breeze nie ma;
   po logowaniu hasłem, rejestracji, weryfikacji adresu, potwierdzeniu hasła, logowaniu Google i 2FA
-  z ekranu Breeze konto z `is_admin` trafia do `/admin`, pozostałe do `/owner`. Ścieżki startujące
+  z ekranu Breeze konto z `is_admin` trafia do `/admin`, członek organizacji do `/owner`, pozostałe konta
+  (wędkarze) na stronę główną portalu. Ścieżki startujące
   z paneli (`two_factor_source` = panel) wracają do swojego panelu jak dotąd. `redirect()->intended()`
   zostaje wszędzie, gdzie było. Nie wpisuj adresu panelu w kontrolerze — to drugi literał tej reguły.
 
@@ -383,18 +385,25 @@ braku, bo pusty kod traktuje jako „brak oczekującego wyzwania".
   z prośby — nigdy z żądania — `email_verified_at` (kliknięcie zweryfikowało skrzynkę) i **żadnej roli**.
   Losowe hasło (`has_password = false`) ustawia wyłącznie `SocialAuthController` (pilnuje tego test
   w `AccountLinkingConsentsTest`).
-- ⚠️ **Konto nie powstaje bez wymaganych dokumentów Fisherya** (049, ADR-028): `/register`, rejestracja w obu
-  panelach (`App\Filament\Pages\Auth\Register`) i nowe konto przez Google pytają o obowiązujące wersje
-  z `ConsentRegistry::requiredPlatformDocuments()`. Przy Google dane od dostawcy czekają w sesji, a konto zakłada
+- ⚠️ **Konto nie powstaje bez wymaganych dokumentów Fisherya** (049, ADR-028): `/register`, nowe konto przez
+  Google i konto z linku łowiska pytają o obowiązujące wersje dokumentów **dla wędkarzy**
+  (`ConsentRegistry::requiredPlatformDocuments()`), strona „Załóż konto łowiska" — o dokumenty **dla łowisk**
+  (`requiredPlatformDocuments(PlatformAudience::Fishery)`, kontekst zgody `FisheryRegistration`, ADR-035).
+  Panele nie mają rejestracji (zadanie 065). Przy Google dane od dostawcy czekają w sesji, a konto zakłada
   ekran zgód (`social.consents`) — także gdy nowy użytkownik kliknął Google na stronie logowania. Brak wersji
   obowiązującej = brak pola.
 - ⚠️ **Strona łączenia konta ma middleware `two_factor`** — sesja z nieprzepisanym kodem 2FA nie połączy konta.
   Powrót po logowaniu na stronę łączenia: znacznik w sesji (`AnglerLinkSession`, hash tokenu), sprawdzany przez
   `PanelHome::redirectAfterSignIn()` i `TwoFactorController` (R2).
-- ⚠️ Znane ograniczenie do etapu 4: panel właściciela wpuszcza każde konto (`User::canAccessPanel()`), a
-  logowanie nadaje rolę `owner` — wędkarz, który zaloguje się do `/owner`, zostaje właścicielem jak przy
-  otwartej samorejestracji. Rozdzielenie kont wędkarza i właściciela to etap 4
-  (`docs/project/DECYZJE-I-TODO-BIZNESOWE.md`, TODO-6).
+- ⚠️ **Wejście do panelu: `User::canAccessPanel()`** (zadanie 065) — `/admin`: `is_admin`; `/owner`: członkostwo
+  w organizacji (`hasOrganization()`), także dla administratora; nieznany panel — odmowa. Sama rola `owner` panelu
+  nie otwiera. Konto bez organizacji na `/owner` dostaje przekierowanie do portalu z komunikatem
+  (`OwnerPanelAuthenticate`, `PanelHome::withoutFisheryAccess()`), a logowanie na `/owner/login` je przepuszcza
+  (`Login::isUserAllowedToAccessPanel()`), żeby nie dostało mylącego „nieprawidłowe dane". `/admin/login` zostaje
+  ścisłe. Reguła dostępu zostaje w `canAccessPanel()` — middleware zmienia tylko odpowiedź na odmowę.
+- **Konto łowiska zakłada** strona „Załóż konto łowiska" (`FisheryRegistrationController`, `FisheryAccountRegistration`
+  — gość albo zalogowane konto wędkarza, które zachowuje relacje z łowiskami) albo administrator akcją „Nadaj dostęp
+  do panelu łowiska" w `UserResource` (`update` na koncie). Obie drogi przez `OrganizationProvisioner::forOwner()`.
 
 - ⚠️ **Token prośby o powiązanie jest związany z adresem z chwili wysyłki** (`fishery_anglers.link_email`,
   zadanie 047 D2): link działa tylko, gdy adres relacji (efektywny) jest wciąż tym, na który poszedł mail.
@@ -442,7 +451,9 @@ Zadania źródłowe: 012, 028, 043, 047, 049, 055; security-review 2026-09-20.
   - Wynik jest pamiętany na instancji `User` (polityka pyta o każdy wiersz tabeli). Kod zakładający członkostwo
     woła `forgetOrganizationIds()` — robi to `OrganizationProvisioner`.
 - **Rola członkostwa i rola Shielda `owner` to dwa pojęcia**: Shield mówi, co wolno robić w panelu, członkostwo —
-  czyje dane. Polityka zasobu właściciela sprawdza oba: `hasRole('owner')` **i** organizację rekordu.
+  czyje dane **i czy konto w ogóle wchodzi do `/owner`** (zadanie 065). Polityka zasobu właściciela sprawdza oba:
+  `hasRole('owner')` **i** organizację rekordu. Rolę nadaje wyłącznie założenie członkostwa (§4, „Rola nadawana
+  z członkostwem").
 - **Organizację wyznacza i zakłada wyłącznie `OrganizationProvisioner::forOwner()`** — jedyne miejsce, które zakłada
   „konto ma najwyżej jedną organizację". Firmie przypisuje ją `CompanyResource::assignOrganization()` (oba panele
   i gałąź „nowa firma" kreatora): poza panelem admina — organizacja zalogowanego (pyta `! isAdminPanel()`), w `/admin`

@@ -15,7 +15,7 @@ use App\Models\Position;
 use App\Models\PositionAttribute;
 use App\Models\PositionAttributeOption;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\PositionAttributeWriter;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Schema;
@@ -60,7 +60,7 @@ test('creating an attribute redirects to the list, not to the edit view', functi
 
 test('an owner can not manage the shared dictionary', function () {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     Filament::setCurrentPanel('admin');
 
     // ⚠️ Słownik jest wspólny dla portalu i to jest warunek, pod którym filtrowanie
@@ -112,7 +112,7 @@ test('deleting an attribute takes its options with it', function () {
 
 test('a new dictionary entry shows up in the position form without any code change', function () {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     $attribute = PositionAttribute::factory()->create(['name' => 'Pomost']);
 
@@ -128,7 +128,7 @@ test('a new dictionary entry shows up in the position form without any code chan
 
 test('a position saves with its attribute values from the form', function () {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     $flag = PositionAttribute::factory()->create(['name' => 'Pomost']);
     $number = PositionAttribute::factory()->number('m')->create(['name' => 'Do parkingu']);
@@ -159,7 +159,7 @@ test('a position saves with its attribute values from the form', function () {
 
 test('a position without max anglers is rejected', function () {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     Filament::setCurrentPanel('owner');
@@ -177,7 +177,7 @@ test('a position without max anglers is rejected', function () {
 
 test('max people lower than max anglers is rejected', function () {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     Filament::setCurrentPanel('owner');
@@ -197,7 +197,7 @@ test('max people lower than max anglers is rejected', function () {
 
 test('max people may be left empty', function () {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     Filament::setCurrentPanel('owner');
@@ -233,7 +233,7 @@ test('the dictionary list is reachable for an administrator', function () {
  */
 test('soft deleting an attribute does not break the position form', function () {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     $kept = PositionAttribute::factory()->create(['name' => 'Pomost']);
@@ -318,7 +318,7 @@ test('the yes/no values are translated into Polish', function () {
  */
 test('a no value survives reopening and saving the position form', function () {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     $attribute = PositionAttribute::factory()->create(['name' => 'Pomost']);
 

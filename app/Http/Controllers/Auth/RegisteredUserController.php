@@ -7,7 +7,6 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\ConsentRegistry;
 use App\Services\DictionaryOptions;
-use App\Services\OwnerRoleProvisioner;
 use App\Services\PanelHome;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -64,7 +63,8 @@ class RegisteredUserController extends Controller
             return $user;
         });
 
-        OwnerRoleProvisioner::addOwnerRole($user);
+        // Konto wędkarza — bez roli i bez organizacji (zadanie 065). Konto łowiska zakłada
+        // `FisheryRegistrationController`.
         event(new Registered($user));
 
         Auth::login($user);

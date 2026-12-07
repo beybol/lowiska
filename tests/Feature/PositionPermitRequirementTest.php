@@ -14,7 +14,7 @@ use App\Models\LongTermPermit;
 use App\Models\Position;
 use App\Models\User;
 use App\Rules\PermitsRequirableInFishery;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\PositionPermitRequirement;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -40,7 +40,7 @@ beforeEach(function () {
 function requirementOwner(): array
 {
     $owner = User::factory()->create(['name' => 'Wlasciciel Wymogu']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
     $position = Position::factory()->create(['fishery_id' => $fishery->id, 'name' => 'Stanowisko 1', 'max_anglers' => 2]);
 
@@ -158,7 +158,7 @@ test('an owner sets the requirement on a new position and on edit, with a log en
 test('the value rule rejects a permit of another fishery and a hidden one, also with tampered state', function () {
     [, $fishery, $position] = requirementOwner();
     $foreignOwner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($foreignOwner);
+    OrganizationProvisioner::forOwner($foreignOwner);
     $foreignFishery = Fishery::factory()->forUser($foreignOwner)->create();
     $foreign = seasonPermit($foreignFishery, 'Cudze', '2027-01-01', '2027-12-31');
     $past = seasonPermit($fishery, 'Roczne 2026', '2026-01-01', '2026-12-31');
@@ -258,7 +258,7 @@ test('the bulk require skips hidden permits, foreign permits and positions the u
     $current = seasonPermit($fishery, 'Roczne 2027', '2027-01-01', '2027-12-31');
 
     $foreignOwner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($foreignOwner);
+    OrganizationProvisioner::forOwner($foreignOwner);
     $foreignFishery = Fishery::factory()->forUser($foreignOwner)->create();
     $foreignPosition = Position::factory()->create(['fishery_id' => $foreignFishery->id]);
     $foreignPermit = seasonPermit($foreignFishery, 'Cudze', '2027-01-01', '2027-12-31');

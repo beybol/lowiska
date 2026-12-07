@@ -16,7 +16,7 @@ use App\Models\User;
 use App\Services\AnglerDetails;
 use App\Services\Booking\CancellationRequest;
 use App\Services\Booking\ReservationBooking;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Filament\Tables\Enums\RecordActionsPosition;
@@ -86,7 +86,7 @@ test('the page sits right after reservations and their to-contact list in both p
     $this->get(route(ManageAnglers::getRouteName(), ['record' => $fishery]))->assertOk();
 
     $stranger = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($stranger);
+    OrganizationProvisioner::forOwner($stranger);
     $this->actingAs($stranger);
     $this->get(route(ManageAnglers::getRouteName(), ['record' => $fishery]))->assertNotFound();
 

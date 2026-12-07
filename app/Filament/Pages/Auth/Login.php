@@ -8,6 +8,7 @@ use App\Services\SharedFormComponents;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Facades\Filament;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\RateLimiter;
@@ -20,6 +21,21 @@ class Login extends \Filament\Auth\Pages\Login
             ...parent::getFormActions(),
             ...SharedFormComponents::getSocialAuthActions('login'),
         ];
+    }
+
+    /**
+     * Logowanie na `/owner` przepuszcza konto bez organizacji (zadanie 065, R6): po 2FA trafia ono do portalu
+     * z komunikatem (`OwnerPanelAuthenticate`), zamiast dostać mylące „nieprawidłowe dane logowania". Sesja jest ta
+     * sama co po logowaniu w portalu, a wejście do panelu i tak rozstrzyga `User::canAccessPanel()`.
+     * `/admin` zostaje ścisłe — konto bez `is_admin` nie loguje się tam wcale.
+     */
+    protected function isUserAllowedToAccessPanel(Authenticatable $user): bool
+    {
+        if (Filament::getCurrentOrDefaultPanel()->getId() === 'owner') {
+            return true;
+        }
+
+        return parent::isUserAllowedToAccessPanel($user);
     }
 
     /** Lustro `rateLimit(5)` z `Filament\Auth\Pages\Login::authenticate()` — limit prób z jednego IP. */

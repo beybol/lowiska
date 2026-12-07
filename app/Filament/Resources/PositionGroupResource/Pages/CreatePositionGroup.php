@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PositionGroupResource\Pages;
 
+use App\Filament\Concerns\CreatesInFisheryContext;
 use App\Filament\Resources\FisheryResource\Pages\ManagePositionGroups;
 use App\Filament\Resources\PositionGroupResource;
 use App\Services\FisheryAccess;
@@ -10,6 +11,8 @@ use Filament\Resources\Pages\CreateRecord;
 
 class CreatePositionGroup extends CreateRecord
 {
+    use CreatesInFisheryContext;
+
     protected static string $resource = PositionGroupResource::class;
 
     /**
@@ -23,7 +26,7 @@ class CreatePositionGroup extends CreateRecord
 
     public function mount(): void
     {
-        FisheryAccess::assertFisheryAccessOrAbort();
+        $this->rememberFisheryContext();
         parent::mount();
     }
 
@@ -34,7 +37,7 @@ class CreatePositionGroup extends CreateRecord
 
     public function getBreadcrumbs(): array
     {
-        $fisheryId = request()->get('fishery');
+        $fisheryId = $this->contextFisheryId;
 
         return FisheryNavigation::fisheryBreadcrumbs(
             $fisheryId,
@@ -47,7 +50,7 @@ class CreatePositionGroup extends CreateRecord
     public function getRedirectUrl(): string
     {
         // Źródłem prawdy jest ZAPISANY rekord, nie parametr URL.
-        $fisheryId = $this->record->fishery_id ?? request()->get('fishery');
+        $fisheryId = $this->record->fishery_id ?? $this->contextFisheryId;
 
         return self::sectionUrl($fisheryId);
     }

@@ -23,11 +23,22 @@ zapisują się osobno i nie trzeba wypełniać wszystkiego za jednym razem.
 założone hasłem, możesz wejść na nie także przez Google — wystarczy, że to ten sam adres, a Google
 go potwierdza; hasło dalej działa. Po każdym logowaniu dostajesz na adres konta kod weryfikacyjny.
 Po wpisaniu kodu trafiasz prosto do panelu łowiska (administrator — do panelu administratora).
+Do panelu łowiska wchodzi tylko **konto łowiska**. Konto wędkarza po zalogowaniu trafia na stronę główną
+portalu, a próba wejścia do panelu kończy się komunikatem „To konto nie ma dostępu do panelu łowiska”
+z odnośnikiem do strony „Dla łowisk”.
 
-**Rejestracja.** Zakładając konto — formularzem albo przez Google — zaznaczasz akceptację regulaminu
-i zapoznanie się z polityką prywatności Fisherya. Bez tego konto nie powstanie; przy Google ekran zgód
-pojawia się po powrocie od Google, zanim konto zostanie założone. Pola pojawiają się, gdy Fisherya ma
-obowiązującą wersję dokumentu.
+**Rejestracja łowiska.** Konto łowiska zakładasz na stronie „Załóż konto łowiska”. Prowadzi do niej przycisk
+na stronie **„Dla łowisk”** (odnośnik w stopce portalu). Przycisk „Załóż konto” w nagłówku portalu zakłada konto
+**wędkarza**. Na stronie „Załóż konto łowiska” podajesz dane i hasło albo — jeśli masz już konto wędkarza —
+logujesz się (także przez Google) i potwierdzasz, że to konto ma stać się kontem łowiska. Konto zachowuje wtedy
+swoje rezerwacje. W obu przypadkach zaznaczasz akceptację **dokumentów Fisherya dla łowisk**; bez tego konto
+łowiska nie powstanie. Potem przechodzisz od razu do kreatora łowiska. Dostęp do panelu łowiska może też nadać
+administrator.
+
+**Rejestracja wędkarza.** Zakładając konto w portalu — formularzem albo przez Google — wędkarz zaznacza
+akceptację regulaminu i zapoznanie się z polityką prywatności Fisherya **dla wędkarzy**. Bez tego konto
+nie powstanie; przy Google ekran zgód pojawia się po powrocie od Google, zanim konto zostanie założone. Pola
+pojawiają się, gdy Fisherya ma obowiązującą wersję dokumentu.
 
 ## 2. Kolejność wprowadzania danych
 
@@ -732,12 +743,16 @@ w podglądzie. Typ porządkuje listę i podpowiada, ale nie ogranicza wyboru. We
 regulaminu jest oznaczony jako wymagający weryfikacji prawnej.
 
 **Dokumenty Fisherya.** Tu prowadzisz wersje **regulaminu** i **polityki prywatności portalu** — tych,
-które akceptuje każdy zakładający konto. Zasady wersji są takie jak u łowisk: data wejścia w życie
+które akceptuje każdy zakładający konto. Każda wersja ma pole **„Dla kogo”**: **dla wędkarzy** (akceptuje je
+każdy zakładający konto w portalu) albo **dla łowisk** (akceptuje je zakładający konto łowiska). Ustawiasz je przy
+tworzeniu wersji i potem już go nie zmienisz. Wersje obowiązują osobno dla każdego adresata, a lista grupuje je
+według adresata. Zasady wersji są takie jak u łowisk: data wejścia w życie
 najwcześniej jutro, od północy (czasu polskiego) wersja obowiązuje i nie da się jej zmienić ani usunąć.
 Każda wersja ma **język wiążący**, a obok niego możesz dodać **wersje językowe** (tłumaczenia tej samej
 treści) — odwiedzający widzi wersję w swoim języku, a system zapisuje, którą zaakceptował. Ustawiasz
 też **rodzaj zmiany** i **datę ogłoszenia**. Przełącznik **„wymagany przy zakładaniu konta"** zmienisz
-zawsze. Obowiązująca wersja pokazuje się na stronach „Regulamin" i „Polityka prywatności" portalu.
+zawsze. Obowiązująca wersja pokazuje się na stronach „Regulamin" i „Polityka prywatności" portalu, a wersje dla
+łowisk — na stronach „Regulamin dla łowisk" i „Polityka prywatności dla łowisk".
 
 ## 19. Cechy stanowisk
 
@@ -795,7 +810,10 @@ wymagająca migracji danych, a nie porządek do zrobienia przy okazji.
 Grupa **Dostępy** zbiera konta i uprawnienia.
 
 - **Użytkownicy** — konta w portalu. Konto oznaczone jako administracyjne dostaje wstęp do panelu
-  administratora i komplet jego uprawnień; pozostałe logują się do panelu właściciela. Kolumna
+  administratora i komplet jego uprawnień. Do panelu łowiska wchodzą wyłącznie konta łowisk. Kontu wędkarza
+  dostęp nadajesz akcją **„Nadaj dostęp do panelu łowiska”** na liście albo na ekranie konta. Konto dostaje
+  wtedy własną organizację i rolę właściciela; przy koncie, które już jest kontem łowiska, akcji nie ma.
+  Samo zaznaczenie roli właściciela dostępu do panelu nie daje. Kolumna
   **Logowanie** mówi, jak konto się loguje: **„Hasło"**, **„Google"** (bez hasła znanego
   użytkownikowi) albo **„Google + hasło"** — po tej kolumnie można też filtrować listę.
 - **Role** — zestawy uprawnień dla kont nieadministracyjnych (na przykład rola właściciela łowiska).

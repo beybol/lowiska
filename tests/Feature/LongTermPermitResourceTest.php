@@ -13,7 +13,7 @@ use App\Models\LongTermPermit;
 use App\Models\User;
 use App\Rules\FisheriesBelongToOrganization;
 use App\Services\LongTermPermitScope;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -30,7 +30,7 @@ use Spatie\Permission\Models\Permission;
 function permitOperator(string $name = 'Operator'): User
 {
     $user = User::factory()->create(['name' => $name]);
-    OwnerRoleProvisioner::addOwnerRole($user);
+    OrganizationProvisioner::forOwner($user);
 
     return $user;
 }

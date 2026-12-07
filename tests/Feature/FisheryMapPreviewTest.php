@@ -8,7 +8,7 @@ use App\Models\Company;
 use App\Models\Fishery;
 use App\Models\State;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -45,7 +45,7 @@ beforeEach(function () {
 
 test('map preview stays empty until the address is complete', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     $html = Livewire::test(CreateFishery::class)->html();
@@ -56,7 +56,7 @@ test('map preview stays empty until the address is complete', function () {
 
 test('map preview embeds the address assembled from live form fields', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     $state = State::factory()->create(['name' => 'Mazowieckie']);
@@ -79,7 +79,7 @@ test('map preview embeds the address assembled from live form fields', function 
 
 test('map preview embeds the address when the building number is empty', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     $state = State::factory()->create(['name' => 'Mazowieckie']);
@@ -104,7 +104,7 @@ test('map preview embeds the address when the building number is empty', functio
  */
 test('map preview drops a building number cleared while editing', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
 
     $state = State::factory()->create(['name' => 'Mazowieckie']);

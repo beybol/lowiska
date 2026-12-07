@@ -41,6 +41,7 @@
 </head>
 <body class="min-h-screen bg-white font-sans text-[15px] leading-relaxed text-ink antialiased">
     @include('portal.partials.header', ['alternates' => $switchUrls])
+    @include('portal.partials.notice')
 
     <main>
         @yield('content')

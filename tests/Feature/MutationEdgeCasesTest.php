@@ -8,7 +8,7 @@ use App\Rules\FacebookUrl;
 use App\Rules\FisherySlugIsNotReserved;
 use App\Rules\PhoneNumber;
 use App\Services\AmountFormatter;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\PortalLocale;
 use App\Services\PortalSlugs;
 use Illuminate\Http\Request;
@@ -47,7 +47,7 @@ test('a user with the delete permission but without the owner role is not limite
 
 test('an owner deletes only their own fishery', function () {
     $owner = User::factory()->create(['is_admin' => false]);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
 
     expect(Gate::forUser($owner->fresh())->allows('delete', Fishery::factory()->forUser($owner)->create()))->toBeTrue()
         ->and(Gate::forUser($owner->fresh())->allows('delete', Fishery::factory()->create()))->toBeFalse();

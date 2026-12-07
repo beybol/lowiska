@@ -10,7 +10,7 @@ use App\Models\Fishery;
 use App\Models\State;
 use App\Models\User;
 use App\Services\FisheryAccess;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -32,7 +32,7 @@ use Livewire\Livewire;
 function wizardOwner(): User
 {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     test()->actingAs($owner);
     Filament::setCurrentPanel('owner');
 

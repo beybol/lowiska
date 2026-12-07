@@ -7,7 +7,7 @@ use App\Models\AdditionalService;
 use App\Models\Company;
 use App\Models\Fishery;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\SharedFormComponents;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +41,7 @@ function rawPrice(string $serviceName): ?string
 function priceTestFishery(): Fishery
 {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     test()->actingAs($owner);
     Filament::setCurrentPanel('owner');
 

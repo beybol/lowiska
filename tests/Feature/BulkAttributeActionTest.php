@@ -13,7 +13,7 @@ use App\Models\PositionAttributeOption;
 use App\Models\PositionAttributeValue;
 use App\Models\PositionGroup;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use App\Services\PositionAttributeWriter;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -36,7 +36,7 @@ beforeEach(function () {
 function ownerFisheryAndPositions(int $count = 3): array
 {
     $owner = User::factory()->create(['name' => 'Wlasciciel Testowy']);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $fishery = Fishery::factory()->forUser($owner)->create();
 
     $positions = collect(range(1, $count))->map(

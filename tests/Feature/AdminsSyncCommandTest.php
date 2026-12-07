@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -98,7 +98,7 @@ test('no admin account is a warning with exit code 0', function () {
 
 test('the owner role and its permissions are left untouched', function () {
     $owner = User::factory()->create(['is_admin' => false]);
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $ownerRole = Role::where('name', 'owner')->firstOrFail();
     $before = $ownerRole->permissions()->pluck('name')->sort()->values()->all();
 

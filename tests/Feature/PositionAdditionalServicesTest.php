@@ -10,7 +10,7 @@ use App\Models\Company;
 use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\User;
-use App\Services\OwnerRoleProvisioner;
+use App\Services\OrganizationProvisioner;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -25,7 +25,7 @@ use Livewire\Livewire;
  */
 test('the additional services list starts empty so a position can be saved without any', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     Filament::setCurrentPanel('owner');
 
@@ -43,7 +43,7 @@ test('the additional services list starts empty so a position can be saved witho
 
 test('a position without additional services saves successfully', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     Filament::setCurrentPanel('owner');
 
@@ -76,7 +76,7 @@ test('a position without additional services saves successfully', function () {
  */
 test('a pinned inactive service stays on the position form and survives saving it', function () {
     $owner = User::factory()->create();
-    OwnerRoleProvisioner::addOwnerRole($owner);
+    OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     Filament::setCurrentPanel('owner');
 
