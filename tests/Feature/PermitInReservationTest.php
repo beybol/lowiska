@@ -10,10 +10,12 @@ use App\Enums\PositionStatus;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\SaleUnavailabilityReason;
+use App\Enums\ServiceScope;
 use App\Enums\TermsExceptionKind;
 use App\Filament\Resources\FisheryResource\Pages\ManageReservations;
 use App\Filament\Resources\FisheryResource\Pages\ManageToContact;
 use App\Filament\Resources\ReservationResource\ReservationFormQuote;
+use App\Models\AdditionalService;
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
 use App\Models\LongTermPermit;
@@ -34,6 +36,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
+use Spatie\Activitylog\Models\Activity;
 use Tests\Support\ReservationFixtures;
 use Tests\Support\StayFixtures;
 
@@ -286,6 +289,79 @@ test('changing a reservation does not count it against its own limit, and keeps 
     expect($moved->succeeded)->toBeTrue($moved->message() ?? '')
         ->and($moved->reservation->permit_purchase_id)->toBe($permit->id)
         ->and($moved->reservation->terms->permit['purchase_id'])->toBe($permit->id);
+});
+
+test('changing only the agreed price keeps the frozen permit and price, even after the permit was cancelled', function () {
+    [$fishery, $position, $kind] = holderFishery();
+    $permit = holderPermit($fishery, $kind);
+    $position = requireHolderPermit($position, $kind);
+    $reservation = ReservationFixtures::book($position, '2026-05-13');
+    expect((new PermitSale)->cancel($permit, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
+    $lastLog = (int) Activity::query()->max('id');
+
+    $changed = (new ReservationBooking)->rebook($reservation, ReservationFixtures::request($position, '2026-05-13', 1, [
+        'angler' => $reservation->angler,
+        'agreedTotalCents' => 5000,
+        'agreedPriceReason' => 'Stały klient',
+    ]), 'Rabat');
+
+    $terms = $changed->reservation?->terms;
+    expect($changed->succeeded)->toBeTrue($changed->message() ?? '')
+        ->and($changed->reservation->permit_purchase_id)->toBe($permit->id)
+        ->and($terms->permit['purchase_id'])->toBe($permit->id)
+        ->and($terms->hasException(TermsExceptionKind::Permit))->toBeFalse()
+        ->and($terms->total_cents)->toBe(5000)
+        ->and(Activity::query()->where('id', '>', $lastLog)->get()
+            ->filter(fn (Activity $entry): bool => array_key_exists('permit_purchase_id', $entry->properties['attributes'] ?? [])))
+        ->toBeEmpty();
+});
+
+test('the edit form keeps the frozen permit like the write path when the change keeps the price', function () {
+    [$fishery, $position, $kind] = holderFishery();
+    $permit = holderPermit($fishery, $kind);
+    $position = requireHolderPermit($position, $kind);
+    $reservation = ReservationFixtures::book($position, '2026-05-13');
+    expect((new PermitSale)->cancel($permit, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
+    $state = ['position_id' => $position->id, 'starts_on' => '2026-05-13', 'nights' => 1, 'anglers' => 1, 'companions' => 0, 'services' => []];
+
+    // Ta sama reguła co zapis (`BookingChange::keepsPriceOf()`): bez zmiany stanowiska, terminu, składu i usług.
+    $kept = ReservationFormQuote::for($fishery, $state, $reservation->fresh());
+    $checked = ReservationFormQuote::for($fishery, ['nights' => 2] + $state, $reservation->fresh());
+
+    expect($kept->refused())->toBeFalse()
+        ->and($kept->needsExceptionReason($reservation))->toBeFalse()
+        ->and($kept->html()->toHtml())->toContain('data-quote-permit')
+        ->and($kept->html()->toHtml())->toContain($permit->number)
+        ->and($checked->refused())->toBeTrue()
+        ->and($checked->needsExceptionReason($reservation))->toBeTrue()
+        ->and($checked->refusalLines)->toContain(SaleUnavailabilityReason::PermitHoldersOnly->label());
+
+    // Usługa obowiązkowa dodana po rezerwacji zmienia wycenę — zapis dobiera pozwolenie od nowa, więc formularz też.
+    $service = AdditionalService::factory()->create([
+        'fishery_id' => $fishery->id, 'scope' => ServiceScope::SelectedPositions->value, 'is_active' => true,
+    ]);
+    $position->additionalServices()->attach($service->id, ['is_required' => true]);
+
+    $required = ReservationFormQuote::for($fishery, $state, $reservation->fresh());
+
+    expect($required->refused())->toBeTrue()
+        ->and($required->needsExceptionReason($reservation))->toBeTrue();
+});
+
+test('changing only the agreed price does not give a permit bought after the reservation', function () {
+    [$fishery, $position, $kind] = holderFishery();
+    $reservation = ReservationFixtures::book($position, '2026-05-13');
+    holderPermit($fishery, $kind);
+
+    $changed = (new ReservationBooking)->rebook($reservation, ReservationFixtures::request($position, '2026-05-13', 1, [
+        'angler' => $reservation->angler,
+        'agreedTotalCents' => 5000,
+        'agreedPriceReason' => 'Stały klient',
+    ]), 'Rabat');
+
+    expect($changed->succeeded)->toBeTrue($changed->message() ?? '')
+        ->and($changed->reservation->permit_purchase_id)->toBeNull()
+        ->and($changed->reservation->terms->permit)->toBeNull();
 });
 
 test('a service that requires a permit is available to its holder only', function () {

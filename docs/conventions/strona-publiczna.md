@@ -276,6 +276,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   pocztowych otwierają adres GET-em; potwierdzenie GET-em potwierdzałoby rezerwację bez wędkarza.
 - **Limit prób**: `throttle` na wszystkich trasach tokenowych (`ReservationLinkController::ATTEMPTS_PER_MINUTE`
   na adres IP — najprawszy wpis `X-Forwarded-For`, [`autoryzacja.md`](autoryzacja.md) §6). Token nieznany albo zużyty → 404 z komunikatem, wygasły → 410.
+- **Strony pod tokenem i strona łączenia konta mają `Cache-Control: no-store, private`** (`PortalRoutes::NO_STORE`
+  na trasach GET) — pokazują dane wędkarza, więc nie zostają w pamięci podręcznej przeglądarki ani pośredników.
 - **Widoki z `noCanonical`** — canonical i `hreflang` nie mogą nieść tokenu. Przełącznik języka zostaje na tej
   samej stronie (`PortalRoutes::counterpart()`).
 - **Strona łączenia konta `/{język}/rezerwacja/konto` (en: `reservation/account`) NIE ma tokenu w adresie**

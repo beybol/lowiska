@@ -8,7 +8,6 @@ use App\Models\PermitPurchase;
 use App\Models\Position;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -105,10 +104,9 @@ final class PermitEntitlements
             ->with('permit')
             ->where('status', PermitPurchaseStatus::Active->value)
             ->where('is_for_child', false)
-            ->whereDate('valid_from', '<=', $to)
-            ->whereDate('valid_to', '>=', $from)
-            ->whereHas('angler', fn (Builder $anglers) => $anglers->where('organization_angler_id', $personId))
-            ->whereHas('coveredFisheries', fn (Builder $fisheries) => $fisheries->whereKey($fisheryId))
+            ->overlapping($from, $to)
+            ->ofPerson($personId)
+            ->coveringFishery($fisheryId)
             ->orderBy('valid_to')
             ->orderBy('id')
             ->get()

@@ -144,9 +144,7 @@ class FisheryAngler extends Model
      */
     public function permitsCoveringFishery(): Builder
     {
-        return PermitPurchase::query()
-            ->whereHas('angler', fn (Builder $anglers) => $anglers->where('organization_angler_id', $this->organization_angler_id))
-            ->whereHas('coveredFisheries', fn (Builder $fisheries) => $fisheries->whereKey($this->fishery_id));
+        return PermitPurchase::query()->ofPerson($this->organization_angler_id)->coveringFishery((int) $this->fishery_id);
     }
 
     /**

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Portal;
 
+use App\Enums\PermitSaleProblem;
 use App\Http\Controllers\Controller;
+use App\Services\Permits\PermitGuardians;
 use App\Services\Permits\PermitLinking;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -31,6 +33,8 @@ class PermitLinkController extends Controller
             'purchase' => $purchase,
             'fishery' => $purchase->fishery,
             'canResign' => $purchase->beforeValidity(),
+            // Rezygnacja opiekuna anuluje kaskadowo pozwolenia dzieci (przegląd 058–064) — wędkarz widzi to przed kliknięciem.
+            'childrenNotice' => $purchase->beforeValidity() ? PermitGuardians::anglerNotice($purchase) : null,
             'token' => $token,
         ]);
     }
@@ -58,10 +62,15 @@ class PermitLinkController extends Controller
             ]);
         }
 
-        if (! $this->linking->resign($purchase, $data['reason'] ?? null)->succeeded) {
+        $outcome = $this->linking->resign($purchase, $data['reason'] ?? null);
+
+        if (! $outcome->succeeded) {
+            // Tekst z powodu odmowy — pozwolenie mogło zostać anulowane przez łowisko między otwarciem strony a kliknięciem.
             return response()->view('portal.reservation.done', [
                 'heading' => __('The permit can no longer be cancelled'),
-                'message' => __('The permit is already valid. If you need to change it, contact the fishery.'),
+                'message' => $outcome->problem === PermitSaleProblem::NotLive
+                    ? __('The permit is no longer active. If you have questions, contact the fishery.')
+                    : __('The permit is already valid. If you need to change it, contact the fishery.'),
                 'fishery' => $purchase->fishery,
             ], 409);
         }

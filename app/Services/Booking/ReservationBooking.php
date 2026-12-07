@@ -2,7 +2,6 @@
 
 namespace App\Services\Booking;
 
-use App\Enums\AnglerLinkStatus;
 use App\Enums\BookingProblem;
 use App\Enums\ConfirmationSource;
 use App\Enums\PaymentStatus;
@@ -26,15 +25,14 @@ use App\Services\FishingDayCalendar;
 use App\Services\Permits\PermitEntitlement;
 use App\Services\Permits\PermitEntitlements;
 use App\Services\PositionAvailability;
-use App\Services\RefundPolicy;
 use App\Services\ReservationTermsSnapshot;
 use App\Services\ServiceStock;
 use App\Services\StayOffer;
 use App\Services\StayServiceLine;
 use App\Services\StayServicesQuote;
+use App\Services\WriteTransaction;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use LogicException;
 
@@ -92,7 +90,7 @@ final class ReservationBooking
             }
 
             if ($contact !== null && $locked->angler !== null) {
-                $this->applyContact($locked->angler, $contact);
+                FisheryAnglerResolver::applyContact($locked->angler, $contact, fn () => $this->refuseWith(BookingOutcome::problem(BookingProblem::EmailTaken)));
             }
 
             return $this->write($request, new BookingChange($locked, $reason));
@@ -116,7 +114,7 @@ final class ReservationBooking
             }
 
             if ($locked->angler !== null) {
-                $this->applyContact($locked->angler, $contact);
+                FisheryAnglerResolver::applyContact($locked->angler, $contact, fn () => $this->refuseWith(BookingOutcome::problem(BookingProblem::EmailTaken)));
             }
 
             $note = $internalNote !== null && trim($internalNote) !== '' ? $internalNote : null;
@@ -172,20 +170,13 @@ final class ReservationBooking
             }
 
             $now = CarbonImmutable::now();
-            $percent = $request->refundPercent ?? $this->refundPercentFromTerms($locked, $request, $now);
+            $refund = BookingRefund::decide($locked, $request, $now);
 
-            if ($request->refundPercent !== null) {
+            if ($refund->exception !== null) {
                 // Wyjątek od zwrotu ma powód i autora — bez warunków nie ma go gdzie zapisać, więc nie
                 // stosujemy procentu po cichu (047, C6). Warunki powstają z każdą rezerwacją.
                 $terms = $locked->terms ?? throw new LogicException("Reservation {$locked->getKey()} has no terms to record the refund exception.");
-                $terms->update(['exceptions' => array_merge($terms->exceptions ?? [], [
-                    ReservationTermsSnapshot::exception(
-                        TermsExceptionKind::Refund,
-                        (string) $request->refundReason,
-                        $request->actor,
-                        ['percent' => $request->refundPercent, 'policy_percent' => $this->refundPercentFromTerms($locked, $request, $now)],
-                    ),
-                ])]);
+                $terms->update(['exceptions' => array_merge($terms->exceptions ?? [], [$refund->exception])]);
             }
 
             $locked->update([
@@ -195,7 +186,7 @@ final class ReservationBooking
                 'cancel_reason' => $request->reason,
                 'cancel_message' => filled($request->message) ? $request->message : null,
                 'confirm_by' => null,
-                'payment_status' => $locked->payment_status === PaymentStatus::Paid && $percent > 0
+                'payment_status' => $locked->payment_status === PaymentStatus::Paid && $refund->percent > 0
                     ? PaymentStatus::Refund
                     : $locked->payment_status,
                 'needs_contact_at' => $request->needsContact ? $now : $locked->needs_contact_at,
@@ -215,7 +206,7 @@ final class ReservationBooking
      */
     public function recordException(Reservation $reservation, TermsExceptionKind $kind, string $reason, ?User $actor = null, array $details = []): void
     {
-        DB::transaction(function () use ($reservation, $kind, $reason, $actor, $details): void {
+        WriteTransaction::run(function () use ($reservation, $kind, $reason, $actor, $details): void {
             $terms = Reservation::query()->whereKey($reservation->getKey())->lockForUpdate()->firstOrFail()->terms;
 
             if ($terms === null) {
@@ -281,7 +272,7 @@ final class ReservationBooking
     {
         $now = CarbonImmutable::instance($now ?? now());
 
-        return DB::transaction(function () use ($reservation, $now): bool {
+        return WriteTransaction::run(function () use ($reservation, $now): bool {
             $locked = Reservation::query()->whereKey($reservation->getKey())->lockForUpdate()->first();
 
             if ($locked === null
@@ -315,7 +306,7 @@ final class ReservationBooking
     private function attempt(callable $operation): BookingOutcome
     {
         try {
-            return BookingOutcome::succeeded(DB::transaction($operation));
+            return BookingOutcome::succeeded(WriteTransaction::run($operation));
         } catch (BookingRefused $refusal) {
             return $refusal->outcome;
         }
@@ -354,8 +345,15 @@ final class ReservationBooking
         $this->assertCapacity($position, $request);
 
         // 4a. Pozwolenie — status posiadacza, wymóg stanowiska i limity rodzaju, pod blokadą wierszy pozwoleń (064).
+        // Wycena usług zależy tylko od rodzajów pozwoleń, więc powstaje tu: z nią widać, czy zmiana zostawia cenę
+        // zamrożoną — wtedy pozwolenie idzie razem z ceną, bez ponownego doboru (`BookingChange::keepsPrice()`).
         $exceptions = new BookingExceptions($existing?->terms->exceptions ?? []);
-        $permit = $this->unlessRefused((new BookingPermit($exceptions))->check($this->entitlement($request, $stay, $existing), $request));
+        $entitlement = $this->entitlement($request, $stay, $existing);
+        $quote = (new StayOffer($position, heldPermitIds: $entitlement->heldPermitIds))->services($first, $request->nights, $request->services, $existing?->getKey());
+        $keepsPrice = $change?->keepsPrice($request, $stay, $quote) ?? false;
+        $permit = $change !== null && $keepsPrice
+            ? BookingPermitResult::kept($entitlement, $change->reservation, $exceptions->keptPermit())
+            : $this->unlessRefused((new BookingPermit($exceptions))->check($entitlement, $request));
 
         // 5–6. Oferta: sprzedawalność, potem cena — z wyjątkami operatora; cena uzgodniona.
         $offer = new StayOffer($position, holding: $permit->holding(), heldPermitIds: $permit->heldPermitIds());
@@ -363,7 +361,6 @@ final class ReservationBooking
             ->resolve($request, $first, $offer->offer($first, $request->nights, $request->anglers, $request->companions)));
 
         // 7. Usługi — niedostępne jako wyjątek operatora, potem limit egzemplarzy pod blokadą.
-        $quote = $offer->services($first, $request->nights, $request->services, $existing?->getKey());
         $services = $this->unlessRefused((new BookingServiceCheck($exceptions))->check($quote, $request));
 
         $this->assertStock($services->limited, $stay, $existing);
@@ -397,7 +394,7 @@ final class ReservationBooking
             $permit->permit,
         );
 
-        $this->saveTerms($reservation, $terms, $request, $stay, $change);
+        $this->saveTerms($reservation, $terms, $request, $change, $keepsPrice);
 
         return $reservation->refresh();
     }
@@ -601,7 +598,7 @@ final class ReservationBooking
      *
      * @param  array<string, mixed>  $terms  świeżo złożone warunki
      */
-    private function saveTerms(Reservation $reservation, array $terms, BookingRequest $request, BookingStay $stay, ?BookingChange $change): void
+    private function saveTerms(Reservation $reservation, array $terms, BookingRequest $request, ?BookingChange $change, bool $keepsPrice): void
     {
         if ($change === null) {
             $reservation->terms()->create($terms);
@@ -609,7 +606,7 @@ final class ReservationBooking
             return;
         }
 
-        $reservation->terms()->updateOrCreate([], $this->keepFrozen($change, $terms, $request, $stay));
+        $reservation->terms()->updateOrCreate([], $this->keepFrozen($change, $terms, $keepsPrice));
 
         activity(Reservation::LOG_NAME)
             ->performedOn($reservation)
@@ -626,16 +623,14 @@ final class ReservationBooking
     /**
      * Przy zmianie warunków zostaje to, co zamrożone (ADR-026 pkt 3 i 5; 047, C2):
      * - polityka zwrotu, wersje dokumentów i kontakt z chwili rezerwacji — nigdy z bieżącej konfiguracji;
-     * - cena z rozbiciem i usługi — dopóki nie zmieniło się nic, co je kształtuje (stanowisko, termin,
-     *   skład, usługi). Zmiana samej notatki czy telefonu nie przelicza ceny po dzisiejszym cenniku.
+     * - cena z rozbiciem, usługi i pozwolenie — gdy zmiana zostawia cenę (`BookingChange::keepsPrice()`).
      *
      * @param  array<string, mixed>  $terms  świeżo złożone warunki
      * @return array<string, mixed>
      */
-    private function keepFrozen(BookingChange $change, array $terms, BookingRequest $request, BookingStay $stay): array
+    private function keepFrozen(BookingChange $change, array $terms, bool $keepsPrice): array
     {
         $old = $change->reservation->terms;
-        $before = $change->before;
 
         if ($old === null) {
             return $terms;
@@ -645,75 +640,18 @@ final class ReservationBooking
         $terms['documents'] = $old->documents;
         $terms['contact_snapshot'] = $old->contact_snapshot;
 
-        $oldServices = collect($old->services ?? [])->mapWithKeys(fn (array $line): array => [(int) $line['service_id'] => (int) $line['quantity']])->sortKeys()->all();
-        $newServices = collect($terms['services'])->mapWithKeys(fn (array $line): array => [(int) $line['service_id'] => (int) $line['quantity']])->sortKeys()->all();
-
-        $beforeFirst = $before['first_night_on'] ?? null;
-
-        $priceDriversUnchanged = (int) ($before['position_id'] ?? 0) === (int) $stay->position->getKey()
-            && $beforeFirst !== null
-            && CarbonImmutable::parse($beforeFirst instanceof \DateTimeInterface ? $beforeFirst->format('Y-m-d') : (string) $beforeFirst)->toDateString() === $stay->first->toDateString()
-            && (int) ($before['nights'] ?? 0) === $request->nights
-            && $old->anglers === $request->anglers
-            && $old->companions === $request->companions
-            && $oldServices === $newServices;
-
-        if ($priceDriversUnchanged) {
+        if ($keepsPrice) {
             // ⚠️ `schema_version` idzie razem z rozbiciem: przepisane rozbicie ma kształt wersji, w której powstało
             // (wersja 2 z zadania 060 zmieniła wyłącznie rozbicie ceny). Pozwolenie idzie razem z ceną, którą wyznaczyło
-            // (zadanie 064) — także w kolumnie rezerwacji, po której liczą się limity.
+            // (zadanie 064) — kolumnę rezerwacji ustawił już krok 4a (`BookingPermitResult::kept()`).
             foreach (['price_breakdown', 'stay_total_cents', 'services', 'services_total_cents', 'computed_total_cents', 'schema_version', 'permit'] as $field) {
                 $terms[$field] = $old->{$field};
             }
-
-            $change->reservation->update(['permit_purchase_id' => $old->permit['purchase_id'] ?? null]);
 
             $terms['total_cents'] = $terms['agreed_total_cents'] ?? (int) $old->computed_total_cents;
         }
 
         return $terms;
-    }
-
-    /**
-     * Dane kontaktowe relacji od operatora (ADR-024) — wyłącznie relacja niepowiązana.
-     */
-    private function applyContact(FisheryAngler $angler, AnglerDetails $contact): void
-    {
-        if (! in_array($angler->status, [AnglerLinkStatus::Unlinked, AnglerLinkStatus::Pending], true)) {
-            return;
-        }
-
-        $email = FisheryAngler::normalizeEmail($contact->email);
-
-        if ($email !== $angler->given_email_normalized && $email !== null && FisheryAngler::query()
-            ->where('fishery_id', $angler->fishery_id)
-            ->where('given_email_normalized', $email)
-            ->whereKeyNot($angler->getKey())
-            ->exists()) {
-            $this->refuseWith(BookingOutcome::problem(BookingProblem::EmailTaken));
-        }
-
-        $emailChanged = $email !== $angler->given_email_normalized;
-
-        $angler->fill([
-            'given_name' => filled($contact->name) ? $contact->name : $angler->given_name,
-            'given_phone' => filled($contact->phone) ? $contact->phone : null,
-            'given_email' => $email === null ? null : trim((string) $contact->email),
-        ]);
-
-        // ⚠️ Nowy adres = stara prośba o powiązanie przestaje działać (047, D2).
-        if ($emailChanged) {
-            $angler->forceFill([
-                'link_token_hash' => null,
-                'link_expires_at' => null,
-                'link_email' => null,
-                'status' => AnglerLinkStatus::Unlinked,
-            ]);
-        }
-
-        if ($angler->isDirty()) {
-            $angler->save();
-        }
     }
 
     /**
@@ -734,22 +672,6 @@ final class ReservationBooking
     {
         ReservationSlot::query()->where('reservation_id', $reservation->getKey())->delete();
         ReservationServiceItem::query()->where('reservation_id', $reservation->getKey())->delete();
-    }
-
-    /**
-     * Procent zwrotu z warunków umowy: anulacja przez łowisko — 100% (G8); rezygnacja wędkarza —
-     * polityka zamrożona w warunkach; pobyt rozpoczęty albo polityka nieustawiona — 0%.
-     */
-    private function refundPercentFromTerms(Reservation $reservation, CancellationRequest $request, CarbonImmutable $now): int
-    {
-        if ($request->reason->isByFishery()) {
-            return 100;
-        }
-
-        $decision = RefundPolicy::frozen($reservation->fishery, $reservation->terms?->refund_policy)
-            ->forCancellation($reservation->first_night_on, $now);
-
-        return $decision->percent ?? 0;
     }
 
     private function refuseWith(BookingOutcome $outcome): never

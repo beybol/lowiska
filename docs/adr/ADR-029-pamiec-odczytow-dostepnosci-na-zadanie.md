@@ -123,3 +123,15 @@ następujące reguły:
 
 Reguła „pamięć w obrębie instancji" z `dostepnosc.md` §2 zostaje przepisana na „pamięć w obrębie żądania
 przez magazyn, z unieważnianiem" w ramach zadania 050.
+
+## Aktualizacja (2026-12-07) — izolacja transakcji zapisu (przegląd 058–064)
+
+- Reguła „kontrola w transakcji czyta świeżo" dotyczy też poziomu izolacji, nie tylko pamięci odczytów: w domyślnym
+  REPEATABLE READ MySQL-a zwykły odczyt po blokadzie wiersza widzi migawkę z PIERWSZEGO odczytu transakcji — sprzed
+  blokady. Dwie równoległe rezerwacje na różnych stanowiskach liczyłyby wtedy ten sam limit pozwolenia (i egzemplarze
+  usługi) od zera.
+- Decyzja: transakcje ścieżek zapisu z blokadą wiersza (`ReservationBooking`, `PermitSale`) biegną w READ COMMITTED
+  (`App\Services\WriteTransaction`). Szeregowanie zostaje przy blokadach wierszy; każdy odczyt po blokadzie widzi
+  zatwierdzone zapisy.
+- Odrzucone: odczyty blokujące (`sharedLock()`) przy liczeniu — blokady luk na indeksie `permit_purchase_id`
+  zakleszczały się z równoległymi zapisami rezerwacji bez pozwolenia trzymającymi blokadę usługi.

@@ -113,4 +113,23 @@ class ReservationTerms extends Model
     {
         return $this->exceptionsOf($kind) !== [];
     }
+
+    /**
+     * Usługi warunków jako `id usługi → liczba egzemplarzy`, rosnąco po id — jedna postać do porównań
+     * „czy usługi się zmieniły" (zapis rezerwacji i formularz).
+     *
+     * @return array<int, int>
+     */
+    public function serviceQuantities(): array
+    {
+        $quantities = [];
+
+        foreach ($this->services ?? [] as $line) {
+            $quantities[(int) $line['service_id']] = (int) $line['quantity'];
+        }
+
+        ksort($quantities);
+
+        return $quantities;
+    }
 }

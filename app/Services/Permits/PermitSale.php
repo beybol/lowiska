@@ -13,24 +13,30 @@ use App\Models\Organization;
 use App\Models\PermitPurchase;
 use App\Models\User;
 use App\Services\FisheryAnglerResolver;
+use App\Services\PortalRoutes;
+use App\Services\WriteTransaction;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 
 /**
  * JEDYNA ścieżka zapisu pozwoleń wędkarzy (zadanie 062, ADR-033): wpis, potwierdzenie, anulacja i zwrot,
  * „Do kontaktu". Reguły: `docs/conventions/pozwolenia-wedkarzy.md`.
  *
  * Wpis: transakcja → blokada wiersza RODZAJU pozwolenia (`lockForUpdate`) → reguły (aktywny rodzaj obejmujący
- * łowisko sprzedaży, koniec sezonu, limit sprzedaży, „jedno na osobę", pozwolenie opiekuna) → blokada wiersza
- * ORGANIZACJI → numer → zapis z zamrożonym zakresem.
+ * łowisko sprzedaży, koniec sezonu, limit sprzedaży) → przy pozwoleniu dla dziecka blokada pozwoleń OPIEKUNA →
+ * relacja wędkarza z łowiskiem (`FisheryAnglerResolver::resolve()`, blokada po adresie) → „jedno na osobę" →
+ * blokada wiersza ORGANIZACJI → numer → zapis z zamrożonym zakresem.
  *
  * ⚠️ Blokada rodzaju szereguje każdy wpis tego rodzaju, więc limit i „jedno na osobę" liczone pod nią są prawdziwe
  * także przy równoległych zapisach. Blokada organizacji szereguje numerację (automat i numer ręczny dzielą
- * przestrzeń `unique(organization_id, number)`). Kolejność blokad: rodzaj, potem organizacja.
+ * przestrzeń `unique(organization_id, number)`).
+ *
+ * ⚠️ Kolejność blokad: rodzaj → pozwolenia opiekuna → relacja wędkarza → organizacja. Pozwolenia PRZED relacją, jak
+ * w zapisie rezerwacji (`ReservationBooking::write()`: pozwolenia-kandydaci w kroku 4a, relacja w kroku 8) —
+ * odwrotna kolejność zakleszczała równoległą sprzedaż pozwolenia dziecka i rezerwację tego samego wędkarza.
  *
  * ⚠️ Serwis nie wysyła maili — prośbę o potwierdzenie albo powiadomienie wysyła wołający po zatwierdzeniu zapisu
- * (`AnglerLinking::requestPermitConfirmation()`), jak przy rezerwacjach.
+ * (`PermitLinking::requestConfirmation()`), jak przy rezerwacjach.
  */
 final class PermitSale
 {
@@ -92,16 +98,18 @@ final class PermitSale
 
             $this->assertWithdrawable($locked);
             $now = CarbonImmutable::now();
+            // Zależne pozwolenia dzieci ustalone PRZED zmianą opiekuna — po niej opiekun nie jest już żywy.
+            $children = PermitGuardians::dependentChildren($locked, lock: true);
 
-            $locked->update([
-                'status' => $to,
-                'cancelled_at' => $now,
-                'cancelled_by' => $actor?->getKey(),
-                'cancel_reason' => $reason,
-                'cancel_message' => filled($message) ? $message : null,
-                'needs_contact_at' => $needsContact ? $now : $locked->needs_contact_at,
-                'contacted_at' => $needsContact ? null : $locked->contacted_at,
-            ]);
+            $this->withdraw($locked, $to, $reason, $actor, filled($message) ? $message : null, $needsContact, $now);
+
+            // Anulacja kaskadowa (przegląd 058–064): dzieci tracą wymagane pozwolenie opiekuna. Komunikat jest dla
+            // wędkarza, więc w języku portalu (jak maile, `PortalRoutes::DEFAULT_LOCALE`), nie w języku sesji operatora.
+            $childMessage = __('Cancelled together with the guardian permit :number.', ['number' => $locked->number], PortalRoutes::DEFAULT_LOCALE);
+
+            foreach ($children as $child) {
+                $this->withdraw($child, $to, $reason, $actor, $childMessage, $needsContact, $now);
+            }
 
             return $locked;
         });
@@ -125,7 +133,7 @@ final class PermitSale
     private function attempt(callable $operation): PermitSaleOutcome
     {
         try {
-            return PermitSaleOutcome::succeeded(DB::transaction($operation));
+            return PermitSaleOutcome::succeeded(WriteTransaction::run($operation));
         } catch (PermitSaleRefused $refusal) {
             return PermitSaleOutcome::refused($refusal->problem);
         }
@@ -146,16 +154,18 @@ final class PermitSale
             throw new PermitSaleRefused(PermitSaleProblem::ChildNameRequired);
         }
 
+        if ($permit->is_for_child) {
+            // Osoba bez blokady relacji — pozwolenia opiekuna blokuje się PRZED relacją (kolejność blokad wyżej).
+            $known = FisheryAnglerResolver::known($request->angler, (int) $fishery->getKey());
+            $this->assertGuardian($permit, $known?->organization_angler_id, $fishery);
+        }
+
         $angler = FisheryAnglerResolver::resolve(
             $request->angler,
             (int) $fishery->getKey(),
             fn () => throw new PermitSaleRefused(PermitSaleProblem::EmailTaken),
         );
         $this->assertOnePerPerson($permit, $angler, PermitPurchase::normalizeChildName($childName));
-
-        if ($permit->is_for_child) {
-            $this->assertGuardian($permit, $angler, $fishery);
-        }
 
         [$number, $year, $sequence] = $this->number($fishery, $permit, $request->number);
         $pending = (bool) $fishery->manual_reservation_confirmation_required;
@@ -202,7 +212,9 @@ final class PermitSale
             ->map(fn ($id): int => (int) $id)
             ->all();
 
-        if (! $permit->is_active || $scope === [] || (int) $permit->organization_id !== (int) $fishery->organization_id) {
+        // Rodzaj bez sezonu (dane sprzed wymogu dat w formularzu) nie jest sprzedawalny — zakup zamraża oba dni.
+        if (! $permit->is_active || $scope === [] || $permit->valid_from === null || $permit->valid_to === null
+            || (int) $permit->organization_id !== (int) $fishery->organization_id) {
             throw new PermitSaleRefused(PermitSaleProblem::PermitInactive);
         }
 
@@ -212,7 +224,7 @@ final class PermitSale
 
         $today = CarbonImmutable::now($fishery->timezoneName())->toDateString();
 
-        if ($permit->valid_to !== null && $today > $permit->valid_to->toDateString()) {
+        if ($today > $permit->valid_to->toDateString()) {
             throw new PermitSaleRefused(PermitSaleProblem::SeasonOver);
         }
 
@@ -236,11 +248,10 @@ final class PermitSale
     {
         $taken = $permit->purchases()
             ->live()
-            ->whereHas('angler', fn (Builder $anglers) => $anglers->where('organization_angler_id', $angler->organization_angler_id))
+            ->ofPerson($angler->organization_angler_id)
             ->when($child === null, fn (Builder $query) => $query->whereNull('child_name_normalized'))
             ->when($child !== null, fn (Builder $query) => $query->where('child_name_normalized', $child))
-            ->whereDate('valid_from', '<=', $permit->valid_to)
-            ->whereDate('valid_to', '>=', $permit->valid_from)
+            ->overlapping($permit->valid_from, $permit->valid_to)
             ->exists();
 
         if ($taken) {
@@ -253,19 +264,30 @@ final class PermitSale
      * organizacji — którego zamrożony zakres obejmuje łowisko sprzedaży,
      * a sezon nakłada się na sezon pozwolenia dziecka. Oczekujące się liczy — opiekun i dziecko często
      * dostają pozwolenia jednym wpisem, a potwierdzenie przychodzi jednym kliknięciem.
+     *
+     * Pozwolenia opiekuna są blokowane (rosnąco po id): równoległa anulacja opiekuna blokuje najpierw jego wiersz,
+     * potem dzieci (`PermitGuardians::dependentChildren()`), więc sprzedaż dziecka albo czeka i widzi anulację,
+     * albo kończy się przed nią i kaskada ją obejmie.
      */
-    private function assertGuardian(LongTermPermit $permit, FisheryAngler $angler, Fishery $fishery): void
+    private function assertGuardian(LongTermPermit $permit, ?int $person, Fishery $fishery): void
     {
+        // Osoba nieznana łowisku nie ma żadnego pozwolenia, więc nie ma też opiekuńczego.
+        if ($person === null) {
+            throw new PermitSaleRefused(PermitSaleProblem::GuardianWithoutPermit);
+        }
+
         $holds = PermitPurchase::query()
             ->live()
-            ->whereHas('angler', fn (Builder $anglers) => $anglers->where('organization_angler_id', $angler->organization_angler_id))
+            ->ofPerson($person)
             ->where('is_for_child', false)
-            ->whereDate('valid_from', '<=', $permit->valid_to)
-            ->whereDate('valid_to', '>=', $permit->valid_from)
-            ->whereHas('coveredFisheries', fn (Builder $fisheries) => $fisheries->whereKey($fishery->getKey()))
-            ->exists();
+            ->overlapping($permit->valid_from, $permit->valid_to)
+            ->coveringFishery((int) $fishery->getKey())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->pluck('id')
+            ->all();
 
-        if (! $holds) {
+        if ($holds === []) {
             throw new PermitSaleRefused(PermitSaleProblem::GuardianWithoutPermit);
         }
     }
@@ -296,7 +318,7 @@ final class PermitSale
             return [$manual, null, null];
         }
 
-        $year = (int) ($permit->valid_from ?? CarbonImmutable::now($fishery->timezoneName()))->format('Y');
+        $year = (int) $permit->valid_from->format('Y');
         $sequence = (int) PermitPurchase::query()
             ->where('organization_id', $organizationId)
             ->where('number_year', $year)
@@ -319,6 +341,19 @@ final class PermitSale
     private function locked(PermitPurchase $purchase): PermitPurchase
     {
         return PermitPurchase::query()->with('fishery')->whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
+    }
+
+    private function withdraw(PermitPurchase $purchase, PermitPurchaseStatus $to, CancellationReason $reason, ?User $actor, ?string $message, bool $needsContact, CarbonImmutable $now): void
+    {
+        $purchase->update([
+            'status' => $to,
+            'cancelled_at' => $now,
+            'cancelled_by' => $actor?->getKey(),
+            'cancel_reason' => $reason,
+            'cancel_message' => $message,
+            'needs_contact_at' => $needsContact ? $now : $purchase->needs_contact_at,
+            'contacted_at' => $needsContact ? null : $purchase->contacted_at,
+        ]);
     }
 
     private function assertWithdrawable(PermitPurchase $purchase): void

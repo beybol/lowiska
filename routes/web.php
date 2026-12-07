@@ -40,12 +40,13 @@ Route::middleware(SetPortalLocale::class)->group(function () {
         }
     }
 
-    // Strony pod tokenem z maila o rezerwacji (zadanie 043) — z limitem prób na adres IP.
+    // Strony pod tokenem z maila o rezerwacji (zadanie 043) — z limitem prób na adres IP. Bez zapisu w pamięci
+    // podręcznej przeglądarki i pośredników (`no-store`): pokazują dane wędkarza (przegląd bezpieczeństwa 058–064).
     foreach (PortalRoutes::RESERVATION_PAGES as $page => $slugs) {
         foreach ($slugs as $locale => $slug) {
             Route::get("{$locale}/{$slug}/{token}", [ReservationLinkController::class, $page])
                 ->where('token', '[A-Za-z0-9]{20,100}')
-                ->middleware('throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1')
+                ->middleware(['throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1', PortalRoutes::NO_STORE])
                 ->name(PortalRoutes::reservationRouteName($page, $locale))
                 ->defaults('locale', $locale);
             Route::post("{$locale}/{$slug}/{token}", [ReservationLinkController::class, $page.'Submit'])
@@ -61,7 +62,7 @@ Route::middleware(SetPortalLocale::class)->group(function () {
         foreach ($slugs as $locale => $slug) {
             Route::get("{$locale}/{$slug}/{token}", [PermitLinkController::class, $page])
                 ->where('token', '[A-Za-z0-9]{20,100}')
-                ->middleware('throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1')
+                ->middleware(['throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1', PortalRoutes::NO_STORE])
                 ->name(PortalRoutes::permitRouteName($page, $locale))
                 ->defaults('locale', $locale);
             Route::post("{$locale}/{$slug}/{token}", [PermitLinkController::class, $page.'Submit'])
@@ -76,7 +77,7 @@ Route::middleware(SetPortalLocale::class)->group(function () {
     // `two_factor`: sesja z nieprzepisanym jeszcze kodem 2FA nie może połączyć konta.
     foreach (PortalRoutes::RESERVATION_ACCOUNT_PAGE as $locale => $slug) {
         Route::get("{$locale}/{$slug}", [ReservationLinkController::class, 'account'])
-            ->middleware(['two_factor', 'throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1'])
+            ->middleware(['two_factor', 'throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1', PortalRoutes::NO_STORE])
             ->name(PortalRoutes::reservationAccountRouteName($locale))
             ->defaults('locale', $locale);
         Route::post("{$locale}/{$slug}", [ReservationLinkController::class, 'accountSubmit'])

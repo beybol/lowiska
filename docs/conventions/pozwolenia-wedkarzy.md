@@ -62,7 +62,29 @@ ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 - **Anulacja i zwrot — wyłącznie przed dniem `valid_from` w strefie łowiska sprzedaży** (`PermitPurchase::beforeValidity()`;
   sam dzień rozpoczęcia już się nie kwalifikuje). Później pozwolenie jest tylko do odczytu. Wyjątek: pozwolenie już
   **anulowane** można zawsze oznaczyć jako zwrócone — to zapis rozliczenia (np. po rezygnacji wędkarza), nie zmiana ważności.
+- **Anulacja i zwrot pozwolenia opiekuna anulują kaskadowo zależne pozwolenia dzieci** (`PermitGuardians`): żywe
+  pozwolenia „dla dziecka" tej samej osoby, sprzedane w łowisku z zakresu pozwolenia opiekuna, z nakładającym się
+  sezonem — chyba że opiekunowi zostaje inne własne żywe pozwolenie, które je uzasadnia (reguła 5). Dziecko dostaje ten
+  sam status (anulowane albo zwrócone) z adnotacją o pozwoleniu opiekuna — w języku portalu
+  (`PortalRoutes::DEFAULT_LOCALE`), bo to komunikat dla wędkarza, nie dla operatora. Pozwolenie dziecka, którego ważność
+  już się zaczęła, zostaje (reguła anulacji niżej). Okno akcji operatora i strona rezygnacji wędkarza (§4) wymieniają
+  pozwolenia dzieci, które pójdą za opiekunem. Oznaczenie już anulowanego pozwolenia jako zwróconego kaskady nie powtarza.
+  ⚠️ **Sprzedaż pozwolenia dziecka blokuje uzasadniające je pozwolenia opiekuna** (`assertGuardian()`, rosnąco po id),
+  a anulacja blokuje opiekuna przed dziećmi — dzięki temu sprzedaż równoległa z anulacją opiekuna albo czeka i widzi
+  anulację, albo kończy się wcześniej i kaskada ją obejmuje. Nie zamieniaj tej blokady na zwykłe `exists()`.
+  ⚠️ **Kolejność blokad wpisu: rodzaj → pozwolenia opiekuna → relacja wędkarza → organizacja.** Pozwolenia idą przed
+  relacją, tak jak w zapisie rezerwacji (pozwolenia-kandydaci w kroku 4a, relacja w kroku 8), dlatego osobę opiekuna
+  ustala się bez blokady (`FisheryAnglerResolver::known()`). Odwrócenie tej kolejności zakleszcza równoległą sprzedaż
+  pozwolenia dziecka i rezerwację tego samego wędkarza.
 - Serwis **nie wysyła maili** — wysyła wołający po zatwierdzeniu zapisu (`PermitLinking::requestConfirmation()`).
+- **„Osoba", „zakres" i „sezon" mają jeden zapis** — zakresy `PermitPurchase::ofPerson()`, `coveringFishery()`,
+  `overlapping()`. Sprzedaż, status posiadacza, rezerwacje i karta wędkarza nie powtarzają tych warunków po swojemu.
+- **Przeniesienie łowiska do innej organizacji** (zmiana firmy łowiska albo właściciela firmy) **nie przepina pozwoleń
+  i nie jest blokowane**: zakup zachowuje `organization_id` sprzedaży. Formularz łowiska i firmy ostrzega przed zapisem
+  liczbą żywych pozwoleń sprzedanych w łowiskach albo obejmujących je (`PermitTransferWarning`), bez obietnic co do
+  skutków. ⚠️ **Otwarte:** relacja wędkarza przechodzi z łowiskiem, więc pozwolenie sprzedane w przeniesionym łowisku
+  dalej daje tam status posiadacza, a nową organizację autoryzuje `PermitPurchasePolicy` (po organizacji łowiska
+  sprzedaży) do anulacji i zwrotu. Rozstrzygnięcie czeka na osobne zadanie.
 
 ## 3. Numer pozwolenia (R4)
 
@@ -87,7 +109,8 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   (`PortalRoutes::PERMIT_PAGES`) — GET tylko pokazuje, POST z CSRF zmienia stan, ten sam limit prób co strony rezerwacji.
 - **„Zrezygnuj" tylko przed rozpoczęciem ważności** — później mail i strona pokazują wyłącznie „To nie ja", a POST
   rezygnacji dostaje 409 bez zmian. Rezygnacja = anulowane (`CancellationReason::Angler`) + „Do kontaktu", bo zwrot
-  rozlicza łowisko poza systemem (potem „Zwrot" oznacza je jako zwrócone).
+  rozlicza łowisko poza systemem (potem „Zwrot" oznacza je jako zwrócone). Rezygnacja opiekuna anuluje kaskadowo
+  pozwolenia dzieci (§2) — strona rezygnacji uprzedza o tym listą dzieci (`PermitGuardians::anglerNotice()`).
 - **„To nie ja"** — prośba o powiązanie przestaje działać (token relacji zerowany, `AnglerLinking::withdrawRequest()`),
   token pozwolenia unieważniony, pozwolenie **nie anulowane**, tylko „Do kontaktu".
 
@@ -144,7 +167,10 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   posiadacza. Kanał wędkarza nie zapisuje wyjątków nigdy.
 - ⚠️ **Wiersze pozwoleń-kandydatów blokowane (`lockForUpdate`, rosnąco po id) PRZED liczeniem limitów**, po blokadzie
   stanowisk — dwie równoległe rezerwacje na tym samym pozwoleniu liczą limit kolejno. Nie przenoś liczenia przed blokadę.
+  Liczenie widzi zapisy poprzednika tylko dlatego, że transakcja biegnie w READ COMMITTED (`dostepnosc.md` §6).
 - **Zamrożone:** `reservations.permit_purchase_id` i `reservation_terms.permit` (id zakupu i rodzaju, nazwa, numer,
-  sezon; `SCHEMA_VERSION` 3). Zmiana warunków bez zmiany ceny zachowuje pozwolenie razem z ceną, którą wyznaczyło.
+  sezon; `SCHEMA_VERSION` 3). Zmiana warunków bez zmiany ceny (`BookingChange::keepsPrice()`) zachowuje pozwolenie,
+  status posiadacza i wyjątki `Permit` razem z ceną, którą wyznaczyło — bez ponownego doboru, także gdy pozwolenie
+  anulowano po rezerwacji albo wędkarz kupił pozwolenie później.
 - **Panel:** pasek kalendarza ma ikonę posiadacza (`ReservationCalendarBar::permitLabel()`), lista rezerwacji — filtr
   „Posiadacz pozwolenia", szczegóły — wiersz „Pozwolenie", rozbicie ceny — nazwę pozwolenia przy zniżce.

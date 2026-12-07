@@ -38,6 +38,7 @@ use App\Rules\PhoneNumber;
 use App\Services\DictionaryOptions;
 use App\Services\FisheryAccess;
 use App\Services\FisheryImages;
+use App\Services\Permits\PermitTransferWarning;
 use App\Services\PortalSlugs;
 use App\Services\SharedFormComponents;
 use App\Support\RowActions;
@@ -191,6 +192,18 @@ class FisheryResource extends Resource
         return Select::make('company_id')
             ->required()
             ->label(__('Company'))
+            // Przeniesienie do innej organizacji nie przepina pozwoleń — ostrzeżenie przed zapisem (przegląd 058–064).
+            ->live()
+            ->helperText(function (mixed $state, ?Fishery $record): ?string {
+                // Stan pola to dane od klienta — w panelu właściciela tylko firmy z `options()` (bez wyroczni istnienia cudzych firm).
+                $organizationId = is_numeric($state)
+                    ? Company::query()->when(FisheryAccess::isOwnerPanel(), fn ($query) => $query->forCurrentUser())->whereKey((int) $state)->value('organization_id')
+                    : null;
+
+                return $record === null || $organizationId === null || (int) $organizationId === (int) $record->organization_id
+                    ? null
+                    : PermitTransferWarning::message([(int) $record->getKey()]);
+            })
             ->options(function () {
                 if (FisheryAccess::isOwnerPanel()) {
                     $query = Company::query()->forCurrentUser();

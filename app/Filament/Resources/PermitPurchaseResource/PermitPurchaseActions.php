@@ -6,6 +6,7 @@ use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\PermitPurchaseStatus;
 use App\Models\PermitPurchase;
+use App\Services\Permits\PermitGuardians;
 use App\Services\Permits\PermitSale;
 use App\Services\Permits\PermitSaleOutcome;
 use Filament\Actions\Action;
@@ -119,12 +120,21 @@ final class PermitPurchaseActions
             : self::refused($outcome);
     }
 
-    /** Opis okna z ostrzeżeniem o rezerwacjach zapisanych na pozwoleniu (zadanie 064, R3) — zostają bez zmian. */
+    /**
+     * Opis okna z ostrzeżeniami: rezerwacje zapisane na pozwoleniu zostają bez zmian (zadanie 064, R3), a zależne
+     * pozwolenia dzieci są anulowane razem z pozwoleniem opiekuna (przegląd 058–064).
+     */
     private static function withReservations(string $description, PermitPurchase $record): string
     {
-        $notice = $record->reservationsNotice();
+        $reservations = $record->reservationsNotice();
+        $children = $record->isLive() ? PermitGuardians::notice($record) : null;
 
-        return $notice === null ? $description : $description.' '.$notice.' '.__('Cancel them yourself if needed.');
+        return implode(' ', array_filter([
+            $description,
+            $reservations,
+            $reservations === null ? null : __('Cancel them yourself if needed.'),
+            $children,
+        ]));
     }
 
     private static function messageField(): Textarea

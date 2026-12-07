@@ -62,6 +62,13 @@ final class AnglerLinking
     /** Wysyłki próśb z jednego łowiska w ciągu doby. */
     public const MAX_SENDS_PER_FISHERY_PER_DAY = 30;
 
+    /**
+     * Wysyłki na jeden adres w ciągu doby, w całym portalu — rezerwacje i pozwolenia razem, niezależnie od statusu
+     * relacji. Powiadomienie o pozwoleniu nie zakłada prośby o powiązanie, więc limit oczekujących próśb go nie liczy
+     * (przegląd bezpieczeństwa 058–064).
+     */
+    public const MAX_SENDS_PER_EMAIL_PER_DAY = 20;
+
     public function __construct(
         private readonly ReservationBooking $booking = new ReservationBooking,
         private readonly ReservationMailer $mailer = new ReservationMailer,
@@ -94,7 +101,7 @@ final class AnglerLinking
         $manageToken = Str::random(48);
 
         $reservation->forceFill(['manage_token_hash' => self::hash($manageToken)])->save();
-        $this->recordSend((int) $reservation->fishery_id);
+        $this->recordSend((int) $reservation->fishery_id, $email);
 
         return $this->mailer->deliver($reservation, new ReservationRequestMail(
             $reservation,
@@ -119,10 +126,11 @@ final class AnglerLinking
         return true;
     }
 
-    /** Wysyłka z łowiska wliczona do dobowego limitu (`MAX_SENDS_PER_FISHERY_PER_DAY`). */
-    public function recordSend(int $fisheryId): void
+    /** Wysyłka wliczona do dobowych limitów łowiska i adresu (`MAX_SENDS_PER_FISHERY_PER_DAY`, `MAX_SENDS_PER_EMAIL_PER_DAY`). */
+    public function recordSend(int $fisheryId, string $email): void
     {
         RateLimiter::hit(self::fisheryKey($fisheryId), 86400);
+        RateLimiter::hit(self::emailKey($email), 86400);
     }
 
     /**
@@ -253,18 +261,14 @@ final class AnglerLinking
     public function confirmReservations(FisheryAngler $angler, string $token): ?int
     {
         // Ważność tokenu sprawdzana PONOWNIE pod blokadą (047, D3): "To nie ja" wysłane równolegle
-        // zeruje token, a adres mógł się zmienić od otwarcia strony.
-        $valid = DB::transaction(function () use ($angler, $token): bool {
+        // zeruje token, a adres mógł się zmienić od otwarcia strony. Potwierdzenie biegnie POD TĄ SAMĄ blokadą —
+        // inaczej "To nie ja" albo poprawka adresu między sprawdzeniem a potwierdzeniem przegrałyby z nim
+        // (przegląd bezpieczeństwa 058–064). `WriteTransaction` — zapisy rezerwacji i pozwoleń w środku zagnieżdżają się.
+        return WriteTransaction::run(function () use ($angler, $token): ?int {
             $locked = FisheryAngler::query()->whereKey($angler->getKey())->lockForUpdate()->firstOrFail();
 
-            return self::tokenStillValid($locked, self::hash($token));
+            return self::tokenStillValid($locked, self::hash($token)) ? $this->confirmPending($locked) : null;
         });
-
-        if (! $valid) {
-            return null;
-        }
-
-        return $this->confirmPending($angler);
     }
 
     /**
@@ -490,12 +494,19 @@ final class AnglerLinking
             ->count();
 
         return $pending >= self::MAX_PENDING_PER_EMAIL
-            || RateLimiter::tooManyAttempts(self::fisheryKey($fisheryId), self::MAX_SENDS_PER_FISHERY_PER_DAY);
+            || RateLimiter::tooManyAttempts(self::fisheryKey($fisheryId), self::MAX_SENDS_PER_FISHERY_PER_DAY)
+            || RateLimiter::tooManyAttempts(self::emailKey($email), self::MAX_SENDS_PER_EMAIL_PER_DAY);
     }
 
     private static function fisheryKey(int $fisheryId): string
     {
         return "angler-link-requests:fishery:{$fisheryId}";
+    }
+
+    /** Klucz po skrócie adresu — adres wędkarza nie trafia do pamięci podręcznej jawnie. */
+    public static function emailKey(string $email): string
+    {
+        return 'angler-link-requests:email:'.hash('sha256', $email);
     }
 
     private static function digits(string $phone): string

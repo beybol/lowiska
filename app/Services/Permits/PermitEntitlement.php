@@ -43,6 +43,6 @@ final readonly class PermitEntitlement
      */
     public function offerHolding(): PermitHolding
     {
-        return $this->usedPermit() === null ? PermitHolding::Unverified : PermitHolding::Holder;
+        return PermitHolding::of($this->usedPermit() !== null);
     }
 }

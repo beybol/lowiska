@@ -23,6 +23,9 @@ final class PortalRoutes
 
     public const DEFAULT_LOCALE = 'pl';
 
+    /** Middleware stron pod tokenem z maila i strony łączenia konta — odpowiedzi z danymi wędkarza bez cache. */
+    public const NO_STORE = 'cache.headers:no_store;private';
+
     /**
      * Strona → slug w każdym języku. Kolejność = kolejność w mapie strony.
      *

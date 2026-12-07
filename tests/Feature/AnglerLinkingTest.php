@@ -109,6 +109,15 @@ test('the operator sees the same message whether the address has an account or n
     expect($messages[0])->toBe($messages[1])->not->toBeNull();
 });
 
+test('a second confirmation click, with nothing left waiting, shows a neutral confirmation', function () {
+    [, $confirmUrl] = bookedWithRequest();
+
+    $this->post($confirmUrl, ['action' => 'confirm'])->assertOk()->assertSee(__('Reservation confirmed'));
+    $this->post($confirmUrl, ['action' => 'confirm'])->assertOk()
+        ->assertSee(__('Confirmation received'))
+        ->assertDontSee(__('Reservation confirmed'));
+});
+
 test('confirming by link confirms the reservation without an account and keeps the link for linking later', function () {
     [$reservation, $confirmUrl] = bookedWithRequest();
 
@@ -275,6 +284,35 @@ test('a fishery can not send more requests per day than the limit', function () 
 
     Mail::assertNothingSent();
     expect($reservation->fresh()->needsContact())->toBeTrue();
+});
+
+test('one address gets at most the daily limit of mails from the whole portal', function () {
+    [, $position] = ReservationFixtures::bookableFishery();
+    $key = AnglerLinking::emailKey('jan@example.com');
+
+    for ($i = 0; $i < AnglerLinking::MAX_SENDS_PER_EMAIL_PER_DAY; $i++) {
+        RateLimiter::hit($key, 86400);
+    }
+
+    $reservation = ReservationFixtures::book($position, '2026-05-13');
+    ReservationConfirmation::afterBooking($reservation);
+
+    Mail::assertNothingSent();
+    expect($reservation->fresh()->needsContact())->toBeTrue();
+});
+
+test('a send counts towards the daily limit of the address', function () {
+    RateLimiter::clear(AnglerLinking::emailKey('jan@example.com'));
+    bookedWithRequest();
+
+    expect(RateLimiter::attempts(AnglerLinking::emailKey('jan@example.com')))->toBe(1);
+});
+
+test('token pages are not stored in caches', function () {
+    [, $confirmUrl, $manageUrl] = bookedWithRequest();
+
+    expect($this->get($confirmUrl)->assertOk()->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($this->get($manageUrl)->assertOk()->headers->get('Cache-Control'))->toContain('no-store');
 });
 
 test('link events are logged in the reservations channel', function () {

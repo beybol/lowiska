@@ -22,6 +22,13 @@ use Illuminate\Support\Collection;
 final class PermitLimits
 {
     /**
+     * Limity już policzone w tym pobycie — dobór (`firstFree()`) i wynik (`remaining()`) pytają o to samo pozwolenie.
+     *
+     * @var array<int, array{active: ?int, months: array<string, int>}|null>
+     */
+    private array $counted = [];
+
+    /**
      * @param  array<string, int>  $stayMonths  doby nowego pobytu w miesiącach (`nightsPerMonth()`)
      */
     public function __construct(
@@ -66,9 +73,27 @@ final class PermitLimits
      */
     public function remaining(?PermitPurchase $purchase): ?array
     {
-        $kind = $purchase?->permit;
+        if ($purchase === null) {
+            return null;
+        }
 
-        if ($purchase === null || $kind === null || ($kind->max_active_reservations === null && $kind->max_nights_per_month === null)) {
+        $id = (int) $purchase->getKey();
+
+        if (! array_key_exists($id, $this->counted)) {
+            $this->counted[$id] = $this->count($purchase);
+        }
+
+        return $this->counted[$id];
+    }
+
+    /**
+     * @return array{active: ?int, months: array<string, int>}|null
+     */
+    private function count(PermitPurchase $purchase): ?array
+    {
+        $kind = $purchase->permit;
+
+        if ($kind === null || ($kind->max_active_reservations === null && $kind->max_nights_per_month === null)) {
             return null;
         }
 

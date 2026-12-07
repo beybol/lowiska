@@ -316,3 +316,18 @@ test('a fishery moved to another organization takes its anglers to persons of th
         ->and($shared->fresh()->organization_angler_id)->toBe($shared->organization_angler_id)
         ->and(FisheryAngler::query()->sharedWith($gackie->fresh())->pluck('id')->all())->toBe([]);
 });
+
+test('the organization tab does not show the connection status of a relation in another fishery (R1)', function () {
+    [$gackie, , $owner] = ReservationFixtures::bookableFishery(['name' => 'Gackie']);
+    [$lesne] = sisterFishery($gackie);
+    $linked = relationIn($gackie, 'Jan Kowalski', 'jan@example.com', null, [
+        'status' => AnglerLinkStatus::Linked->value,
+        'user_id' => User::factory()->create(['email' => 'jan@example.com'])->id,
+    ]);
+    $this->actingAs($owner);
+
+    Livewire::test(ManageAnglers::class, ['record' => $lesne->getKey()])
+        ->set('activeTab', ManageAnglers::TAB_ORGANIZATION)
+        ->assertCanSeeTableRecords([$linked])
+        ->assertDontSee(AnglerLinkStatus::Linked->accountLabel());
+});

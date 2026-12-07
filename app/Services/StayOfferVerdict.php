@@ -45,6 +45,14 @@ final readonly class StayOfferVerdict
         return new self(false, null, SaleUnavailabilityReason::PermitHoldersOnly);
     }
 
+    /** Pobyt sprzedawalny, ale bez ceny — jedyna odmowa, którą może zastąpić cena uzgodniona. */
+    public function isUnpriced(): bool
+    {
+        return ! $this->available
+            && $this->sellability === null
+            && in_array($this->reason, [SaleUnavailabilityReason::NoPriceDefined, SaleUnavailabilityReason::NoCompanionPrice], true);
+    }
+
     /**
      * Odmowa z cennika — doba jest sprzedawalna, ale nie ma dla niej ceny.
      *

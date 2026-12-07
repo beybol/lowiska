@@ -13,6 +13,13 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 
 <!-- Kolejne wpisy trafiają tutaj, pogrupowane w sekcje:
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
+- Po poprawieniu adresu e-mail wędkarza linki „Zrezygnuj / to nie ja” wysłane na stary adres przestawały działać —
+  obca osoba z pomylonym adresem nie mogła już anulować cudzej rezerwacji ani pozwolenia.
+- Jeden adres e-mail dostawał z portalu najwyżej 20 wiadomości o rezerwacjach i pozwoleniach na dobę, także gdy
+  łowisko nie wymagało potwierdzenia.
+- Kliknięcie „To nie ja” albo poprawka adresu w trakcie potwierdzania linkiem nie przegrywały już z potwierdzeniem.
+- Strony otwierane z linków w mailach nie były zapisywane w pamięci podręcznej przeglądarki.
+- Lista „Do kontaktu” pokazywała rezerwacje i pozwolenia wyłącznie osobom z dostępem do ich list.
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
 ### Dodane
@@ -71,6 +78,13 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 ### Zmienione
 - Anulowanie i zwrot pozwolenia ostrzegały o aktywnych rezerwacjach zawartych na to pozwolenie (rezerwacje
   zostawały bez zmian), a lista „Do kontaktu” pokazywała je przy pozwoleniu.
+- Anulowanie albo zwrot własnego pozwolenia opiekuna anulowało (zwracało) także jego pozwolenia dla dzieci, chyba że
+  opiekun miał inne własne pozwolenie; okno akcji operatora i strona rezygnacji wędkarza wymieniały pozwolenia dzieci,
+  które pójdą za opiekunem.
+- Zmiana firmy łowiska albo właściciela firmy ostrzegała przed zapisem o aktywnych i oczekujących pozwoleniach związanych
+  z łowiskiem — przeniesienie nie przypisywało ich nowemu właścicielowi.
+- Strona potwierdzenia z maila mówiła o pozwoleniu, rezerwacji albo obu — zależnie od tego, co czekało na potwierdzenie;
+  ponowne kliknięcie, gdy nic już nie czekało, dawało neutralne „Potwierdzenie przyjęte”.
 - Lista „Do kontaktu” stała się osobnym ekranem łowiska, wspólnym dla rezerwacji i pozwoleń, z kolumną rodzaju;
   licznik przy „Rezerwacjach” pokazywał już tylko rezerwacje wygasające w ciągu doby.
 - Sekcja ustawień sprzedaży „Rezerwacje” nazywała się „Rezerwacje i pozwolenia” — wymóg potwierdzenia przez wędkarza
@@ -109,6 +123,21 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 ### Poprawione
 - Administrator mógł utworzyć łowisko w panelu administratora dla dowolnej firmy — wcześniej zapis kończył
   się błędem, a łowisko utworzone przez administratora nie pojawiało się w panelu właściciela firmy.
+- Dwie rezerwacje zapisywane jednocześnie na różnych stanowiskach nie przekraczały już limitu rezerwacji pozwolenia
+  ani liczby egzemplarzy usługi.
+- Zmiana samej ceny uzgodnionej w rezerwacji posiadacza nie żądała powodu wyjątku i zachowywała pozwolenie z ceną
+  posiadacza, także gdy pozwolenie anulowano po rezerwacji.
+- Zakładka „Z innych łowisk właściciela” na stronie „Wędkarze” nie pokazywała już, czy wędkarz połączył konto
+  w innym łowisku.
+- Po dodaniu pozwolenia komunikat mówił, że mail nie wyszedł i pozwolenie trafiło na listę „Do kontaktu”, zamiast
+  zawsze zapewniać o wysłaniu.
+- Filtr rodzaju na liście pozwoleń łowiska pokazywał tylko rodzaje sprzedane w tym łowisku, każdy raz.
+- Formularz rezerwacji wymagał powodu wyjątku dokładnie wtedy, gdy wymagał go zapis; przy zmianie samej ceny
+  uzgodnionej pokazywał pozwolenie zapisane w rezerwacji i nie zgłaszał naruszenia wymogu pozwolenia.
+- Pozwolenie dziecka sprzedawane w chwili anulowania pozwolenia opiekuna nie zostawało już aktywne bez opiekuna.
+- Jednoczesne wpisanie pozwolenia dziecka i rezerwacji tego samego wędkarza nie kończyło się już błędem.
+- Adnotacja o anulowaniu pozwolenia dziecka razem z pozwoleniem opiekuna była zawsze w języku portalu, niezależnie od
+  języka panelu operatora.
 
 ## [0.0.2] - 2026-10-21
 

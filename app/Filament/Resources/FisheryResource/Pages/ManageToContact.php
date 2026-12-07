@@ -143,12 +143,15 @@ class ManageToContact extends Page implements HasTable
                 Action::make('open')
                     ->label(__('View'))
                     ->icon('heroicon-m-eye')
-                    ->url(fn (array $record): ?string => $record['url']),
+                    ->url(fn (array $record): ?string => $record['url'])
+                    ->visible(fn (array $record): bool => $record['url'] !== null),
                 Action::make('markHandled')
                     ->label(__('Mark as handled'))
                     ->icon('heroicon-m-phone')
                     ->requiresConfirmation()
                     ->modalHeading(__('The angler has been contacted'))
+                    // Widoczność i akcja pytają tę samą politykę (`autoryzacja.md` §5); akcja pobiera rekord ponownie.
+                    ->visible(fn (array $record): bool => (bool) $record['can_update'])
                     ->action(function (array $record): void {
                         $model = $this->find((string) $record['key']);
                         abort_if($model === null, 404);
@@ -166,7 +169,9 @@ class ManageToContact extends Page implements HasTable
     }
 
     /**
-     * Wiersze z relacji TEGO łowiska — najdawniej oczekujące na kontakt na górze.
+     * Wiersze z relacji TEGO łowiska — najdawniej oczekujące na kontakt na górze. Każdy typ tylko dla tego, kto może
+     * przeglądać jego listę (`viewAny`) — wiersze niosą dane kontaktowe wędkarzy, a dostęp do łowiska to za mało
+     * (przegląd bezpieczeństwa 058–064).
      *
      * @return Collection<string, array<string, mixed>>
      */
@@ -175,7 +180,7 @@ class ManageToContact extends Page implements HasTable
         $fishery = $this->fishery();
         $rows = collect();
 
-        if ($type !== 'permit') {
+        if ($type !== 'permit' && Gate::allows('viewAny', Reservation::class)) {
             foreach ($fishery->reservations()->toContact()->with(['angler.user', 'position', 'fishery'])->get() as $reservation) {
                 $rows->put('reservation-'.$reservation->getKey(), $this->row('reservation', $reservation, [
                     'subject' => ($reservation->position->name ?? '').' · #'.$reservation->getKey(),
@@ -186,8 +191,8 @@ class ManageToContact extends Page implements HasTable
             }
         }
 
-        if ($type !== 'reservation') {
-            foreach ($fishery->permitPurchases()->toContact()->with(['angler.user', 'fishery', ...PermitPurchase::withActiveReservations()])->get() as $purchase) {
+        if ($type !== 'reservation' && Gate::allows('viewAny', PermitPurchase::class)) {
+            foreach ($fishery->permitPurchases()->toContact()->with(['angler.user', 'fishery', 'activeReservations'])->get() as $purchase) {
                 $rows->put('permit-'.$purchase->getKey(), $this->row('permit', $purchase, [
                     'subject' => $purchase->permit_name.' · '.__('No. :number', ['number' => $purchase->number]),
                     // Rezygnacja z pozwolenia z rezerwacjami na nim — rezerwacje zostają, operator decyduje (064, R3).
@@ -213,6 +218,7 @@ class ManageToContact extends Page implements HasTable
         return array_merge([
             'key' => $type.'-'.$model->getKey(),
             'type' => $type,
+            'can_update' => Gate::allows('update', $model),
             'angler' => $contact['name'] ?? null,
             'phone' => collect([$contact['phone'] ?? null, $contact['email'] ?? null])->filter()->implode(' · ') ?: null,
             'since' => $since === null ? null : CarbonImmutable::instance($since)->setTimezone($this->fishery()->timezoneName())->format('d.m.Y H:i'),

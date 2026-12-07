@@ -10,6 +10,7 @@ use App\Enums\PermitSaleProblem;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Filament\Resources\FisheryResource;
+use App\Filament\Resources\FisheryResource\Pages\EditFishery;
 use App\Filament\Resources\FisheryResource\Pages\ManageAnglers;
 use App\Filament\Resources\FisheryResource\Pages\ManageCalendar;
 use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
@@ -24,10 +25,12 @@ use App\Models\LongTermPermit;
 use App\Models\PermitPurchase;
 use App\Models\User;
 use App\Services\AnglerDetails;
+use App\Services\Permits\PermitGuardians;
 use App\Services\Permits\PermitLinking;
 use App\Services\Permits\PermitSale;
 use App\Services\Permits\PermitSaleOutcome;
 use App\Services\Permits\PermitSaleRequest;
+use App\Services\Permits\PermitTransferWarning;
 use App\Services\ReservationConfirmation;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
@@ -482,6 +485,23 @@ test('the to-contact list joins reservations and permits of this fishery only an
         ->and($foreign->fresh()->needsContact())->toBeTrue();
 });
 
+test('the to-contact list shows each type only to someone who may list it', function () {
+    [$fishery, $permit, $owner] = permitShop();
+    $position = $fishery->positions()->first();
+    $reservation = ReservationFixtures::book($position, '2026-05-13', 1, ['angler' => new AnglerDetails('Pan Telefon', null, '+48600')]);
+    $reservation->update(['needs_contact_at' => now()]);
+    $purchase = permitSold($fishery, $permit, ['angler' => new AnglerDetails('Pani Pozwolenie', 'pani@example.com')]);
+    (new PermitSale)->markNeedsContact($purchase);
+    // Węższa rola (dziś jej nie ma): łowisko i rezerwacje, bez listy pozwoleń — danych wędkarzy z pozwoleń nie widzi.
+    Gate::before(fn ($user, string $ability, array $arguments) => $ability === 'viewAny' && ($arguments[0] ?? null) === PermitPurchase::class ? false : null);
+    $this->actingAs($owner);
+
+    Livewire::test(ManageToContact::class, ['record' => $fishery->getKey()])
+        ->assertSee('Pan Telefon')
+        ->assertDontSee('Pani Pozwolenie')
+        ->assertDontSee('pani@example.com');
+});
+
 test('a foreign row key on the to-contact page changes nothing', function () {
     [$fishery, , $owner] = permitShop();
     [$foreignFishery, $foreignPermit] = permitShop();
@@ -539,3 +559,127 @@ test('the to-contact filter on the anglers page includes anglers with a permit t
         ->assertCanSeeTableRecords([$purchase->angler])
         ->assertCanNotSeeTableRecords([$quiet]);
 });
+
+test('moving a fishery to another owner warns about its live permits but is not blocked', function () {
+    [$shop, $type] = permitShop();
+    permitSold($shop, $type);
+    $cancelled = permitSold($shop, $type, ['angler' => new AnglerDetails('Anna Nowak', 'anna@example.com')]);
+    (new PermitSale)->cancel($cancelled, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision);
+    [$other] = ReservationFixtures::bookableFishery();
+    $admin = test()->createSuperAdmin();
+    test()->actingAs($admin);
+    Filament::setCurrentPanel('admin');
+
+    expect(PermitTransferWarning::livePermits([$shop->id]))->toBe(1)
+        ->and(PermitTransferWarning::message([(int) $other->id]))->toBeNull();
+
+    Livewire::test(EditFishery::class, ['record' => $shop->getRouteKey()])
+        ->assertDontSee(__('Moving to another owner'))
+        ->fillForm(['company_id' => $other->company_id])
+        ->assertSee(PermitTransferWarning::message([$shop->id]))
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($shop->fresh()->organization_id)->toBe($other->organization_id);
+});
+
+test('cancelling the guardian permit cancels the dependent permits for children, unless another own permit keeps them', function () {
+    [$fishery, $adult] = permitShop();
+    $child = LongTermPermit::factory()->forFishery($fishery)->create([
+        'name' => 'Dziecięce 2026', 'is_active' => true, 'valid_from' => '2026-05-01', 'valid_to' => '2026-12-31',
+        'price' => 50, 'sales_limit' => null, 'is_for_child' => true,
+    ]);
+    $own = permitSold($fishery, $adult);
+    $ola = permitSold($fishery, $child, ['angler' => $own->angler, 'childName' => 'Ola Kowalska']);
+    $this->actingAs(test()->createSuperAdmin());
+
+    expect(PermitGuardians::notice($own))->toContain('Ola Kowalska')
+        ->and(PermitGuardians::dependentChildren($ola))->toBeEmpty();
+
+    // Komunikat dla wędkarza w języku portalu, nie w języku sesji operatora.
+    app()->setLocale('en');
+    $outcome = (new PermitSale)->cancel($own, PermitPurchaseStatus::Refunded, CancellationReason::FisheryDecision);
+    app()->setLocale('pl');
+
+    expect($outcome->succeeded)->toBeTrue()
+        ->and($ola->fresh()->status)->toBe(PermitPurchaseStatus::Refunded)
+        ->and($ola->fresh()->cancel_message)->toBe('Anulowane razem z pozwoleniem opiekuna '.$own->number.'.');
+
+    // Drugie własne pozwolenie opiekuna (inny rodzaj, ten sam sezon) uzasadnia pozwolenie dziecka — kaskady nie ma.
+    $second = LongTermPermit::factory()->forFishery($fishery)->create([
+        'name' => 'Weekendowe 2026', 'is_active' => true, 'valid_from' => '2026-05-01', 'valid_to' => '2026-12-31',
+        'price' => 200, 'sales_limit' => null, 'is_for_child' => false,
+    ]);
+    $again = permitSold($fishery, $adult, ['angler' => $own->angler]);
+    permitSold($fishery, $second, ['angler' => $own->angler]);
+    $piotr = permitSold($fishery, $child, ['angler' => $own->angler, 'childName' => 'Piotr Kowalski']);
+
+    expect(PermitGuardians::notice($again))->toBeNull();
+
+    (new PermitSale)->cancel($again, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision);
+
+    expect($piotr->fresh()->status)->toBe(PermitPurchaseStatus::Active);
+});
+
+test('the resign page warns the guardian that the permits of their children are cancelled too', function () {
+    [$fishery, $adult] = permitShop();
+    $child = LongTermPermit::factory()->forFishery($fishery)->create([
+        'name' => 'Dziecięce 2026', 'is_active' => true, 'valid_from' => '2026-05-01', 'valid_to' => '2026-12-31',
+        'price' => 50, 'sales_limit' => null, 'is_for_child' => true,
+    ]);
+    $own = permitSold($fishery, $adult);
+    (new PermitLinking)->requestConfirmation($own);
+    $url = null;
+    Mail::assertSent(PermitNoticeMail::class, function (PermitNoticeMail $mail) use (&$url): bool {
+        $url = $mail->manageUrl;
+
+        return true;
+    });
+
+    $this->get($url)->assertOk()->assertDontSee('data-children-notice', false);
+
+    $ola = permitSold($fishery, $child, ['angler' => $own->angler, 'childName' => 'Ola Kowalska']);
+
+    $this->get($url)->assertOk()->assertSee('data-children-notice', false)->assertSee('Ola Kowalska');
+    $this->post($url, ['action' => 'resign', 'reason' => 'Zmiana planów'])->assertOk();
+
+    expect($ola->fresh()->status)->toBe(PermitPurchaseStatus::Cancelled)
+        ->and($ola->fresh()->cancel_reason)->toBe(CancellationReason::Angler);
+});
+
+test('a permit that is no longer live can be neither confirmed nor cancelled again', function () {
+    [$fishery, $permit] = permitShop([], ['manual_reservation_confirmation_required' => true]);
+    $purchase = permitSold($fishery, $permit);
+    expect((new PermitSale)->cancel($purchase, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
+
+    expect((new PermitSale)->confirm($purchase, ConfirmationSource::Link)->problem)->toBe(PermitSaleProblem::NotLive)
+        ->and((new PermitSale)->cancel($purchase, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->problem)->toBe(PermitSaleProblem::NotLive)
+        ->and($purchase->fresh()->status)->toBe(PermitPurchaseStatus::Cancelled);
+});
+
+test('the manage link of a permit cancelled by the fishery says the link has expired', function () {
+    [$fishery, $permit] = permitShop();
+    $purchase = permitSold($fishery, $permit);
+    (new PermitLinking)->requestConfirmation($purchase);
+    $url = null;
+    Mail::assertSent(PermitNoticeMail::class, function (PermitNoticeMail $mail) use (&$url): bool {
+        $url = $mail->manageUrl;
+
+        return true;
+    });
+
+    (new PermitSale)->cancel($purchase, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision);
+
+    $this->get($url)->assertStatus(410)->assertSee(__('This link has expired'));
+    $this->post($url, ['action' => 'resign'])->assertStatus(410);
+    expect($purchase->fresh()->cancel_reason)->toBe(CancellationReason::FisheryDecision);
+});
+
+test('every permit sale problem has a message translated into Polish', function (PermitSaleProblem $problem) {
+    app()->setLocale('en');
+    $english = $problem->label();
+    app()->setLocale('pl');
+
+    expect($english)->not->toBe('')
+        ->and($problem->label())->not->toBe($english);
+})->with(PermitSaleProblem::cases());

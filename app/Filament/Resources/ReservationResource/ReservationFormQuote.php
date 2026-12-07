@@ -2,12 +2,15 @@
 
 namespace App\Filament\Resources\ReservationResource;
 
+use App\Enums\PermitHolding;
 use App\Enums\SaleUnavailabilityReason;
 use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\Reservation;
 use App\Services\AmountFormatter;
 use App\Services\AnglerDetails;
+use App\Services\Booking\BookingChange;
+use App\Services\Booking\BookingExceptions;
 use App\Services\FisheryAnglerResolver;
 use App\Services\Permits\PermitEntitlement;
 use App\Services\Permits\PermitEntitlements;
@@ -42,6 +45,7 @@ final readonly class ReservationFormQuote
     /**
      * @param  list<string>  $refusalLines
      * @param  list<string>  $serviceWarnings
+     * @param  array<string, mixed>|null  $keptPermit  pozwolenie z warunków (`ReservationTermsSnapshot::permit()`), gdy zmiana je zostawia
      */
     private function __construct(
         public StayOfferVerdict $verdict,
@@ -53,6 +57,8 @@ final readonly class ReservationFormQuote
         private bool $stock,
         private ?string $currency,
         public ?PermitEntitlement $permit = null,
+        private ?array $keptPermit = null,
+        private bool $keepsPermit = false,
     ) {}
 
     /**
@@ -60,14 +66,13 @@ final readonly class ReservationFormQuote
      *                                       `fishery_angler_id`, `angler_email`
      * @param  Position|null  $loaded  stanowisko już wczytane przez wołającego (siatka kalendarza, ze slotami od początku okna) —
      *                                 użyte tylko, gdy to TO stanowisko i TO łowisko; inaczej odczyt z bazy jak zawsze
+     *
+     * Zmiana `$existing`, która zostawia cenę (`BookingChange::keepsPriceOf()` — ta sama reguła co zapis, z usługami po
+     * wycenie): pozwolenie z warunków zostaje, a jego wymogu i limitu nie sprawdza się drugi raz.
      */
     public static function for(Fishery $fishery, array $state, ?Reservation $existing = null, ?Position $loaded = null): ?self
     {
-        $position = match (true) {
-            ! is_numeric($state['position_id'] ?? null) => null,
-            $loaded !== null && (int) $loaded->getKey() === (int) $state['position_id'] && (int) $loaded->fishery_id === (int) $fishery->getKey() => $loaded,
-            default => Position::query()->where('fishery_id', $fishery->getKey())->whereKey((int) $state['position_id'])->first(),
-        };
+        $position = self::position($fishery, $state['position_id'] ?? null, $loaded);
         $startsOn = self::date($state['starts_on'] ?? null);
         $nights = (int) ($state['nights'] ?? 0);
         $anglers = (int) ($state['anglers'] ?? 0);
@@ -86,18 +91,62 @@ final readonly class ReservationFormQuote
         try {
             // Pozwolenie — ta sama reguła co ścieżka zapisu (`PermitEntitlements`), bez blokad (podgląd).
             $permit = PermitEntitlements::resolve(self::person($fishery, $state, $existing), $position, $startsOn, $nights, $existing?->getKey());
-            $offer = new StayOffer($position, holding: $permit->offerHolding(), heldPermitIds: $permit->heldPermitIds);
-            $verdict = $offer->offer($startsOn, $nights, $anglers, $companions);
-            $services = $offer->services($startsOn, $nights, ReservationFormSubmission::services((array) ($state['services'] ?? [])), $existing?->getKey());
+            // Wycena usług przed decyzją o pozwoleniu, jak w zapisie — zależy tylko od rodzajów pozwoleń.
+            $services = (new StayOffer($position, heldPermitIds: $permit->heldPermitIds))
+                ->services($startsOn, $nights, ReservationFormSubmission::services((array) ($state['services'] ?? [])), $existing?->getKey());
+            $keepsPermit = $existing !== null
+                && BookingChange::keepsPriceOf($existing, (int) $position->getKey(), $startsOn, $nights, $anglers, $companions, $services);
+            $kept = $keepsPermit ? $existing->terms?->permit : null;
+            $holding = $keepsPermit ? PermitHolding::of($kept !== null) : $permit->offerHolding();
+            $verdict = (new StayOffer($position, holding: $holding, heldPermitIds: $permit->heldPermitIds))->offer($startsOn, $nights, $anglers, $companions);
             $breakdown = $verdict->available
                 ? $verdict->breakdown
-                : (new StayPricing($position, null, $permit->offerHolding()->isHolder()))->breakdown($startsOn, $nights, $anglers, $companions);
+                : (new StayPricing($position, null, $holding->isHolder()))->breakdown($startsOn, $nights, $anglers, $companions);
         } catch (Throwable) {
             return null;
         }
 
-        $refusal = self::refusalLines($fishery, $permit, $verdict);
+        [$warnings, $serviceException, $stock] = self::serviceWarnings($services);
+        $permitName = $keepsPermit ? ($kept['name'] ?? null) : $permit->usedPermit()?->permit_name;
 
+        return new self(
+            $verdict,
+            $breakdown !== null && $breakdown->isPriced() ? StayPriceExplanation::of($breakdown, $services, $permitName) : null,
+            $services,
+            self::refusalLines($fishery, $keepsPermit ? null : $permit, $verdict),
+            $warnings,
+            $serviceException,
+            $stock,
+            $fishery->currency?->name,
+            $permit,
+            $kept,
+            $keepsPermit,
+        );
+    }
+
+    /**
+     * Stanowisko łowiska z formularza — wczytane przez wołającego, gdy to TO stanowisko i TO łowisko.
+     */
+    private static function position(Fishery $fishery, mixed $positionId, ?Position $loaded): ?Position
+    {
+        if (! is_numeric($positionId)) {
+            return null;
+        }
+
+        if ($loaded !== null && (int) $loaded->getKey() === (int) $positionId && (int) $loaded->fishery_id === (int) $fishery->getKey()) {
+            return $loaded;
+        }
+
+        return Position::query()->where('fishery_id', $fishery->getKey())->whereKey((int) $positionId)->first();
+    }
+
+    /**
+     * Ostrzeżenia o wybranych usługach, czy któraś wymaga wyjątku i czy brakuje egzemplarzy.
+     *
+     * @return array{0: list<string>, 1: bool, 2: bool}
+     */
+    private static function serviceWarnings(StayServicesQuote $services): array
+    {
         $warnings = [];
         $serviceException = false;
         $stock = false;
@@ -115,17 +164,7 @@ final readonly class ReservationFormQuote
             $warnings[] = __('Service #:id is not available in this fishery.', ['id' => $id]);
         }
 
-        return new self(
-            $verdict,
-            $breakdown !== null && $breakdown->isPriced() ? StayPriceExplanation::of($breakdown, $services, $permit->usedPermit()?->permit_name) : null,
-            $services,
-            $refusal,
-            $warnings,
-            $serviceException,
-            $stock,
-            $fishery->currency?->name,
-            $permit,
-        );
+        return [$warnings, $serviceException, $stock];
     }
 
     /**
@@ -133,9 +172,9 @@ final readonly class ReservationFormQuote
      *
      * @return list<string>
      */
-    private static function refusalLines(Fishery $fishery, PermitEntitlement $permit, StayOfferVerdict $verdict): array
+    private static function refusalLines(Fishery $fishery, ?PermitEntitlement $permit, StayOfferVerdict $verdict): array
     {
-        $refusal = $permit->refusal === null ? [] : [(string) $permit->refusal->label()];
+        $refusal = $permit?->refusal === null ? [] : [(string) $permit->refusal->label()];
 
         if ($verdict->available) {
             return $refusal;
@@ -180,8 +219,38 @@ final readonly class ReservationFormQuote
      */
     public function refused(): bool
     {
-        return ($this->permit?->refusal !== null || (! $this->verdict->available && $this->verdict->sellability !== null))
+        return ($this->permitRefusal() !== null || (! $this->verdict->available && $this->verdict->sellability !== null))
             && ! $this->occupied();
+    }
+
+    /** Odmowa z pozwolenia — żadna, gdy zmiana zostawia pozwolenie z warunków (`$keepsPermit`). */
+    private function permitRefusal(): ?SaleUnavailabilityReason
+    {
+        return $this->keepsPermit ? null : $this->permit?->refusal;
+    }
+
+    /**
+     * Czy odmowę trzeba uzasadnić NOWYM powodem — ta sama reguła co zapis (`BookingExceptions`): wyjątek od tej samej
+     * reguły przenosi się z warunków, wyjątek od innej nie. Zmiana, która zostawia cenę, nie sprawdza pozwolenia
+     * drugi raz (`BookingChange::keepsPrice()`).
+     */
+    public function needsExceptionReason(?Reservation $record): bool
+    {
+        if (! $this->refused()) {
+            return false;
+        }
+
+        $exceptions = new BookingExceptions($record?->terms->exceptions ?? []);
+        $permitRefusal = $this->permitRefusal();
+
+        if ($permitRefusal !== null && $exceptions->forPermit($permitRefusal, null, null) === null) {
+            return true;
+        }
+
+        $sale = $this->verdict->sellability;
+
+        return ! $this->verdict->available && $sale !== null && $this->verdict->reason !== null
+            && $exceptions->forSale($this->verdict->reason, null, null, $sale->day?->startsOn) === null;
     }
 
     /** Termin zajęty przez inną rezerwację — twarda odmowa, bez wyjątku (ADR-025). */
@@ -267,6 +336,12 @@ final readonly class ReservationFormQuote
      */
     private function permitHtml(): string
     {
+        if ($this->keepsPermit) {
+            return $this->keptPermit === null ? '' : '<div class="text-sm" data-quote-permit><strong>'.e(__('Permit')).':</strong> '
+                .e($this->keptPermit['name'].' · '.__('No. :number', ['number' => $this->keptPermit['number']]))
+                .'<br><span class="opacity-70">'.e(__('Kept from the reservation: the position, dates, party and services do not change.')).'</span></div>';
+        }
+
         $used = $this->permit?->usedPermit();
 
         if ($used === null) {

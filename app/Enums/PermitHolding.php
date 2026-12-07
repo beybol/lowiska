@@ -29,6 +29,12 @@ enum PermitHolding: string
         return $value === self::Holder->value ? self::Holder : self::None;
     }
 
+    /** Status w zapisie i formularzu rezerwacji: z pozwoleniem — cena posiadacza, bez — cena bez zniżki (064). */
+    public static function of(bool $holder): self
+    {
+        return $holder ? self::Holder : self::Unverified;
+    }
+
     public function isHolder(): bool
     {
         return $this === self::Holder;

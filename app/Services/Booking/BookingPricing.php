@@ -37,8 +37,13 @@ final readonly class BookingPricing
         $reason = $verdict->reason ?? SaleUnavailabilityReason::NoPriceDefined;
 
         // Pobyt sprzedawalny, ale bez ceny — brak ceny może zastąpić cena uzgodniona.
-        if ($verdict->sellability === null) {
+        if ($verdict->isUnpriced()) {
             return $this->withAgreedPrice($request, null, [], BookingOutcome::refused($reason, $verdict->unpricedNight));
+        }
+
+        // Odmowa z wymogu pozwolenia stanowiska rozstrzyga krok pozwolenia, nie wycena — tu tylko odmowa (fail-closed).
+        if ($verdict->sellability === null) {
+            return BookingOutcome::refused($reason);
         }
 
         $added = $this->waive($request, $reason, $verdict->sellability->day?->startsOn);

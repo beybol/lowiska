@@ -260,16 +260,23 @@ test('changing the address of a pending angler invalidates the link sent to the 
     ]);
     ReservationConfirmation::afterBooking($reservation);
     $url = null;
-    Mail::assertSent(ReservationRequestMail::class, function (ReservationRequestMail $mail) use (&$url): bool {
+    $manageUrl = null;
+    Mail::assertSent(ReservationRequestMail::class, function (ReservationRequestMail $mail) use (&$url, &$manageUrl): bool {
         $url = $mail->confirmUrl;
+        $manageUrl = $mail->manageUrl;
 
         return true;
     });
     $this->actingAs($owner);
+    $this->get($manageUrl)->assertOk();
 
     ReservationFormSubmission::update($reservation->fresh(), array_merge(ReservationFormSchema::quickState($reservation->fresh()), [
         'angler_email' => 'jan@example.com',
     ]));
+
+    // „Zrezygnuj / to nie ja" z maila na pomylony adres też przestaje działać (przegląd bezpieczeństwa 058–064).
+    expect($reservation->fresh()->getRawOriginal('manage_token_hash'))->toBeNull();
+    $this->get($manageUrl)->assertNotFound();
 
     $angler = $reservation->angler->fresh();
 

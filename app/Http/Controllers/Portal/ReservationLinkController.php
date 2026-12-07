@@ -6,7 +6,6 @@ use App\Enums\PermitPurchaseStatus;
 use App\Enums\ReservationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\FisheryAngler;
-use App\Models\PermitPurchase;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\AnglerLinking;
@@ -61,8 +60,7 @@ class ReservationLinkController extends Controller
             'fishery' => $angler->fishery,
             'reservations' => $reservations,
             'permits' => $permits,
-            'pending' => $reservations->contains(fn (Reservation $reservation): bool => $reservation->status === ReservationStatus::Pending)
-                || $permits->contains(fn (PermitPurchase $purchase): bool => $purchase->status === PermitPurchaseStatus::Pending),
+            'pending' => $this->pendingKind($angler),
             'hasAccount' => $this->linking->accountFor($angler) !== null,
             'token' => $token,
         ]);
@@ -83,15 +81,35 @@ class ReservationLinkController extends Controller
             return redirect()->to(PortalRoutes::reservationAccountUrl());
         }
 
+        // Co czekało na potwierdzenie — od tego zależy tekst strony po kliknięciu.
+        $confirmed = $this->pendingKind($angler);
+
         if ($this->linking->confirmReservations($angler, $token) === null) {
             return $this->invalid(false);
         }
 
         return response()->view('portal.reservation.confirmed', [
+            'confirmed' => $confirmed,
             'fishery' => $angler->fishery,
             'hasAccount' => $this->linking->accountFor($angler) !== null,
             'token' => $token,
         ]);
+    }
+
+    /**
+     * Co wędkarz potwierdza jednym kliknięciem (062, R2): `reservation`, `permit`, `both` albo `null` — nic nie czeka.
+     */
+    private function pendingKind(FisheryAngler $angler): ?string
+    {
+        $reservations = $angler->reservations()->active()->where('status', ReservationStatus::Pending->value)->exists();
+        $permits = $angler->permitPurchases()->where('status', PermitPurchaseStatus::Pending->value)->exists();
+
+        return match (true) {
+            $reservations && $permits => 'both',
+            $reservations => 'reservation',
+            $permits => 'permit',
+            default => null,
+        };
     }
 
     public function account(Request $request): Response

@@ -130,7 +130,7 @@ final class PortalPriceList
                 ? __('only the reservation fee')
                 : __('no position fee'),
             HolderPriceMode::Percent => __('position fee reduced by :percent%', ['percent' => rtrim(rtrim($value, '0'), '.')]),
-            HolderPriceMode::Amount => __('position fee reduced by :amount', ['amount' => $this->perNight((int) round(((float) $value) * 100))]),
+            HolderPriceMode::Amount => __('position fee reduced by :amount', ['amount' => $this->perNight(StayPricing::holderAmountInCents($value))]),
         };
     }
 

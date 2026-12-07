@@ -247,10 +247,16 @@ final class StayPricing
             HolderPriceMode::Full => 0,
             HolderPriceMode::Waived => $pitchFeeInCents,
             HolderPriceMode::Percent => self::discountInCents($pitchFeeInCents, $value),
-            HolderPriceMode::Amount => (int) round(((float) $value) * 100),
+            HolderPriceMode::Amount => self::holderAmountInCents($value),
         };
 
         return max(0, min($discount, $pitchFeeInCents));
+    }
+
+    /** Zniżka kwotowa posiadacza (kolumna dziesiętna `holder_discount`) w groszach — jedno przeliczenie dla wyceny i cennika. */
+    public static function holderAmountInCents(string $value): int
+    {
+        return (int) round(((float) $value) * 100);
     }
 
     /** Wariant ceny posiadacza, gdy wycena jest „dla posiadacza" — `null` dla osoby bez pozwolenia. */

@@ -116,3 +116,11 @@ organizacji.
 
 ## Decyzja
 Decyzja: C
+
+## Aktualizacja (2026-12-07) — przeniesienie łowiska a sprzedane pozwolenia (przegląd 058–064)
+
+- Przeniesienie łowiska do innej organizacji przepina osoby relacji (`moveFishery()`), ale **nie** przepina pozwoleń:
+  pozwolenie zostaje przy organizacji i relacji sprzedaży, a jego posiadacz traci status w przeniesionym łowisku.
+- Przeniesienie nie jest blokowane. Decyzja autora z przeglądu (07.12.2026): formularz łowiska i firmy tylko ostrzega
+  przed zapisem liczbą żywych pozwoleń sprzedanych w łowiskach albo obejmujących je (`PermitTransferWarning`).
+  Odrzucone: odmowa przeniesienia przy żywych pozwoleniach oraz przepinanie pozwoleń do nowej organizacji.

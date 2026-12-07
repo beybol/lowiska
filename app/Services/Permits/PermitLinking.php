@@ -69,7 +69,7 @@ final class PermitLinking
             )
             : new PermitNoticeMail($purchase, $manageUrl, PortalRoutes::DEFAULT_LOCALE);
 
-        $this->linking->recordSend($fisheryId);
+        $this->linking->recordSend($fisheryId, $email);
 
         return $this->mailer->deliver($purchase, $mail);
     }

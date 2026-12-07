@@ -1,14 +1,22 @@
 {{-- Potwierdzenie rezerwacji — strona pod tokenem z maila (zadania 043 i 049, makieta H). Potwierdzenie NIE wymaga konta. --}}
 @extends('portal.layout', ['noCanonical' => true])
 
-@section('title', __('Confirm your reservation'))
-@section('description', __('Confirm your reservation'))
+@php
+    $heading = match ($pending ?? ($reservations->isEmpty() && $permits->isNotEmpty() ? 'permit' : 'reservation')) {
+        'permit' => __('Confirm your permit'),
+        'both' => __('Confirm your reservation and permit'),
+        default => __('Confirm your reservation'),
+    };
+@endphp
+
+@section('title', $heading)
+@section('description', $heading)
 
 @section('content')
     <section class="border-b border-line bg-white">
         <div class="mx-auto max-w-3xl px-4 pt-10 pb-7 sm:px-6">
             <p class="text-[11px] font-semibold uppercase tracking-[.14em] text-b600">{{ $fishery->name }}</p>
-            <h1 class="mt-2 font-display text-[30px] font-semibold leading-tight tracking-tight">{{ $reservations->isEmpty() && $permits->isNotEmpty() ? __('Confirm your permit') : __('Confirm your reservation') }}</h1>
+            <h1 class="mt-2 font-display text-[30px] font-semibold leading-tight tracking-tight">{{ $heading }}</h1>
         </div>
     </section>
 
@@ -36,13 +44,13 @@
         @endforeach
 
         @if ($reservations->isEmpty() && $permits->isEmpty())
-            <p class="text-muted">{{ __('There is no reservation waiting for confirmation.') }}</p>
+            <p class="text-muted">{{ __('There is nothing waiting for confirmation.') }}</p>
         @endif
 
-        @if ($pending)
+        @if ($pending !== null)
             <form method="POST" action="{{ route(request()->route()->getName().'.submit', ['token' => $token]) }}">
                 @csrf
-                <button type="submit" name="action" value="confirm" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ $reservations->isEmpty() ? __('Confirm permit') : __('Confirm reservation') }}</button>
+                <button type="submit" name="action" value="confirm" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ match ($pending) { 'permit' => __('Confirm permit'), 'both' => __('Confirm reservation and permit'), default => __('Confirm reservation') } }}</button>
                 <p class="mt-2 text-sm text-muted">{{ __('No account is needed to confirm.') }}</p>
             </form>
         @else

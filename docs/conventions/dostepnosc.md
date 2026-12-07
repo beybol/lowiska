@@ -420,6 +420,15 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   żądaniu mogła je wczytać przed blokadą wiersza; ADR-029) → NOWA instancja dostępności → zapis. Zapis gdzie indziej jest defektem;
   pilnuje tego `tests/Unit/ReservationWritePathTest.php`. `unique(position_id, starts_at)` w bazie to
   siatka bezpieczeństwa, nie gwarancja — MySQL nie ma ograniczenia wykluczającego przedziały.
+- ⚠️ **Transakcje zapisu rezerwacji i pozwoleń biegną w READ COMMITTED** (`App\Services\WriteTransaction`).
+  Wzorzec „blokada wiersza → ponowne liczenie" (limit pozwolenia, egzemplarze usług, zajętość) wymaga, żeby odczyt PO
+  blokadzie widział zapisy zatwierdzone przez poprzedniego posiadacza blokady; w domyślnym REPEATABLE READ zwykły odczyt
+  widzi migawkę sprzed blokady. Nie wracaj do odczytów blokujących (`sharedLock()`) zamiast tego — blokady luk na
+  indeksie zakleszczają się z zapisami bez pozwolenia. Nowa ścieżka zapisu z blokadą wiersza otwiera transakcję przez
+  `WriteTransaction::run()`, nie `DB::transaction()` (dla `app/Services/Booking` i `app/Services/Permits` pilnuje tego
+  `tests/Unit/WriteTransactionTest.php`). ⚠️ Nie owijaj wywołań `ReservationBooking` ani `PermitSale` własnym
+  `DB::transaction()` — poziom izolacji ustawia się tylko przed transakcją najwyższego poziomu, więc zapis w środku
+  cudzej transakcji biegłby w REPEATABLE READ.
 - ⚠️ **Ścieżka zapisu żyje w `app/Services/Booking/`; zapisy, blokady i odmowy wyłącznie w
   `ReservationBooking`.** Decyzje kroków zapisu podejmują klasy bez efektów ubocznych: `BookingPricing`
   (oferta z wyjątkami, cena uzgodniona), `BookingServiceCheck` (usługi niedostępne; limit egzemplarzy
@@ -433,6 +442,14 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   `PermitEntitlements` (status posiadacza, wymóg stanowiska, limity) i decyzja `BookingPermit` (odmowa albo wyjątek
   z powodem). Oferta dostaje wynik jako parametr — `Holder` albo `Unverified` i rodzaje dla wymogu usług — więc wymogu
   nie sprawdza drugi raz. Reguły: [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §6.
+- **Zmiana, która zostawia cenę** (`BookingChange::keepsPrice()` — stanowisko, termin, doby, skład i usługi bez zmian,
+  porównane z wyceną usług z obowiązkowymi): krok 4a nie zapada drugi raz — pozwolenie, status posiadacza i wyjątki
+  `Permit` idą z poprzednich warunków (`BookingPermitResult::kept()`), a cena i rozbicie zostają zamrożone. Dlatego
+  wycena usług powstaje przed krokiem 4a (zależy tylko od rodzajów pozwoleń); sprawdzenie usług zostaje krokiem 7.
+  Formularz edycji pyta TĘ SAMĄ funkcję (`BookingChange::keepsPriceOf()` w `ReservationFormQuote::for()`, z usługami
+  po wycenie, czyli z obowiązkowymi): pokazuje pozwolenie z warunków, nie zgłasza odmowy z pozwolenia i nie pyta
+  o powód wyjątku od niej. ⚠️ Nie wracaj do osobnego porównania w formularzu (np. przez `priceDriversChanged()`) —
+  żądane ilości usług różnią się od wyceny, więc przy usłudze obowiązkowej formularz i zapis by się rozjechały.
 - **Konflikt jest odmową z powodem (`BookingOutcome`), nie błędem.** Odmowa wewnątrz transakcji wycofuje
   wszystko — także sloty zwolnione na początku `rebook()`.
 - **Zajętości nie omija nikt.** Kanał operatora i admina (`ReservationSource::allowsExceptions()`) może

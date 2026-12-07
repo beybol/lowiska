@@ -168,7 +168,7 @@ final class ReservationFormSchema
             || (int) ($data['companions'] ?? $terms?->companions) !== (int) $terms?->companions;
 
         if (array_key_exists('services', $data)) {
-            $before = collect($terms->services ?? [])->mapWithKeys(fn (array $line): array => [(int) $line['service_id'] => (int) $line['quantity']])->sortKeys()->all();
+            $before = $terms?->serviceQuantities() ?? [];
             $after = ReservationFormSubmission::services((array) $data['services']);
             ksort($after);
             $changed = $changed || $before !== $after;
@@ -228,7 +228,7 @@ final class ReservationFormSchema
             ->disabled(fn (Get $get): bool => ! $editable || $fromList($get))
             ->live(onBlur: true, condition: $record === null);
         $fields[] = TextInput::make('angler_email')->label(__('Email'))->email()->maxLength(255)
-            ->helperText(__('With an email address the angler gets the reservation and can confirm it.'))
+            ->helperText(__('With an email address the angler gets the details by email and can confirm them.'))
             ->disabled(fn (Get $get): bool => ! $editable || $fromList($get))
             ->live(onBlur: true, condition: $record === null);
 
@@ -300,7 +300,7 @@ final class ReservationFormSchema
 
         return Callout::make(__('An angler with these details is already known'))
             ->warning()
-            ->description(__('Use the existing angler to keep their reservation history in one place, or save to add a new one.'))
+            ->description(__('Use the existing angler to keep their history in one place, or save to add a new one.'))
             ->footer($rows)
             ->visible(fn (Get $get): bool => $candidates($get) !== []);
     }
@@ -497,7 +497,8 @@ final class ReservationFormSchema
                 ->helperText(__('The exception is recorded with your name.'))
                 ->maxLength(500)
                 ->visible(fn (Get $get): bool => (bool) $quote($get)?->refused())
-                ->required(fn (Get $get): bool => (bool) $quote($get)?->refused() && ! self::hasException($record, [TermsExceptionKind::SaleRule, TermsExceptionKind::SaleBlocked, TermsExceptionKind::Permit])),
+                // Ta sama reguła co zapis: wyjątek od TEJ SAMEJ reguły przenosi się bez nowego powodu (przegląd 058–064).
+                ->required(fn (Get $get): bool => (bool) $quote($get)?->needsExceptionReason($record)),
             TextInput::make('service_exception_reason')
                 ->label(__('Reason to add an unavailable service'))
                 ->helperText(__('The exception is recorded with your name.'))

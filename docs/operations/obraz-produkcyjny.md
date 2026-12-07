@@ -102,6 +102,14 @@ Obraz stoi na trybie **classic**, nie worker. Tryb worker trzyma aplikację w pa
 usług) — to osobne zadanie z własnym sprawdzeniem. Przejście nie wymaga zmiany serwera ani obrazu,
 więc nic nie jest tu zamknięte.
 
+Znane miejsca do tego przeglądu (lista nie jest pełna):
+
+- **`once()`** (np. `CreatePermitPurchase::permitsOf()`) — w trybie classic pamięć żyje jedno żądanie. W trybie
+  worker trzeba potwierdzić, że pamięć `once()` jest czyszczona między żądaniami (Octane robi to swoim
+  nasłuchiwaczem). Bez tego wywołanie statyczne, którego klucz to klasa i argumenty, zwracałoby rodzaje pozwoleń
+  z poprzedniego żądania.
+- **Statyczne pamięci podręczne** — `PortalSlugs::$routeSegments`, `FisheryImages::$variants`.
+
 ---
 
 ## 7. Zaufanie do proxy — dlaczego `trustProxies` jest wymagane

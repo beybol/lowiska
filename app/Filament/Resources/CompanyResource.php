@@ -11,6 +11,7 @@ use App\Services\DictionaryOptions;
 use App\Services\FisheryAccess;
 use App\Services\OrganizationProvisioner;
 use App\Services\OwnerRoleProvisioner;
+use App\Services\Permits\PermitTransferWarning;
 use App\Services\SharedFormComponents;
 use App\Support\RowActions;
 use Closure;
@@ -77,6 +78,15 @@ class CompanyResource extends Resource
                 ->required()
                 ->hidden(fn () => FisheryAccess::isOwnerPanel())
                 ->label(__('Owner'))
+                // Nowy właściciel = łowiska firmy w innej organizacji; pozwolenia nie idą za nimi (przegląd 058–064).
+                ->live()
+                ->helperText(function (mixed $state, ?Company $record): ?string {
+                    $owner = is_numeric($state) ? self::ownerAccountsQuery()->find((int) $state) : null;
+
+                    return $record === null || ! $owner instanceof User || $owner->belongsToOrganization($record->organization_id)
+                        ? null
+                        : PermitTransferWarning::message(array_values($record->fisheries()->pluck('id')->map(fn ($id): int => (int) $id)->all()));
+                })
                 ->searchable()
                 ->getSearchResultsUsing(fn (string $search): array => self::ownerAccountsQuery()
                     ->where(fn (Builder $query) => $query

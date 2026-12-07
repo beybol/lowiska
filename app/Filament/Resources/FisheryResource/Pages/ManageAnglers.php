@@ -192,11 +192,16 @@ class ManageAnglers extends ManageRelatedRecords
             TextColumn::make('given_name')
                 ->label(__('Name'))
                 ->state(fn (FisheryAngler $record): ?string => $this->contact($record)['name'])
-                ->placeholder(fn (FisheryAngler $record): string => $record->status === AnglerLinkStatus::Revoked ? __('Access revoked') : __('Not provided'))
+                ->placeholder(fn (FisheryAngler $record): string => $record->status === AnglerLinkStatus::Revoked && ! $this->organizationTab() ? __('Access revoked') : __('Not provided'))
                 // Stan danych: ikona, a słownie pod nazwiskiem — kolumna „Dane wędkarza" nie zajmuje osobnego miejsca.
-                ->icon(fn (FisheryAngler $record): string => $record->status === AnglerLinkStatus::Linked ? 'heroicon-m-check-badge' : 'heroicon-m-pencil-square')
-                ->iconColor(fn (FisheryAngler $record): string => $record->status->accountColor())
-                ->description(fn (FisheryAngler $record): string => $record->status->accountLabel())
+                // ⚠️ Na zakładce organizacji bez statusu połączenia — to dane relacji innego łowiska (063, R1).
+                ->icon(fn (FisheryAngler $record): ?string => match (true) {
+                    $this->organizationTab() => null,
+                    $record->status === AnglerLinkStatus::Linked => 'heroicon-m-check-badge',
+                    default => 'heroicon-m-pencil-square',
+                })
+                ->iconColor(fn (FisheryAngler $record): ?string => $this->organizationTab() ? null : $record->status->accountColor())
+                ->description(fn (FisheryAngler $record): ?string => $this->organizationTab() ? null : $record->status->accountLabel())
                 ->wrap()
                 ->searchable(query: function (Builder $query, string $search): Builder {
                     /** @var Builder<FisheryAngler> $query */

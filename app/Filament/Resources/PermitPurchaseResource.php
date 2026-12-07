@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\PermitPurchaseStatus;
+use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
 use App\Filament\Resources\PermitPurchaseResource\Pages\CreatePermitPurchase;
 use App\Filament\Resources\PermitPurchaseResource\Pages\ListPermitPurchases;
 use App\Filament\Resources\PermitPurchaseResource\PermitPurchaseActions;
@@ -106,7 +107,9 @@ class PermitPurchaseResource extends Resource
                     ->options(PermitPurchaseStatus::options()),
                 SelectFilter::make('long_term_permit_id')
                     ->label(__('Permit type'))
-                    ->options(fn (): array => self::permitTypeOptions()),
+                    ->options(fn (mixed $livewire): array => self::permitTypeOptions(
+                        $livewire instanceof ManagePermitPurchases ? (int) $livewire->getOwnerRecord()->getKey() : null,
+                    )),
             ])
             ->recordActions([RowActions::menu(PermitPurchaseActions::all())])
             ->emptyStateHeading(__('No angler permits yet'))
@@ -114,16 +117,24 @@ class PermitPurchaseResource extends Resource
     }
 
     /**
-     * Rodzaje do filtra — z pozwoleń, które użytkownik widzi (zawężenie zasobu), z zamrożoną nazwą.
+     * Rodzaje do filtra — z pozwoleń, które użytkownik widzi (zawężenie zasobu), na stronie łowiska tylko sprzedane
+     * w nim. Jeden wiersz na rodzaj (zakupy zamrażają nazwę, więc może ich być kilka — bierzemy najnowszą).
      *
      * @return array<int, string>
      */
-    public static function permitTypeOptions(): array
+    public static function permitTypeOptions(?int $fisheryId = null): array
     {
         $query = PermitPurchase::query();
         FisheryAccess::scopeToOwnedFisheries($query);
 
-        return $query->orderBy('permit_name')->pluck('permit_name', 'long_term_permit_id')->all();
+        return $query
+            ->when($fisheryId !== null, fn (Builder $query) => $query->where('fishery_id', $fisheryId))
+            ->whereNotNull('long_term_permit_id')
+            ->groupBy('long_term_permit_id')
+            ->selectRaw('long_term_permit_id, MAX(id) as latest_id')
+            ->pluck('latest_id', 'long_term_permit_id')
+            ->pipe(fn ($latest) => PermitPurchase::query()->whereKey($latest->values()->all())->orderBy('permit_name')->pluck('permit_name', 'long_term_permit_id'))
+            ->all();
     }
 
     public static function getPages(): array

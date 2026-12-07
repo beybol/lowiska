@@ -9,6 +9,7 @@ use App\Enums\PermitPurchaseStatus;
 use App\Enums\ReservationSource;
 use App\Services\AmountFormatter;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -173,15 +174,24 @@ class PermitPurchase extends Model
     }
 
     /**
+     * Oczekujące i potwierdzone rezerwacje na tym pozwoleniu, od najwcześniejszej — dla `reservationsNotice()`.
+     * Lista wierszy wczytuje je z góry (`with('activeReservations')`), bez N+1.
+     *
+     * @return HasMany<Reservation, $this>
+     */
+    public function activeReservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class)->active()->with(['position', 'fishery'])->orderBy('starts_at');
+    }
+
+    /**
      * Ostrzeżenie przy anulacji, zwrocie i na liście „Do kontaktu" (zadanie 064, R3): rezerwacje oczekujące
      * i potwierdzone zapisane na tym pozwoleniu. Zostają z zamrożonymi warunkami — operator decyduje o nich sam.
-     * `null` = takich rezerwacji nie ma. Lista wierszy wczytuje je z góry (`withActiveReservations()`), bez N+1.
+     * `null` = takich rezerwacji nie ma.
      */
     public function reservationsNotice(): ?string
     {
-        $reservations = $this->relationLoaded('reservations')
-            ? $this->reservations
-            : $this->reservations()->active()->with('position')->orderBy('starts_at')->get();
+        $reservations = $this->activeReservations;
 
         if ($reservations->isEmpty()) {
             return null;
@@ -192,21 +202,36 @@ class PermitPurchase extends Model
         ]);
     }
 
-    /**
-     * Eager-load rezerwacji dla `reservationsNotice()` — wyłącznie oczekujące i potwierdzone.
-     *
-     * @return array<string, \Closure>
-     */
-    public static function withActiveReservations(): array
-    {
-        return ['reservations' => fn ($query) => $query->active()->with('position')->orderBy('starts_at')];
-    }
-
     /** Pozwolenia zajmujące miejsce w limicie: oczekujące i aktywne. */
     #[Scope]
     protected function live(Builder $query): void
     {
         $query->whereIn($this->qualifyColumn('status'), PermitPurchaseStatus::liveValues());
+    }
+
+    /**
+     * Pozwolenia OSOBY wędkarza w organizacji (ADR-034) — kupione przez dowolną jej relację, także dla dzieci,
+     * których jest opiekunem. Jedna definicja „osoby" dla sprzedaży, statusu posiadacza i rezerwacji.
+     */
+    #[Scope]
+    protected function ofPerson(Builder $query, ?int $personId): void
+    {
+        $query->whereHas('angler', fn (Builder $anglers) => $anglers->where('organization_angler_id', $personId));
+    }
+
+    /** Pozwolenia, których ZAMROŻONY zakres obejmuje łowisko (ADR-031, ADR-033). */
+    #[Scope]
+    protected function coveringFishery(Builder $query, int $fisheryId): void
+    {
+        $query->whereHas('coveredFisheries', fn (Builder $fisheries) => $fisheries->whereKey($fisheryId));
+    }
+
+    /** Pozwolenia z sezonem nakładającym się na dni `$from`–`$to` (włącznie). */
+    #[Scope]
+    protected function overlapping(Builder $query, CarbonInterface|string $from, CarbonInterface|string $to): void
+    {
+        $query->whereDate($this->qualifyColumn('valid_from'), '<=', $to)
+            ->whereDate($this->qualifyColumn('valid_to'), '>=', $from);
     }
 
     /** Lista „Do kontaktu" — wspólna z rezerwacjami (062, R5). */

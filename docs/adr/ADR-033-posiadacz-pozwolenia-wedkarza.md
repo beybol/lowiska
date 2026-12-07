@@ -110,3 +110,11 @@ Zakup nadal wskazuje relację łowiska sprzedaży. Za „osobę” uznaje się j
   po tych wskazaniach.
 - Anulacja albo zwrot pozwolenia z rezerwacjami na nim nie zmienia rezerwacji — operator dostaje ostrzeżenie z listą
   (R3).
+
+## Aktualizacja (2026-12-07) — anulacja kaskadowa pozwoleń dzieci (przegląd 058–064)
+
+- Anulacja albo zwrot własnego pozwolenia opiekuna anuluje (odpowiednio: zwraca) jego żywe pozwolenia dla dzieci,
+  które to pozwolenie uzasadniało — chyba że opiekunowi zostaje inne własne żywe pozwolenie spełniające wymóg sprzedaży.
+  Decyzja autora z przeglądu (07.12.2026): wymóg pozwolenia opiekuna obowiązuje przez cały czas życia pozwolenia
+  dziecka, nie tylko przy wpisie.
+- Kaskada respektuje regułę anulacji: pozwolenie dziecka, którego ważność już się zaczęła, zostaje.

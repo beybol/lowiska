@@ -26,6 +26,9 @@
                     <span class="font-semibold text-ink">{{ __('Reason (optional)') }}</span>
                     <textarea name="reason" rows="3" maxlength="1000" class="rounded-md border border-line bg-white px-3 py-2"></textarea>
                 </label>
+                @if ($childrenNotice ?? null)
+                    <p class="rounded-md border border-line bg-surface px-4 py-3 text-ink" data-children-notice>{{ $childrenNotice }}</p>
+                @endif
             @else
                 <p class="text-muted">{{ __('The permit is already valid, so it can no longer be cancelled here. If you did not buy it, let the fishery know.') }}</p>
             @endif

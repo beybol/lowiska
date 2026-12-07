@@ -108,6 +108,17 @@ final readonly class BookingExceptions
     }
 
     /**
+     * Wyjątki od wymogu pozwolenia przy zmianie, która zostawia cenę i pozwolenie zamrożone — przechodzą bez zmian,
+     * bo krok pozwolenia nie zapada drugi raz (zadanie 064).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function keptPermit(): array
+    {
+        return $this->carried(fn (array $exception): bool => ($exception['kind'] ?? null) === TermsExceptionKind::Permit->value);
+    }
+
+    /**
      * Cena uzgodniona. Ta sama kwota co dotąd bez nowego powodu przenosi WSZYSTKIE wyjątki tego rodzaju
      * (047, C2); inaczej powstaje nowy, bez porównania z dotychczasowymi. Powód wymusza wcześniej
      * `BookingPricing`, więc tu go nie sprawdzamy.

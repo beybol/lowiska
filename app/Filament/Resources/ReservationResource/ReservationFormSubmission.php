@@ -108,7 +108,7 @@ final class ReservationFormSubmission
 
         $services = array_key_exists('services', $data)
             ? self::services((array) $data['services'])
-            : collect($record->terms->services ?? [])->mapWithKeys(fn (array $line): array => [(int) $line['service_id'] => (int) $line['quantity']])->all();
+            : ($record->terms?->serviceQuantities() ?? []);
         $agreed = array_key_exists('agreed', $data)
             ? (! empty($data['agreed']) ? ReservationActions::toCents($data['agreed_total'] ?? null) : null)
             : $record->terms?->agreed_total_cents;

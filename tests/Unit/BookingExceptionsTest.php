@@ -103,3 +103,22 @@ test('an unchanged agreed price carries every agreed price exception, a new one 
     expect($added)->toHaveCount(1)
         ->and($added[0])->toMatchArray(['kind' => 'agreed_price', 'reason' => 'deal', 'computed_total_cents' => 12000, 'agreed_total_cents' => 9000]);
 });
+
+test('a permit exception carries the same refusal and drops one against another rule (064)', function () {
+    $holdersOnly = previousException(TermsExceptionKind::Permit, 'regular', ['rule' => SaleUnavailabilityReason::PermitHoldersOnly->value]);
+    $exceptions = new BookingExceptions([$holdersOnly]);
+
+    expect($exceptions->forPermit(SaleUnavailabilityReason::PermitHoldersOnly, null, null))->toBe([$holdersOnly])
+        ->and($exceptions->forPermit(SaleUnavailabilityReason::PermitLimitReached, null, null))->toBeNull()
+        ->and($exceptions->forPermit(SaleUnavailabilityReason::PermitLimitReached, 'busy', null))
+        ->toHaveCount(1)
+        ->and($exceptions->forPermit(SaleUnavailabilityReason::PermitLimitReached, 'busy', null)[0])
+        ->toMatchArray(['kind' => TermsExceptionKind::Permit->value, 'reason' => 'busy', 'rule' => SaleUnavailabilityReason::PermitLimitReached->value]);
+});
+
+test('a change that keeps the price carries every permit exception unchanged (064)', function () {
+    $permit = previousException(TermsExceptionKind::Permit, 'regular', ['rule' => SaleUnavailabilityReason::PermitHoldersOnly->value]);
+    $rule = previousException(TermsExceptionKind::SaleRule, 'old', ['rule' => 'stay_too_short']);
+
+    expect((new BookingExceptions([$rule, $permit]))->keptPermit())->toBe([$permit]);
+});

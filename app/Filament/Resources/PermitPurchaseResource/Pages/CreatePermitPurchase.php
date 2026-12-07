@@ -43,6 +43,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class CreatePermitPurchase extends CreateRecord
 {
+    /** Czy mail o pozwoleniu wyszedł — komunikat po zapisie mówi prawdę także przy limicie wysyłek (przegląd 058–064). */
+    protected bool $mailed = false;
+
     protected static string $resource = PermitPurchaseResource::class;
 
     public function mount(): void
@@ -94,15 +97,22 @@ class CreatePermitPurchase extends CreateRecord
      */
     private static function permits(?Fishery $fishery): Collection
     {
-        if ($fishery === null) {
-            return new Collection;
-        }
+        return $fishery === null ? new Collection : self::permitsOf((int) $fishery->getKey(), (int) $fishery->organization_id);
+    }
 
-        return $fishery->longTermPermits()
-            ->where('long_term_permits.organization_id', $fishery->organization_id)
+    /**
+     * Jedno zapytanie na żądanie — opcje, podsumowanie i widoczność pól pytają o te same rodzaje.
+     *
+     * @return Collection<int, LongTermPermit>
+     */
+    private static function permitsOf(int $fisheryId, int $organizationId): Collection
+    {
+        return once(fn (): Collection => LongTermPermit::query()
+            ->whereHas('fisheries', fn ($fisheries) => $fisheries->whereKey($fisheryId))
+            ->where('long_term_permits.organization_id', $organizationId)
             ->isActive()
             ->ordered()
-            ->get();
+            ->get());
     }
 
     /**
@@ -172,7 +182,7 @@ class CreatePermitPurchase extends CreateRecord
             $this->halt();
         }
 
-        (new PermitLinking)->requestConfirmation($outcome->purchase);
+        $this->mailed = (new PermitLinking)->requestConfirmation($outcome->purchase);
 
         return $outcome->purchase;
     }
@@ -192,7 +202,11 @@ class CreatePermitPurchase extends CreateRecord
         return Notification::make()
             ->success()
             ->title($this->getCreatedNotificationTitle().($purchase !== null ? ' — '.__('No. :number', ['number' => $purchase->number]) : ''))
-            ->body(filled($purchase?->angler?->effectiveEmail()) ? __('The angler was emailed about the permit.') : null);
+            ->body(match (true) {
+                $this->mailed => __('The angler was emailed about the permit.'),
+                $purchase?->fresh()?->needsContact() === true => __('The email was not sent — the permit is on the "To contact" list.'),
+                default => null,
+            });
     }
 
     public function getRedirectUrl(): string

@@ -22,7 +22,9 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063. Decyzje: ADR-0
   wędkarzy** (`ManageToContact`, zadanie 062, R5) z kolumną typu i akcją „Oznacz jako załatwione". Tabela na danych
   własnych (`Table::records()`), bo łączy dwa modele: ⚠️ Filament nie zawęża takich wierszy ani nie pyta polityk, więc
   wiersze biorą się wyłącznie z relacji łowiska strony, a akcja pobiera rekord ponownie z tej relacji po kluczu wiersza
-  (`reservation-12`, `permit-7` — dana od klienta) i pyta `update` na nim. Plakietka liczy obie kolejki razem.
+  (`reservation-12`, `permit-7` — dana od klienta) i pyta `update` na nim. Każdy typ wierszy tylko dla tego, kto może
+  przeglądać jego listę (`viewAny` na `Reservation` / `PermitPurchase`) — wiersze niosą dane kontaktowe wędkarzy,
+  a dostęp do łowiska to za mało. Plakietka liczy obie kolejki razem.
 - **Tabela rezerwacji jest zwarta** (`ReservationResource::table()`): w kolumnie wędkarza ikona i podpis stanu danych oraz
   telefon, status z płatnością pod spodem, „Utworzył" domyślnie ukryte. Wszystkie akcje wiersza to jedno menu (`ActionGroup`; pozycja
   akcji po lewej to globalna reguła paneli, `panel-wlasciciela.md` §2), widoczne bez przewijania; kliknięcie wiersza otwiera szczegóły. Nie dokładaj kolumn — łącz w komórki.
@@ -272,13 +274,18 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
   „Potwierdzona" nie znaczy „powiązana z kontem".
 - ⚠️ **Zmiana adresu relacji `Pending` unieważnia wysłaną prośbę** (token i ważność zerowane, status `Unlinked`)
   — inaczej link z maila wysłanego na pomyłkowy adres dowiązałby rezerwację do konta właściciela poprawionego
-  adresu. „Potwierdź" sprawdza token ponownie na zablokowanym wierszu relacji (047, D2/D3).
+  adresu. Ta sama zmiana zeruje tokeny „Zrezygnuj / to nie ja" rezerwacji i pozwoleń relacji
+  (`FisheryAnglerResolver::applyContact()`) — obca osoba z pomylonym adresem nie anuluje cudzej rezerwacji.
+  „Potwierdź" sprawdza token ponownie na zablokowanym wierszu relacji i potwierdza POD TĄ SAMĄ blokadą, w jednej
+  transakcji (`WriteTransaction`) — „To nie ja" i poprawka adresu nie przegrywają z równoległym potwierdzeniem (047, D2/D3).
 - **Konflikt telefonu** (konto ma inny numer niż podany łowisku): wybór „z profilu" / „nowy i zapisz w profilu" /
   „nowy tylko dla tego łowiska" (`phone_override`) — wyłącznie w kroku połączenia, po zalogowaniu. Profil bez
   telefonu dostaje numer podany łowisku.
-- **Limity** (ADR-024 pkt 8): `MAX_PENDING_PER_EMAIL` oczekujących próśb na adres w całym portalu i
-  `MAX_SENDS_PER_FISHERY_PER_DAY` wysyłek z łowiska na dobę. Przekroczenie: rezerwacja powstaje, mail nie
-  wychodzi, rezerwacja → „Do kontaktu".
+- **Limity** (ADR-024 pkt 8): `MAX_PENDING_PER_EMAIL` oczekujących próśb na adres w całym portalu,
+  `MAX_SENDS_PER_FISHERY_PER_DAY` wysyłek z łowiska na dobę i `MAX_SENDS_PER_EMAIL_PER_DAY` wysyłek na adres na dobę
+  w całym portalu — wspólne dla maili o rezerwacjach i pozwoleniach, liczone przy każdej wysyłce
+  (`AnglerLinking::recordSend()`), także powiadomienia bez prośby o powiązanie. Klucz limitu adresu to skrót adresu,
+  nie adres. Przekroczenie: rekord powstaje, mail nie wychodzi, rekord → „Do kontaktu".
 - Zdarzenia (`link_requested`, `link_request_limited`, `reservations_confirmed`, `permits_confirmed`, `linked`, `not_me`)
   idą do kanału `reservations` na relacji.
 - Poza zakresem etapu 3 (W9): propozycje zmian kontaktu przez operatora i cofanie dostępu (`revoked`).
