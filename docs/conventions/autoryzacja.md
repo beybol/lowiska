@@ -236,10 +236,10 @@ Wzorzec: `tests/Feature/OwnerPanelTest.php`, przypadki „Owner can not…".
 ## 5. Polityka odpowiada zasobowi Filamenta; model bez zasobu autoryzuje się przez rodzica
 
 - **Niezmiennik:** plik w `app/Policies/` istnieje dla modelu, który ma **zarejestrowany zasób
-  Filamenta**. Dziś dwadzieścia polityk odpowiada dziewiętnastu zasobom z `app/Filament/Resources/`
+  Filamenta**. Dziś dwadzieścia jeden polityk odpowiada dwudziestu zasobom z `app/Filament/Resources/`
   **plus zasobowi ról dostarczanemu przez Shielda** (stąd `RolePolicy` bez pliku w katalogu
-  zasobów) — licznik zgadza się dopiero z tym dwudziestym. Ostatnie zasoby to `ReservationResource` (zadanie 041)
-  i `PlatformDocumentResource` (zadanie 049).
+  zasobów) — licznik zgadza się dopiero z tą dwudziestą pierwszą. Ostatnie zasoby to `PlatformDocumentResource`
+  (zadanie 049) i `PermitPurchaseResource` (zadanie 062).
 - **Model bez własnego zasobu autoryzuje się przez rodzica.** `SalePeriod` istnieje wyłącznie
   przez łowisko: edytuje się go `Repeaterem` na stronie ustawień, a dostępu pilnuje
   `FisheryPolicy` — kto może edytować łowisko, ten edytuje jego sezony.
@@ -271,6 +271,12 @@ Wzorzec: `tests/Feature/OwnerPanelTest.php`, przypadki „Owner can not…".
   (§8), admin po uprawnieniu Shielda. `update` obejmuje zmianę warunków, potwierdzenie, płatność, anulację
   i „do kontaktu". Rezerwacji się nie usuwa (historia), więc `delete` wymaga uprawnienia, którego rola
   `owner` nie ma. `FisheryAngler`, `ReservationSlot`, `ReservationTerms`, `ReservationServiceItem` polityk nie mają.
+- **`PermitPurchasePolicy`** (zadanie 062) — ten sam wzorzec dla pozwoleń wędkarzy: właściciel po organizacji
+  ŁOWISKA SPRZEDAŻY, admin po uprawnieniu Shielda (`*:permit_purchase`, wpis w `tests/TestCase.php`). `update` obejmuje
+  potwierdzenie, anulację, zwrot i „do kontaktu"; `delete` wymaga uprawnienia, którego rola `owner` nie ma (historia).
+  Zasób rejestruje jawnie `OwnerPanelProvider`. Strony łowiska bez własnej polityki — „Pozwolenia wędkarzy"
+  (`ManageRelatedRecords`) i „Do kontaktu" (`ManageToContact`, `mount()` pyta `view` na łowisku) — autoryzują się przez
+  `FisheryPolicy`; akcje na wierszach pytają `update` na rekordzie w `visible()` i w `action()`.
 - **Zawężenie widoczności bierze się z rodzica.** Strona ustawień jest stroną `FisheryResource`,
   więc wiązanie rekordu przechodzi przez `getEloquentQuery()` z `forCurrentUser()`, a
   `EditRecord::authorizeAccess()` pyta `FisheryPolicy::update()`. Cudze łowisko **nie istnieje**

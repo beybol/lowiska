@@ -381,4 +381,8 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
     łowiska); pobyt na przełomie miesięcy dzieli się między oba.
   Tekst na liście: `LongTermPermit::reservationLimitsLabel()`.
 - Strona łowiska (`ManageLongTermPermits`) i lista zasobu (z `?fishery`) delegują tabelę i formularz do `LongTermPermitResource`;
-  eager-load `fisheries.currency` i licznik `requiringPositions` są wymagane (kolumny zakresu, ceny i stanowisk) — w obu miejscach.
+  eager-load `fisheries.currency` i liczniki `LongTermPermitResource::listCounts()` (stanowiska i sprzedane) są wymagane — w obu
+  miejscach.
+- **Kolumna „Sprzedane / limit"** (`LongTermPermit::soldLabel()`, agregat `sold_count`): sprzedane to pozwolenia wędkarzy
+  oczekujące i aktywne (zadanie 062). **Pozwolenia wędkarzy — zakupy tych rodzajów — mają własny plik:**
+  [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md); zmiana rodzaju po wpisie nie zmienia zakupów (zamrożenie).

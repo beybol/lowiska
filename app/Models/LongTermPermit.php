@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -80,6 +81,27 @@ class LongTermPermit extends Model
     public function fisheries(): BelongsToMany
     {
         return $this->belongsToMany(Fishery::class);
+    }
+
+    /**
+     * Pozwolenia wędkarzy tego rodzaju (zadanie 062).
+     *
+     * @return HasMany<PermitPurchase, $this>
+     */
+    public function purchases(): HasMany
+    {
+        return $this->hasMany(PermitPurchase::class);
+    }
+
+    /**
+     * „Sprzedane / limit" dla operatora — sprzedane to oczekujące i aktywne (062). Liczba z agregatu
+     * `sold_count` (`withCount`), bez zapytania na wiersz; bez agregatu liczy sama.
+     */
+    public function soldLabel(): string
+    {
+        $sold = $this->getAttribute('sold_count') ?? $this->purchases()->live()->count();
+
+        return $this->sales_limit === null ? (string) $sold : $sold.' / '.$this->sales_limit;
     }
 
     /**

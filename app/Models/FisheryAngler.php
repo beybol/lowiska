@@ -105,6 +105,16 @@ class FisheryAngler extends Model
     }
 
     /**
+     * Pozwolenia kupione przez wędkarza (także dla dzieci, jako opiekun) — zadanie 062.
+     *
+     * @return HasMany<PermitPurchase, $this>
+     */
+    public function permitPurchases(): HasMany
+    {
+        return $this->hasMany(PermitPurchase::class);
+    }
+
+    /**
      * Dane kontaktowe, które łowisko widzi DZIŚ (ADR-024 pkt 2): niepowiązana — dane od operatora;
      * powiązana — dane konta z nadpisaniem telefonu; cofnięta — nic (zostaje snapshot rezerwacji).
      *

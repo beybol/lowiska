@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Powód odmowy zapisu albo zmiany pozwolenia wędkarza (zadanie 062) — komunikat dla operatora.
+ */
+enum PermitSaleProblem: string
+{
+    /** Rodzaj wyłączony, bez zakresu albo z innej organizacji. */
+    case PermitInactive = 'permit_inactive';
+
+    /** Rodzaj nie obejmuje łowiska sprzedaży. */
+    case NotCovering = 'not_covering';
+
+    /** Po końcu sezonu rodzaju wpisu nie ma. */
+    case SeasonOver = 'season_over';
+
+    /** Limit sprzedaży rodzaju wyczerpany (oczekujące i aktywne zajmują miejsce). */
+    case SalesLimitReached = 'sales_limit_reached';
+
+    /** Osoba (posiadacz albo dziecko) ma już pozwolenie tego rodzaju w nakładającym się sezonie. */
+    case AlreadyHolds = 'already_holds';
+
+    /** Pozwolenie dla dziecka bez imienia i nazwiska dziecka. */
+    case ChildNameRequired = 'child_name_required';
+
+    /** Opiekun nie ma własnego ważnego pozwolenia obejmującego łowisko sprzedaży. */
+    case GuardianWithoutPermit = 'guardian_without_permit';
+
+    /** Numer zajęty w organizacji. */
+    case NumberTaken = 'number_taken';
+
+    /** Cena uzgodniona bez powodu. */
+    case AgreedPriceReasonRequired = 'agreed_price_reason_required';
+
+    /** Pozwolenie nie jest już oczekujące ani aktywne. */
+    case NotLive = 'not_live';
+
+    /** Anulacja, zwrot i rezygnacja wyłącznie przed rozpoczęciem ważności. */
+    case ValidityStarted = 'validity_started';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::PermitInactive => __('This permit type is not active'),
+            self::NotCovering => __('This permit type does not cover this fishery'),
+            self::SeasonOver => __('The season of this permit type has ended'),
+            self::SalesLimitReached => __('The sales limit of this permit type has been reached'),
+            self::AlreadyHolds => __('This person already holds this permit type for an overlapping season'),
+            self::ChildNameRequired => __('Give the name of the child'),
+            self::GuardianWithoutPermit => __('The guardian needs their own valid permit covering this fishery'),
+            self::NumberTaken => __('Another permit of this organization already has this number'),
+            self::AgreedPriceReasonRequired => __('Give a reason for the agreed price'),
+            self::NotLive => __('The permit is no longer active'),
+            self::ValidityStarted => __('The permit is already valid — it can no longer be cancelled'),
+        };
+    }
+}

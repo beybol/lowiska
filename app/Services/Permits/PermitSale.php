@@ -1,0 +1,328 @@
+<?php
+
+namespace App\Services\Permits;
+
+use App\Enums\CancellationReason;
+use App\Enums\ConfirmationSource;
+use App\Enums\PermitPurchaseStatus;
+use App\Enums\PermitSaleProblem;
+use App\Models\Fishery;
+use App\Models\FisheryAngler;
+use App\Models\LongTermPermit;
+use App\Models\Organization;
+use App\Models\PermitPurchase;
+use App\Models\User;
+use App\Services\FisheryAnglerResolver;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * JEDYNA ścieżka zapisu pozwoleń wędkarzy (zadanie 062, ADR-033): wpis, potwierdzenie, anulacja i zwrot,
+ * „Do kontaktu". Reguły: `docs/conventions/pozwolenia-wedkarzy.md`.
+ *
+ * Wpis: transakcja → blokada wiersza RODZAJU pozwolenia (`lockForUpdate`) → reguły (aktywny rodzaj obejmujący
+ * łowisko sprzedaży, koniec sezonu, limit sprzedaży, „jedno na osobę", pozwolenie opiekuna) → blokada wiersza
+ * ORGANIZACJI → numer → zapis z zamrożonym zakresem.
+ *
+ * ⚠️ Blokada rodzaju szereguje każdy wpis tego rodzaju, więc limit i „jedno na osobę" liczone pod nią są prawdziwe
+ * także przy równoległych zapisach. Blokada organizacji szereguje numerację (automat i numer ręczny dzielą
+ * przestrzeń `unique(organization_id, number)`). Kolejność blokad: rodzaj, potem organizacja.
+ *
+ * ⚠️ Serwis nie wysyła maili — prośbę o potwierdzenie albo powiadomienie wysyła wołający po zatwierdzeniu zapisu
+ * (`AnglerLinking::requestPermitConfirmation()`), jak przy rezerwacjach.
+ */
+final class PermitSale
+{
+    public function sell(PermitSaleRequest $request): PermitSaleOutcome
+    {
+        if ($request->agreedPriceCents !== null && trim((string) $request->agreedPriceReason) === '') {
+            return PermitSaleOutcome::refused(PermitSaleProblem::AgreedPriceReasonRequired);
+        }
+
+        return $this->attempt(fn (): PermitPurchase => $this->write($request));
+    }
+
+    public function confirm(PermitPurchase $purchase, ConfirmationSource $source): PermitSaleOutcome
+    {
+        return $this->attempt(function () use ($purchase, $source): PermitPurchase {
+            $locked = $this->locked($purchase);
+
+            if (! $locked->isLive()) {
+                throw new PermitSaleRefused(PermitSaleProblem::NotLive);
+            }
+
+            if ($locked->status === PermitPurchaseStatus::Pending) {
+                $locked->update([
+                    'status' => PermitPurchaseStatus::Active,
+                    'confirmed_at' => CarbonImmutable::now(),
+                    'confirmation_source' => $source,
+                ]);
+            }
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Anulacja (`Cancelled`, bez wpłaty) albo zwrot (`Refunded`, wpłata oddana poza systemem) — wyłącznie przed
+     * dniem rozpoczęcia ważności (062, R3). Wyjątek: pozwolenie już anulowane (np. rezygnacja wędkarza) można
+     * w każdej chwili oznaczyć jako zwrócone — to zapis rozliczenia, nie zmiana ważności.
+     */
+    public function cancel(
+        PermitPurchase $purchase,
+        PermitPurchaseStatus $to,
+        CancellationReason $reason,
+        ?User $actor = null,
+        ?string $message = null,
+        bool $needsContact = false,
+    ): PermitSaleOutcome {
+        if (! in_array($to, [PermitPurchaseStatus::Cancelled, PermitPurchaseStatus::Refunded], true)) {
+            throw new \InvalidArgumentException('A permit can only be cancelled or refunded.');
+        }
+
+        return $this->attempt(function () use ($purchase, $to, $reason, $actor, $message, $needsContact): PermitPurchase {
+            $locked = $this->locked($purchase);
+
+            if ($to === PermitPurchaseStatus::Refunded && $locked->status === PermitPurchaseStatus::Cancelled) {
+                $locked->update(['status' => PermitPurchaseStatus::Refunded]);
+
+                return $locked;
+            }
+
+            $this->assertWithdrawable($locked);
+            $now = CarbonImmutable::now();
+
+            $locked->update([
+                'status' => $to,
+                'cancelled_at' => $now,
+                'cancelled_by' => $actor?->getKey(),
+                'cancel_reason' => $reason,
+                'cancel_message' => filled($message) ? $message : null,
+                'needs_contact_at' => $needsContact ? $now : $locked->needs_contact_at,
+                'contacted_at' => $needsContact ? null : $locked->contacted_at,
+            ]);
+
+            return $locked;
+        });
+    }
+
+    /** Wędkarza trzeba powiadomić inną drogą — brak adresu, błąd wysyłki, „To nie ja". */
+    public function markNeedsContact(PermitPurchase $purchase): void
+    {
+        $purchase->update(['needs_contact_at' => CarbonImmutable::now(), 'contacted_at' => null]);
+    }
+
+    /** „Oznacz jako załatwione" na liście „Do kontaktu". */
+    public function markContacted(PermitPurchase $purchase): void
+    {
+        $purchase->update(['contacted_at' => CarbonImmutable::now()]);
+    }
+
+    /**
+     * @param  callable(): PermitPurchase  $operation
+     */
+    private function attempt(callable $operation): PermitSaleOutcome
+    {
+        try {
+            return PermitSaleOutcome::succeeded(DB::transaction($operation));
+        } catch (PermitSaleRefused $refusal) {
+            return PermitSaleOutcome::refused($refusal->problem);
+        }
+    }
+
+    private function write(PermitSaleRequest $request): PermitPurchase
+    {
+        $fishery = $request->fishery;
+        $permit = LongTermPermit::query()->whereKey($request->permit->getKey())->lockForUpdate()->first()
+            ?? throw new PermitSaleRefused(PermitSaleProblem::PermitInactive);
+
+        $scope = $this->assertSellable($permit, $fishery);
+        $this->assertLimit($permit);
+
+        $childName = $permit->is_for_child ? trim((string) $request->childName) : '';
+
+        if ($permit->is_for_child && $childName === '') {
+            throw new PermitSaleRefused(PermitSaleProblem::ChildNameRequired);
+        }
+
+        $angler = FisheryAnglerResolver::resolve($request->angler, (int) $fishery->getKey());
+        $this->assertOnePerPerson($permit, $angler, PermitPurchase::normalizeChildName($childName));
+
+        if ($permit->is_for_child) {
+            $this->assertGuardian($permit, $angler, $fishery);
+        }
+
+        [$number, $year, $sequence] = $this->number($fishery, $permit, $request->number);
+        $pending = (bool) $fishery->manual_reservation_confirmation_required;
+
+        $purchase = PermitPurchase::query()->create([
+            'organization_id' => $fishery->organization_id,
+            'fishery_id' => $fishery->getKey(),
+            'long_term_permit_id' => $permit->getKey(),
+            'fishery_angler_id' => $angler->getKey(),
+            'child_name' => $childName === '' ? null : $childName,
+            'child_name_normalized' => PermitPurchase::normalizeChildName($childName),
+            'permit_name' => $permit->name,
+            'valid_from' => $permit->valid_from,
+            'valid_to' => $permit->valid_to,
+            'is_for_child' => (bool) $permit->is_for_child,
+            'currency' => $fishery->currency?->name,
+            'price_cents' => $permit->priceInCents(),
+            'agreed_price_cents' => $request->agreedPriceCents,
+            'agreed_price_reason' => $request->agreedPriceCents === null ? null : trim((string) $request->agreedPriceReason),
+            'number' => $number,
+            'number_year' => $year,
+            'number_sequence' => $sequence,
+            'status' => $pending ? PermitPurchaseStatus::Pending : PermitPurchaseStatus::Active,
+            'source' => $request->source,
+            'created_by' => $request->actor?->getKey(),
+        ]);
+
+        // Zamrożony zakres (ADR-031, ADR-033) — status posiadacza sprawdza się po nim, nie po bieżącym rodzaju.
+        $purchase->coveredFisheries()->sync($scope);
+
+        return $purchase;
+    }
+
+    /**
+     * Rodzaj aktywny, tej samej organizacji, obejmujący łowisko sprzedaży; sezon jeszcze trwa albo się nie zaczął.
+     *
+     * @return list<int> bieżący zakres rodzaju (łowiska nieusunięte tej organizacji)
+     */
+    private function assertSellable(LongTermPermit $permit, Fishery $fishery): array
+    {
+        $scope = $permit->fisheries()
+            ->where('fisheries.organization_id', $permit->organization_id)
+            ->pluck('fisheries.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        if (! $permit->is_active || $scope === [] || (int) $permit->organization_id !== (int) $fishery->organization_id) {
+            throw new PermitSaleRefused(PermitSaleProblem::PermitInactive);
+        }
+
+        if (! in_array((int) $fishery->getKey(), $scope, true)) {
+            throw new PermitSaleRefused(PermitSaleProblem::NotCovering);
+        }
+
+        $today = CarbonImmutable::now($fishery->timezoneName())->toDateString();
+
+        if ($permit->valid_to !== null && $today > $permit->valid_to->toDateString()) {
+            throw new PermitSaleRefused(PermitSaleProblem::SeasonOver);
+        }
+
+        return $scope;
+    }
+
+    /** Limit sprzedaży — oczekujące i aktywne zajmują miejsce (062). Liczony pod blokadą wiersza rodzaju. */
+    private function assertLimit(LongTermPermit $permit): void
+    {
+        if ($permit->sales_limit !== null && $permit->purchases()->live()->count() >= $permit->sales_limit) {
+            throw new PermitSaleRefused(PermitSaleProblem::SalesLimitReached);
+        }
+    }
+
+    /**
+     * Jedno pozwolenie danego rodzaju na osobę w nakładającym się sezonie: osoba = relacja posiadacza, a przy
+     * pozwoleniu dla dziecka — para (relacja opiekuna, znormalizowane imię i nazwisko dziecka) — ADR-033.
+     */
+    private function assertOnePerPerson(LongTermPermit $permit, FisheryAngler $angler, ?string $child): void
+    {
+        $taken = $permit->purchases()
+            ->live()
+            ->where('fishery_angler_id', $angler->getKey())
+            ->when($child === null, fn (Builder $query) => $query->whereNull('child_name_normalized'))
+            ->when($child !== null, fn (Builder $query) => $query->where('child_name_normalized', $child))
+            ->whereDate('valid_from', '<=', $permit->valid_to)
+            ->whereDate('valid_to', '>=', $permit->valid_from)
+            ->exists();
+
+        if ($taken) {
+            throw new PermitSaleRefused(PermitSaleProblem::AlreadyHolds);
+        }
+    }
+
+    /**
+     * Opiekun ma WŁASNE (nie dla dziecka) żywe pozwolenie, którego zamrożony zakres obejmuje łowisko sprzedaży,
+     * a sezon nakłada się na sezon pozwolenia dziecka. Oczekujące się liczy — opiekun i dziecko często
+     * dostają pozwolenia jednym wpisem, a potwierdzenie przychodzi jednym kliknięciem.
+     */
+    private function assertGuardian(LongTermPermit $permit, FisheryAngler $angler, Fishery $fishery): void
+    {
+        $holds = PermitPurchase::query()
+            ->live()
+            ->where('fishery_angler_id', $angler->getKey())
+            ->where('is_for_child', false)
+            ->whereDate('valid_from', '<=', $permit->valid_to)
+            ->whereDate('valid_to', '>=', $permit->valid_from)
+            ->whereHas('coveredFisheries', fn (Builder $fisheries) => $fisheries->whereKey($fishery->getKey()))
+            ->exists();
+
+        if (! $holds) {
+            throw new PermitSaleRefused(PermitSaleProblem::GuardianWithoutPermit);
+        }
+    }
+
+    /**
+     * Numer pozwolenia (062, R4): ręczny z papierowego pozwolenia albo automatyczny „RRRR/kolejny" — rok
+     * początku sezonu i kolejny numer tego roku w organizacji. Pod blokadą wiersza organizacji.
+     *
+     * @return array{0: string, 1: ?int, 2: ?int}
+     */
+    private function number(Fishery $fishery, LongTermPermit $permit, ?string $manual): array
+    {
+        $organizationId = (int) $fishery->organization_id;
+        Organization::query()->whereKey($organizationId)->lockForUpdate()->first();
+
+        $taken = fn (string $number): bool => PermitPurchase::query()
+            ->where('organization_id', $organizationId)
+            ->where('number', $number)
+            ->exists();
+
+        $manual = trim((string) $manual);
+
+        if ($manual !== '') {
+            if ($taken($manual)) {
+                throw new PermitSaleRefused(PermitSaleProblem::NumberTaken);
+            }
+
+            return [$manual, null, null];
+        }
+
+        $year = (int) ($permit->valid_from ?? CarbonImmutable::now($fishery->timezoneName()))->format('Y');
+        $sequence = (int) PermitPurchase::query()
+            ->where('organization_id', $organizationId)
+            ->where('number_year', $year)
+            ->max('number_sequence');
+
+        // Numer ręczny może wyglądać jak automatyczny — kolejny wolny, nie błąd.
+        do {
+            $sequence++;
+            $number = self::formatNumber($year, $sequence);
+        } while ($taken($number));
+
+        return [$number, $year, $sequence];
+    }
+
+    public static function formatNumber(int $year, int $sequence): string
+    {
+        return sprintf('%d/%04d', $year, $sequence);
+    }
+
+    private function locked(PermitPurchase $purchase): PermitPurchase
+    {
+        return PermitPurchase::query()->with('fishery')->whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
+    }
+
+    private function assertWithdrawable(PermitPurchase $purchase): void
+    {
+        if (! $purchase->isLive()) {
+            throw new PermitSaleRefused(PermitSaleProblem::NotLive);
+        }
+
+        if (! $purchase->beforeValidity()) {
+            throw new PermitSaleRefused(PermitSaleProblem::ValidityStarted);
+        }
+    }
+}

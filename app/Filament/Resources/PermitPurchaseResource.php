@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Enums\PermitPurchaseStatus;
+use App\Filament\Resources\PermitPurchaseResource\Pages\CreatePermitPurchase;
+use App\Filament\Resources\PermitPurchaseResource\Pages\ListPermitPurchases;
+use App\Filament\Resources\PermitPurchaseResource\PermitPurchaseActions;
+use App\Models\FisheryAngler;
+use App\Models\PermitPurchase;
+use App\Services\FisheryAccess;
+use App\Support\RowActions;
+use Filament\Resources\Resource;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Pozwolenia wędkarzy — zasób podrzędny łowiska sprzedaży, współdzielony przez oba panele (zadanie 062).
+ *
+ * ⚠️ Zasób istnieje, bo polityka odpowiada zasobowi (`autoryzacja.md` §5) — Shield generuje z niego uprawnienia
+ * `*:permit_purchase`. W głównej nawigacji go nie ma: operator wchodzi z sub-nawigacji łowiska („Pozwolenia
+ * wędkarzy", `ManagePermitPurchases`), a samodzielna lista zostaje celem deep-linku.
+ *
+ * ⚠️ Zapis WYŁĄCZNIE przez `PermitSale` — formularz woła serwis zamiast `Model::create()`, akcje modalne
+ * (`PermitPurchaseActions`) tak samo. Zasób nie liczy limitów ani numerów.
+ */
+class PermitPurchaseResource extends Resource
+{
+    protected static ?string $model = PermitPurchase::class;
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-identification';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('Angler permit');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('Angler permits');
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->defaultSort('created_at', 'desc')
+            ->columns([
+                TextColumn::make('number')
+                    ->label(__('Number'))
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('permit_name')
+                    ->label(__('Permit'))
+                    ->description(fn (PermitPurchase $record): string => $record->seasonLabel())
+                    ->wrap(),
+                TextColumn::make('holder')
+                    ->label(__('Holder'))
+                    ->state(fn (PermitPurchase $record): ?string => $record->holderName())
+                    // Przy pozwoleniu dla dziecka pod imieniem dziecka — opiekun; inaczej telefon wędkarza.
+                    ->description(fn (PermitPurchase $record): ?string => $record->is_for_child
+                        ? __('Guardian').': '.($record->angler?->effectiveContact()['name'] ?? '—')
+                        : $record->angler?->effectiveContact()['phone'])
+                    ->wrap()
+                    // ⚠️ Wyszukiwanie wyłącznie w relacjach TEGO łowiska (ADR-024) — zapytanie tabeli jest już zawężone;
+                    // dane efektywne tą samą regułą co lista wędkarzy (`matchingContact()`), plus imię dziecka.
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        /** @var Builder<PermitPurchase> $query */
+                        return $query->where(fn (Builder $group) => $group
+                            ->where('child_name', 'like', '%'.addcslashes($search, '\\%_').'%')
+                            ->orWhereHas('angler', function (Builder $angler) use ($search): void {
+                                /** @var Builder<FisheryAngler> $angler */
+                                $angler->matchingContact($search);
+                            }));
+                    }),
+                TextColumn::make('status')
+                    ->label(__('Status'))
+                    ->badge()
+                    ->formatStateUsing(fn (PermitPurchaseStatus $state): string => $state->label())
+                    ->color(fn (PermitPurchaseStatus $state): string => $state->color())
+                    ->description(fn (PermitPurchase $record): ?string => $record->needsContact() ? __('To contact') : null),
+                TextColumn::make('price_cents')
+                    ->label(__('Amount'))
+                    ->state(fn (PermitPurchase $record): string => $record->totalLabel())
+                    ->description(fn (PermitPurchase $record): ?string => $record->agreed_price_cents !== null ? __('Agreed price') : null),
+                TextColumn::make('fishery.name')
+                    ->label(__('Sold at'))
+                    ->description(fn (PermitPurchase $record): ?string => ($count = $record->getAttribute('covered_fisheries_count') ?? $record->coveredFisheries()->count()) > 1
+                        ? trans_choice('Valid at :count fishery|Valid at :count fisheries', (int) $count, ['count' => $count])
+                        : null)
+                    ->toggleable(),
+                TextColumn::make('creator.name')
+                    ->label(__('Created by'))
+                    ->description(fn (PermitPurchase $record): string => $record->source->label())
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label(__('Status'))
+                    ->options(PermitPurchaseStatus::options()),
+                SelectFilter::make('long_term_permit_id')
+                    ->label(__('Permit type'))
+                    ->options(fn (): array => self::permitTypeOptions()),
+            ])
+            ->recordActions([RowActions::menu(PermitPurchaseActions::all())])
+            ->emptyStateHeading(__('No angler permits yet'))
+            ->emptyStateDescription(__('Enter a permit sold outside the system with "Add permit".'));
+    }
+
+    /**
+     * Rodzaje do filtra — z pozwoleń, które użytkownik widzi (zawężenie zasobu), z zamrożoną nazwą.
+     *
+     * @return array<int, string>
+     */
+    public static function permitTypeOptions(): array
+    {
+        $query = PermitPurchase::query();
+        FisheryAccess::scopeToOwnedFisheries($query);
+
+        return $query->orderBy('permit_name')->pluck('permit_name', 'long_term_permit_id')->all();
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListPermitPurchases::route('/'),
+            'create' => CreatePermitPurchase::route('/create'),
+        ];
+    }
+
+    /**
+     * ⚠️ Zawężenie do łowisk bieżącego użytkownika — jedyna warstwa działająca przy wiązaniu rekordu w akcji
+     * (`autoryzacja.md` §4, warstwa 1).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        FisheryAccess::scopeToOwnedFisheries($query);
+
+        return $query->with(self::eagerLoads())->withCount('coveredFisheries');
+    }
+
+    /**
+     * Relacje renderowane w tabeli i w akcjach — bez tego N+1 na każdym wierszu.
+     *
+     * @return array<int, string>
+     */
+    public static function eagerLoads(): array
+    {
+        return ['fishery', 'angler.user', 'creator'];
+    }
+}

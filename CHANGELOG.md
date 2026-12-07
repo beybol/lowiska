@@ -43,8 +43,22 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   „dla posiadaczy”.
 - Portal pokazywał opłatę rezerwacyjną osobną linią pod „ceną od”, a zakładka „Cennik” — sekcję „Opłaty” z opłatą
   rezerwacyjną i ceną dla posiadaczy pozwoleń długoterminowych.
+- Obsługa łowiska wpisywała pozwolenie sprzedane wędkarzowi poza systemem (ekran „Pozwolenia” łowiska) — z danymi
+  wędkarza, imieniem dziecka dla pozwolenia dziecięcego, numerem nadawanym automatycznie jako „rok/kolejny” albo
+  wpisanym z papierowego pozwolenia oraz opcjonalną ceną uzgodnioną z powodem. System pilnował limitu sprzedaży,
+  sezonu i jednego pozwolenia danego rodzaju na osobę.
+- Wędkarz dostawał mail z prośbą o potwierdzenie pozwolenia (albo powiadomienie, gdy łowisko nie wymagało
+  potwierdzeń); strona „Potwierdź” potwierdzała naraz oczekujące rezerwacje i pozwolenia, a link „Zrezygnuj / To nie
+  ja” pozwalał zrezygnować z pozwolenia przed początkiem jego ważności albo zgłosić pomyłkę.
+- Obsługa mogła potwierdzić, anulować (bez wpłaty) albo oznaczyć jako zwrócone (wpłatę oddano) pozwolenie przed
+  początkiem jego ważności; lista rodzajów pozwoleń pokazywała liczbę sprzedanych wobec limitu, a podgląd wędkarza —
+  jego pozwolenia.
 
 ### Zmienione
+- Lista „Do kontaktu” stała się osobnym ekranem łowiska, wspólnym dla rezerwacji i pozwoleń, z kolumną rodzaju;
+  licznik przy „Rezerwacjach” pokazywał już tylko rezerwacje wygasające w ciągu doby.
+- Sekcja ustawień sprzedaży „Rezerwacje” nazywała się „Rezerwacje i pozwolenia” — wymóg potwierdzenia przez wędkarza
+  obejmował także pozwolenia.
 - Numer budynku w adresie łowiska stał się opcjonalny — łowisko bez numeru dało się zapisać, a adres
   i podgląd mapy wyświetlały się bez niego, także po wyczyszczeniu numeru w trakcie edycji.
 - Właściciel łowiska wynikał z jego firmy — zmiana firmy łowiska albo właściciela firmy przenosiła łowiska

@@ -88,7 +88,9 @@ Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057.
 
 - **Rezerwacje, ich warunki i relacje z wędkarzami logują się w osobnym kanale `reservations`**
   (`Reservation::LOG_NAME`, `useLogName()` w `getActivitylogOptions()` modeli `Reservation`,
-  `ReservationTerms`, `FisheryAngler`) — zadanie 039, ADR-026 pkt 4. Jawna zmiana warunków
+  `ReservationTerms`, `FisheryAngler`, a od zadania 062 także `PermitPurchase`) — zadanie 039, ADR-026 pkt 4.
+  Pozwolenie wędkarza loguje wypełnialne kolumny (`logOnlyDirty`, bez pustych wpisów); zamrożony zakres
+  (`permit_purchase_fishery`) zapisuje się raz, przy wpisie, więc nie ma osobnego wpisu relacji. Jawna zmiana warunków
   (`ReservationBooking::rebook()`) dokłada wpis `terms_changed` z powodem w `properties`.
 - ⚠️ **Kanał nie podlega czyszczeniu.** `activitylog:clean` idzie przez
   `App\Actions\CleanActivityLogKeepingRetained` (`config/activitylog.php`, `actions.clean_log`), który
@@ -96,8 +98,8 @@ Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057.
   Warunki rezerwacji nie mają tabeli wersji; ich historię niesie wyłącznie ten kanał. Nie przywracaj
   akcji pakietu w konfiguracji.
 - Sloty i egzemplarze usług (`ReservationSlot`, `ReservationServiceItem`) **nie** mają dziennika — są czystą
-  zajętością, a historię niesie rezerwacja. Tokeny (`link_token_hash`, `manage_token_hash`) nie są
-  wypełnialne, więc nie trafiają do wpisów.
+  zajętością, a historię niesie rezerwacja. Tokeny (`link_token_hash`, `manage_token_hash` rezerwacji
+  i pozwolenia) nie są wypełnialne, więc nie trafiają do wpisów.
 
 ## 7. Właściciel i „kto wprowadził" łowisko i firmę (zadania 054, 056)
 

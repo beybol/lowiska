@@ -1,0 +1,224 @@
+<?php
+
+namespace App\Models;
+
+use App\Casts\UtcDateTime;
+use App\Enums\CancellationReason;
+use App\Enums\ConfirmationSource;
+use App\Enums\PermitPurchaseStatus;
+use App\Enums\ReservationSource;
+use App\Services\AmountFormatter;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
+
+/**
+ * Pozwolenie wędkarza — zakup rodzaju pozwolenia (zadanie 062, ADR-033 opcja A).
+ *
+ * ⚠️ Posiadacz to relacja wędkarza z ŁOWISKIEM SPRZEDAŻY (`fishery_angler_id`, ADR-024), nigdy `users`.
+ * Pozwolenie dla dziecka wskazuje opiekuna (relację) i imię i nazwisko dziecka (`child_name`).
+ *
+ * ⚠️ Nazwa, sezon, cena, flaga „dla dziecka" i zakres łowisk (`coveredFisheries`) są ZAMROŻONE w chwili wpisu —
+ * zmiana rodzaju po wpisie ich nie zmienia. Czytaj je z zakupu, nie z `permit`.
+ *
+ * ⚠️ Zapis WYŁĄCZNIE przez `App\Services\Permits\PermitSale` — reguły limitu, „jednego na osobę" i numeracji
+ * żyją tam, pod blokadą wiersza rodzaju (`docs/conventions/pozwolenia-wedkarzy.md`). Token zarządzania nie jest
+ * wypełnialny i nie trafia do dziennika zmian.
+ */
+class PermitPurchase extends Model
+{
+    use LogsActivity;
+
+    /** Kanał dziennika wspólny z rezerwacjami — ta sama retencja (`dziennik-zmian.md`). */
+    public const LOG_NAME = Reservation::LOG_NAME;
+
+    protected $fillable = [
+        'organization_id',
+        'fishery_id',
+        'long_term_permit_id',
+        'fishery_angler_id',
+        'child_name',
+        'child_name_normalized',
+        'permit_name',
+        'valid_from',
+        'valid_to',
+        'is_for_child',
+        'currency',
+        'price_cents',
+        'agreed_price_cents',
+        'agreed_price_reason',
+        'number',
+        'number_year',
+        'number_sequence',
+        'status',
+        'source',
+        'created_by',
+        'confirmed_at',
+        'confirmation_source',
+        'cancelled_at',
+        'cancelled_by',
+        'cancel_reason',
+        'cancel_message',
+        'needs_contact_at',
+        'contacted_at',
+    ];
+
+    protected $hidden = [
+        'manage_token_hash',
+    ];
+
+    protected $casts = [
+        'status' => PermitPurchaseStatus::class,
+        'source' => ReservationSource::class,
+        'confirmation_source' => ConfirmationSource::class,
+        'cancel_reason' => CancellationReason::class,
+        'valid_from' => 'date',
+        'valid_to' => 'date',
+        'is_for_child' => 'boolean',
+        'price_cents' => 'integer',
+        'agreed_price_cents' => 'integer',
+        'number_year' => 'integer',
+        'number_sequence' => 'integer',
+        'confirmed_at' => UtcDateTime::class,
+        'cancelled_at' => UtcDateTime::class,
+        'needs_contact_at' => UtcDateTime::class,
+        'contacted_at' => UtcDateTime::class,
+    ];
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()->useLogName(self::LOG_NAME)->logOnly($this->fillable)->logOnlyDirty()->dontLogEmptyChanges();
+    }
+
+    /**
+     * Jedyne miejsce normalizacji imienia i nazwiska dziecka — klucz reguły „jedno na osobę" (ADR-033).
+     */
+    public static function normalizeChildName(?string $name): ?string
+    {
+        $name = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', (string) $name)));
+
+        return $name === '' ? null : $name;
+    }
+
+    /**
+     * @return BelongsTo<Organization, $this>
+     */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * Łowisko sprzedaży.
+     *
+     * @return BelongsTo<Fishery, $this>
+     */
+    public function fishery(): BelongsTo
+    {
+        return $this->belongsTo(Fishery::class);
+    }
+
+    /**
+     * Rodzaj pozwolenia — także usunięty miękko: zakup zostaje w historii.
+     *
+     * @return BelongsTo<LongTermPermit, $this>
+     */
+    public function permit(): BelongsTo
+    {
+        return $this->belongsTo(LongTermPermit::class, 'long_term_permit_id')->withTrashed();
+    }
+
+    /**
+     * Posiadacz (albo opiekun przy pozwoleniu dla dziecka) — relacja z łowiskiem sprzedaży.
+     *
+     * @return BelongsTo<FisheryAngler, $this>
+     */
+    public function angler(): BelongsTo
+    {
+        return $this->belongsTo(FisheryAngler::class, 'fishery_angler_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Zamrożony zakres łowisk.
+     *
+     * @return BelongsToMany<Fishery, $this>
+     */
+    public function coveredFisheries(): BelongsToMany
+    {
+        return $this->belongsToMany(Fishery::class, 'permit_purchase_fishery');
+    }
+
+    /** Pozwolenia zajmujące miejsce w limicie: oczekujące i aktywne. */
+    #[Scope]
+    protected function live(Builder $query): void
+    {
+        $query->whereIn($this->qualifyColumn('status'), PermitPurchaseStatus::liveValues());
+    }
+
+    /** Lista „Do kontaktu" — wspólna z rezerwacjami (062, R5). */
+    #[Scope]
+    protected function toContact(Builder $query): void
+    {
+        $query->whereNotNull($this->qualifyColumn('needs_contact_at'))->whereNull($this->qualifyColumn('contacted_at'));
+    }
+
+    public function isLive(): bool
+    {
+        return $this->status->isLive();
+    }
+
+    public function needsContact(): bool
+    {
+        return $this->needs_contact_at !== null && $this->contacted_at === null;
+    }
+
+    /**
+     * Anulacja, zwrot i rezygnacja wędkarza — wyłącznie przed dniem rozpoczęcia ważności, w strefie łowiska
+     * sprzedaży (062). Dzień `valid_from` już się nie kwalifikuje.
+     */
+    public function beforeValidity(?CarbonImmutable $now = null): bool
+    {
+        $today = CarbonImmutable::instance($now ?? now())
+            ->setTimezone($this->fishery?->timezoneName() ?? Fishery::DEFAULT_TIMEZONE)
+            ->toDateString();
+
+        return $today < $this->valid_from->toDateString();
+    }
+
+    /** Kto jest posiadaczem — dziecko albo wędkarz (dane efektywne relacji). */
+    public function holderName(): ?string
+    {
+        return $this->is_for_child ? $this->child_name : $this->angler?->effectiveContact()['name'];
+    }
+
+    public function seasonLabel(): string
+    {
+        return $this->valid_from->format('d.m.Y').' – '.$this->valid_to->format('d.m.Y');
+    }
+
+    /** Kwota do zapłaty: cena uzgodniona, a bez niej zamrożona cena rodzaju. */
+    public function totalCents(): ?int
+    {
+        return $this->agreed_price_cents ?? $this->price_cents;
+    }
+
+    public function totalLabel(): string
+    {
+        $cents = $this->totalCents();
+
+        return $cents === null ? '—' : AmountFormatter::cents($cents, $this->currency);
+    }
+}

@@ -64,7 +64,8 @@ class ManageReservations extends ManageRelatedRecords
     }
 
     /**
-     * Plakietka: niepotwierdzone wygasające w ciągu 24 h + „Do kontaktu" (makiety, ekran B).
+     * Plakietka: niepotwierdzone wygasające w ciągu 24 h (makiety, ekran B). „Do kontaktu" ma własną pozycję
+     * sub-nawigacji, wspólną z pozwoleniami wędkarzy (`ManageToContact`, zadanie 062).
      *
      * ⚠️ Liczona z rekordu przekazanego przez sub-nawigację, nie z trasy (`panel-wlasciciela.md` §2).
      *
@@ -87,18 +88,7 @@ class ManageReservations extends ManageRelatedRecords
 
     public static function badgeFor(Fishery $fishery): ?string
     {
-        $count = $fishery->reservations()
-            ->where(function (Builder $query): void {
-                /** @var Builder<Reservation> $query */
-                $query->where(function (Builder $q): void {
-                    /** @var Builder<Reservation> $q */
-                    $q->expiringWithin(24);
-                })->orWhere(function (Builder $q): void {
-                    /** @var Builder<Reservation> $q */
-                    $q->toContact();
-                });
-            })
-            ->count();
+        $count = $fishery->reservations()->expiringWithin(24)->count();
 
         return $count > 0 ? (string) $count : null;
     }
@@ -115,12 +105,6 @@ class ManageReservations extends ManageRelatedRecords
                 ->modifyQueryUsing(function (Builder $query) use ($now): Builder {
                     /** @var Builder<Reservation> $query */
                     return $query->active()->where('ends_at', '>', $now);
-                }),
-            'to_contact' => Tab::make(__('To contact'))
-                ->badge(fn (): ?int => ($count = $this->fishery()->reservations()->toContact()->count()) > 0 ? $count : null)
-                ->modifyQueryUsing(function (Builder $query): Builder {
-                    /** @var Builder<Reservation> $query */
-                    return $query->toContact();
                 }),
             'all' => Tab::make(__('All')),
         ];

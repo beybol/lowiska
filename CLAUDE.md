@@ -16,7 +16,9 @@ opcjonalny: wejście w powierzchnię bez przeczytania jej pliku jest błędem pr
 **Łowiska** — aplikacja Laravel 13 z dwoma panelami Filament 5, obsługująca katalog i zarządzanie
 łowiskami wędkarskimi. Model domenowy widoczny w kodzie: `Fishery` (łowisko) z `Position`
 (stanowiska), `FisheryType`, `Convenience`, `AdditionalService`, `Fish`, `FishingMethod`,
-`LongTermPermit` (zezwolenia długoterminowe), `Company` (podmiot gospodarczy) oraz słowniki
+`LongTermPermit` (zezwolenia długoterminowe — rodzaje), `PermitPurchase` (pozwolenie wędkarza — zakup rodzaju, posiadacz
+to relacja wędkarza z łowiskiem sprzedaży, [ADR-033](docs/adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)),
+`Company` (podmiot gospodarczy) oraz słowniki
 `Country`/`State`/`Currency`. **Właścicielem łowisk i firm jest `Organization`**, nie konto użytkownika —
 konto należy do organizacji przez członkostwo z rolą ([ADR-030](docs/adr/ADR-030-wlasciciel-jako-byt.md),
 `docs/conventions/autoryzacja.md` §8).
@@ -38,7 +40,7 @@ Aplikacja jest w fazie tworzenia i nie działa jeszcze produkcyjnie.
 Jedna aplikacja Laravel, **dwa panele Filament**:
 
 - **`/admin`** ([`AdminPanelProvider`](app/Providers/Filament/AdminPanelProvider.php)) — panel
-  administracyjny; dziewiętnaście zasobów w [`app/Filament/Resources/`](app/Filament/Resources/)
+  administracyjny; dwadzieścia zasobów w [`app/Filament/Resources/`](app/Filament/Resources/)
   pokrywających cały model domenowy i słowniki.
 - **`/owner`** ([`OwnerPanelProvider`](app/Providers/Filament/OwnerPanelProvider.php)) — panel
   właściciela łowiska; rejestruje jawnie część zasobów z `app/Filament/Resources/` (m.in. `FisheryResource`
@@ -46,7 +48,7 @@ Jedna aplikacja Laravel, **dwa panele Filament**:
   provider, choć dziś są puste.
 
 **Autoryzacja** stoi na dwóch warstwach naraz i obie trzeba respektować: `bezhansalleh/filament-shield`
-(role i uprawnienia, stąd `RolePolicy`) oraz dwadzieścia polityk w [`app/Policies/`](app/Policies/) —
+(role i uprawnienia, stąd `RolePolicy`) oraz dwadzieścia jeden polityk w [`app/Policies/`](app/Policies/) —
 po jednej na **zasób Filamenta**, nie na model (model bez zasobu autoryzuje się przez rodzica). Pokrycie testowe granic paneli żyje w `tests/Feature/AdminPanelTest.php`
 i `tests/Feature/OwnerPanelTest.php`.
 
@@ -78,6 +80,7 @@ da się odtworzyć z samego kodu.
 | `app/Services/StayPricing*`, `PriceRule*`, `StayOffer*`, `RefundPolicy*`, `app/Models/PriceRule.php`, jednostka usług dodatkowych, każde miejsce pytające o cenę albo zwrot | `docs/conventions/cennik.md` |
 | `routes/**`, widoki Breeze, `resources/views/**` (poza `filament/`), portal wędkarza | `docs/conventions/strona-publiczna.md` |
 | Ekrany i przepływy rezerwacji: `ReservationResource/**`, `ManageReservations`, `ManageAnglers`, warstwa „Rezerwacje" kalendarza (z `app/Support/CalendarBarShape.php`, wspólnym z kalendarzem portalu), `app/Services/Reservation*`, `AnglerLinking`, `AnglerLinkSession`, maile o rezerwacjach (rdzeń zapisu → `dostepnosc.md` §6) | `docs/conventions/rezerwacje.md` |
+| Pozwolenia wędkarzy: `PermitPurchase`, `app/Services/Permits/**`, `PermitPurchaseResource*`, `ManagePermitPurchases`, `ManageToContact`, `PermitLinkController`, maile o pozwoleniach (rodzaje pozwoleń → `konfiguracja-lowiska.md` §11) | `docs/conventions/pozwolenia-wedkarzy.md` |
 
 **Dokumentacja projektu** - znajduje się w katalogu docs
 

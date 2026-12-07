@@ -17,12 +17,17 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049. Decyzje: ADR-024…
 
 - **„Rezerwacje" (`ManageReservations`) stoją w sub-nawigacji ZARAZ ZA „Kalendarzem"** — z kalendarza
   się je zakłada (042). Strona to `ManageRelatedRecords` po relacji `reservations`, tabela deleguje do
-  `ReservationResource::table()`, zakładki: „Bieżące i nadchodzące" (domyślna), „Do kontaktu", „Wszystkie".
+  `ReservationResource::table()`, zakładki: „Bieżące i nadchodzące" (domyślna) i „Wszystkie".
+- **„Do kontaktu" to osobna pozycja sub-nawigacji zaraz za „Rezerwacjami" — WSPÓLNA kolejka rezerwacji i pozwoleń
+  wędkarzy** (`ManageToContact`, zadanie 062, R5) z kolumną typu i akcją „Oznacz jako załatwione". Tabela na danych
+  własnych (`Table::records()`), bo łączy dwa modele: ⚠️ Filament nie zawęża takich wierszy ani nie pyta polityk, więc
+  wiersze biorą się wyłącznie z relacji łowiska strony, a akcja pobiera rekord ponownie z tej relacji po kluczu wiersza
+  (`reservation-12`, `permit-7` — dana od klienta) i pyta `update` na nim. Plakietka liczy obie kolejki razem.
 - **Tabela rezerwacji jest zwarta** (`ReservationResource::table()`): w kolumnie wędkarza ikona i podpis stanu danych oraz
   telefon, status z płatnością pod spodem, „Utworzył" domyślnie ukryte. Wszystkie akcje wiersza to jedno menu (`ActionGroup`; pozycja
   akcji po lewej to globalna reguła paneli, `panel-wlasciciela.md` §2), widoczne bez przewijania; kliknięcie wiersza otwiera szczegóły. Nie dokładaj kolumn — łącz w komórki.
-- **Plakietka** = niepotwierdzone, którym termin potwierdzenia mija w ciągu 24 h (`Reservation::expiringWithin()`),
-  plus „Do kontaktu" (`Reservation::toContact()`); liczona w `badgeFor()` z rekordu sub-nawigacji.
+- **Plakietka** = niepotwierdzone, którym termin potwierdzenia mija w ciągu 24 h (`Reservation::expiringWithin()`);
+  liczona w `badgeFor()` z rekordu sub-nawigacji. „Do kontaktu" ma własną plakietkę na swojej pozycji.
 - **`ReservationResource` jest zasobem podrzędnym łowiska bez pozycji w głównej nawigacji** — istnieje,
   bo polityka odpowiada zasobowi (`autoryzacja.md` §5). Strony: samodzielna lista (`?fishery=`, deep-link),
   **formularz C jako PEŁNA strona** (`CreateReservation`, `Grid` + `Section`, parametry `position`, `from`,
@@ -220,6 +225,12 @@ popover nad albo pod wierszem, oferta w pustych dobach), obowiązuje ten plik.
 Logika: [`AnglerLinking`](../../app/Services/AnglerLinking.php); strony: [`strona-publiczna.md`](strona-publiczna.md) §8.
 Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
 
+- **Token „Potwierdź" i strona potwierdzenia są wspólne z pozwoleniami wędkarzy** (zadanie 062, R2): strona wylicza
+  aktywne rezerwacje i żywe pozwolenia wędkarza, a jedno kliknięcie (i połączenie z kontem) potwierdza oczekujące
+  obu typów (`AnglerLinking::confirmPending()`). Pozwolenie ma własny token zarządzania i własną stronę rezygnacji —
+  [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §4. Wydawanie tokenu (`issueLinkToken()`), limity
+  (`sendLimited()`, `recordSend()`) i „To nie ja" po stronie relacji (`withdrawRequest()`) są jedne dla obu typów.
+
 - **Po zapisie rezerwacji z adresem e-mail idzie prośba o potwierdzenie** (`ReservationConfirmation::afterBooking()`
   z formularza C i z kalendarza; zapis bezpośrednio przez `ReservationBooking` maila nie wysyła). Bez adresu —
   nic: relacja zostaje niepowiązana, bez maili.
@@ -257,8 +268,8 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
 - **Limity** (ADR-024 pkt 8): `MAX_PENDING_PER_EMAIL` oczekujących próśb na adres w całym portalu i
   `MAX_SENDS_PER_FISHERY_PER_DAY` wysyłek z łowiska na dobę. Przekroczenie: rezerwacja powstaje, mail nie
   wychodzi, rezerwacja → „Do kontaktu".
-- Zdarzenia (`link_requested`, `link_request_limited`, `reservations_confirmed`, `linked`, `not_me`) idą do kanału
-  `reservations` na relacji.
+- Zdarzenia (`link_requested`, `link_request_limited`, `reservations_confirmed`, `permits_confirmed`, `linked`, `not_me`)
+  idą do kanału `reservations` na relacji.
 - Poza zakresem etapu 3 (W9): propozycje zmian kontaktu przez operatora i cofanie dostępu (`revoked`).
 
 ---
@@ -304,10 +315,12 @@ Decyzja: [ADR-027](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md); zasad
 
 ## 5. Ustawienia rezerwacji i wygasanie (zadanie 045)
 
-- **Sekcja „Rezerwacje" na „Sprzedaż i sezony"** (`ManageSaleSettings`): `manual_reservation_confirmation_required`
-  (domyślnie wyłączone), `manual_reservation_hold_hours` (domyślnie `Fishery::DEFAULT_HOLD_HOURS` = 48, zakres
-  1–`MAX_HOLD_HOURS` = 720, wymagane tylko przy włączonym potwierdzaniu) i `public_availability_enabled`
-  (logika w portalu — zadanie 046).
+- **Sekcja „Rezerwacje i pozwolenia" na „Sprzedaż i sezony"** (`ManageSaleSettings`):
+  `manual_reservation_confirmation_required` (domyślnie wyłączone), `manual_reservation_hold_hours` (domyślnie
+  `Fishery::DEFAULT_HOLD_HOURS` = 48, zakres 1–`MAX_HOLD_HOURS` = 720, wymagane tylko przy włączonym potwierdzaniu)
+  i `public_availability_enabled` (logika w portalu — zadanie 046).
+- ⚠️ **Przełącznik potwierdzania obejmuje rezerwacje i pozwolenia wędkarzy, okno wygaśnięcia — wyłącznie rezerwacje**
+  (zadanie 062): niepotwierdzone pozwolenie nie wygasa ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §3).
 - **`confirm_by` liczy wyłącznie `ReservationConfirmation::deadlineFor()`: `min(teraz + okno, początek pobytu)`**
   albo `null` (ADR-024, aktualizacja 11.10.2026), wołane przez `ReservationFormSubmission` — formularz C
   i krótki formularz kalendarza. Niepotwierdzona rezerwacja wygasa najpóźniej w chwili rozpoczęcia pobytu;
@@ -324,7 +337,8 @@ Decyzja: [ADR-027](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md); zasad
 
 ## 6. Wędkarze łowiska — podgląd tylko do odczytu (zadanie 048)
 
-Strona `FisheryResource\Pages\ManageAnglers` — pozycja sub-nawigacji **zaraz za „Rezerwacjami"**, w obu panelach.
+Strona `FisheryResource\Pages\ManageAnglers` — pozycja sub-nawigacji **za „Rezerwacjami" i „Do kontaktu"**, w obu
+panelach; zaraz za nią „Pozwolenia wędkarzy" (zadanie 062).
 
 - ⚠️ **Źródłem są wyłącznie relacje łowiska (`fishery_anglers`), nigdy `users`** (ADR-024 pkt 2). Strona **niczego nie
   zapisuje**; `FisheryAngler` nie ma zasobu ani polityki, dostęp wynika z dostępu do łowiska jak przy „Rezerwacjach"
@@ -336,6 +350,8 @@ Strona `FisheryResource\Pages\ManageAnglers` — pozycja sub-nawigacji **zaraz z
 - **Stan danych na liście i w filtrze to trzy stany z `AnglerLinkStatus::accountLabel()`** (wpisane ręcznie, potwierdzone
   konto, dostęp cofnięty) — to samo słownictwo co podpis pod nazwiskiem na liście rezerwacji (§1, §3). Czterostanowy status
   (`label()`) i ważność linku są dopiero w podglądzie wędkarza.
+- **Podgląd pokazuje też pozwolenia wędkarza sprzedane w TYM łowisku** (także dla dzieci, których jest opiekunem), a filtr
+  „Do kontaktu" obejmuje rezerwacje i pozwolenia (zadanie 062).
 - **Liczba rezerwacji w kolumnie to rezerwacje aktywne, a podgląd pokazuje wszystkie statusy z TEGO łowiska, od najnowszej**
   (`FisheryAngler::reservationHistory()`); numer prowadzi do szczegółów tylko, gdy `ReservationPolicy` pozwala (`view`).
   Liczba i najbliższy pobyt to agregaty w zapytaniu (`withCount`, `withMin`), nie zapytania na wiersz.

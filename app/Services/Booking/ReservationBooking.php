@@ -18,6 +18,7 @@ use App\Models\ReservationServiceItem;
 use App\Models\ReservationSlot;
 use App\Models\User;
 use App\Services\AnglerDetails;
+use App\Services\FisheryAnglerResolver;
 use App\Services\FisheryReadCache;
 use App\Services\FishingDay;
 use App\Services\FishingDayCalendar;
@@ -370,7 +371,7 @@ final class ReservationBooking
         $this->assertStock($services->limited, $stay, $existing);
 
         // 8. Zapis.
-        $angler = $this->angler($request, $fishery->getKey());
+        $angler = FisheryAnglerResolver::resolve($request->angler, $fishery->getKey());
         $reservation = $this->saveReservation($request, $stay, $angler, $existing);
         $this->occupy($reservation, $stay, $quote);
 
@@ -578,55 +579,6 @@ final class ReservationBooking
             ])
             ->withProperties(['reason' => $change->reason])
             ->log('terms_changed');
-    }
-
-    /**
-     * Relacja łowiska z wędkarzem: wskazana wprost albo znaleziona po adresie e-mail w TYM łowisku
-     * (ADR-024 pkt 2 — bez globalnej wyszukiwarki). Telefon nie łączy relacji automatycznie (pkt 4).
-     */
-    private function angler(BookingRequest $request, int $fisheryId): FisheryAngler
-    {
-        $angler = $request->angler;
-
-        if ($angler instanceof FisheryAngler) {
-            if ((int) $angler->fishery_id !== $fisheryId) {
-                throw new InvalidArgumentException('The angler relation belongs to another fishery.');
-            }
-
-            return $angler;
-        }
-
-        $email = FisheryAngler::normalizeEmail($angler->email);
-        $existing = $email === null ? null : FisheryAngler::query()
-            ->where('fishery_id', $fisheryId)
-            ->where('given_email_normalized', $email)
-            ->lockForUpdate()
-            ->first();
-
-        if ($existing === null) {
-            return FisheryAngler::query()->create([
-                'fishery_id' => $fisheryId,
-                'status' => AnglerLinkStatus::Unlinked,
-                'given_name' => $angler->name,
-                'given_email' => $angler->email,
-                'given_phone' => $angler->phone,
-                'notes' => $angler->notes,
-            ]);
-        }
-
-        // Dane operatora poprawiają WYŁĄCZNIE relację niepowiązaną — konta wędkarza operator nie pisze.
-        if (in_array($existing->status, [AnglerLinkStatus::Unlinked, AnglerLinkStatus::Pending], true)) {
-            $existing->fill(array_filter([
-                'given_name' => $angler->name,
-                'given_phone' => $angler->phone,
-            ], fn ($value): bool => filled($value)));
-
-            if ($existing->isDirty()) {
-                $existing->save();
-            }
-        }
-
-        return $existing;
     }
 
     /**

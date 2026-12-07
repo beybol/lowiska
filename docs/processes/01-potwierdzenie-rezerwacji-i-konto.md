@@ -21,6 +21,14 @@ Gdy obsługa łowiska zapisze rezerwację z adresem e-mail wędkarza, wędkarz d
 - **„To nie ja"** cofa prośbę, rezerwacja trafia do „Do kontaktu" (nie jest anulowana). **„Zrezygnuj"** anuluje
   rezerwację ze zwrotem według polityki zwrotu.
 
+**Pozwolenia wędkarza** (zadanie 062) idą tą samą drogą. Obsługa wpisuje pozwolenie sprzedane poza systemem,
+a wędkarz dostaje mail z prośbą o potwierdzenie albo samo powiadomienie, gdy łowisko nie wymaga potwierdzeń. To samo
+ustawienie łowiska rządzi rezerwacjami i pozwoleniami. Strona „Potwierdź” potwierdza naraz wszystkie oczekujące
+rezerwacje **i** pozwolenia wędkarza w łowisku. Każde pozwolenie ma też własny link **„Zrezygnuj / To nie ja”**:
+- „Zrezygnuj” działa tylko przed początkiem ważności. Anuluje pozwolenie i kładzie je na liście „Do kontaktu”, żeby
+  obsługa oddała wpłatę.
+- „To nie ja” niczego nie anuluje, a jedynie kładzie pozwolenie na liście „Do kontaktu”.
+
 Dlaczego tak: link z maila mógł trafić w niepowołane ręce (przekazany mail, podgląd w skrzynce). Dlatego link
 potwierdza rezerwację, ale **nie daje dostępu do konta** — do tego trzeba się zalogować.
 
@@ -80,6 +88,7 @@ konta zmienia to na **„Potwierdzone konto"**.
 | Połączenie / konto z linku | `AnglerLinking::link()` / `registerAndLink()` | ADR-024 akt., ADR-028 |
 | Zgody | `ConsentRegistry` | ADR-028 |
 | Rezygnacja, „to nie ja" | `AnglerLinking::resign()` / `notMe()` | zadanie 043, 047 |
+| Pozwolenie: prośba, potwierdzenie, rezygnacja | `PermitLinking::requestConfirmation()` / `resign()` / `notMe()`, potwierdzenie w `AnglerLinking::confirmReservations()` | zadanie 062, ADR-033 |
 
 Konwencje: [`rezerwacje.md`](../conventions/rezerwacje.md) §3, [`strona-publiczna.md`](../conventions/strona-publiczna.md) §8,
-[`autoryzacja.md`](../conventions/autoryzacja.md) §6. Testy: `AnglerLinkingTest`, `AccountLinkingConsentsTest`.
+[`autoryzacja.md`](../conventions/autoryzacja.md) §6, [`pozwolenia-wedkarzy.md`](../conventions/pozwolenia-wedkarzy.md) §4. Testy: `AnglerLinkingTest`, `AccountLinkingConsentsTest`.

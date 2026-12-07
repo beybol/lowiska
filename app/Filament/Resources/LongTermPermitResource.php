@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\PermitPurchaseStatus;
 use App\Filament\Resources\LongTermPermitResource\Pages\CreateLongTermPermit;
 use App\Filament\Resources\LongTermPermitResource\Pages\EditLongTermPermit;
 use App\Filament\Resources\LongTermPermitResource\Pages\ListLongTermPermits;
@@ -261,9 +262,10 @@ class LongTermPermitResource extends Resource
                     ->formatStateUsing(fn (LongTermPermit $record): string => $record->priceLabel(
                         $record->fisheries->first()?->currency?->name,
                     )),
+                // Sprzedane / limit (062) — sprzedane to oczekujące i aktywne pozwolenia wędkarzy, z agregatu `sold_count`.
                 TextColumn::make('sales_limit')
-                    ->label(__('Limit'))
-                    ->placeholder('—'),
+                    ->label(__('Sold / limit'))
+                    ->state(fn (LongTermPermit $record): string => $record->soldLabel()),
                 TextColumn::make('reservation_limits')
                     ->label(__('Reservation limit'))
                     ->state(fn (LongTermPermit $record): ?string => $record->reservationLimitsLabel())
@@ -332,6 +334,19 @@ class LongTermPermitResource extends Resource
 
         // ⚠️ Eager-load wymagany: kolumny zakresu i ceny czytają łowiska i ich walutę w każdym wierszu.
         // Licznik stanowisk wymagających pozwolenia — kolumna „Stanowiska" (058, R6).
-        return $query->with('fisheries.currency')->withCount('requiringPositions');
+        return $query->with('fisheries.currency')->withCount(self::listCounts());
+    }
+
+    /**
+     * Agregaty kolumn listy — wspólne dla zasobu i strony łowiska (`ManageLongTermPermits`).
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function listCounts(): array
+    {
+        return [
+            'requiringPositions',
+            'purchases as sold_count' => fn (Builder $purchases) => $purchases->whereIn('status', PermitPurchaseStatus::liveValues()),
+        ];
     }
 }

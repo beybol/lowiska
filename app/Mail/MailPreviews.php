@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
+use App\Models\PermitPurchase;
 use App\Models\Position;
 use App\Models\Reservation;
 use App\Models\ReservationTerms;
@@ -41,6 +42,15 @@ final class MailPreviews
                 self::sampleReservation(),
                 url('/pl/rezerwacja/potwierdzenie/preview-token-preview-token'),
                 url('/pl/rezerwacja/rezygnacja/preview-token-preview-token'),
+            ),
+            PermitRequestMail::key() => fn (): PortalMailable => new PermitRequestMail(
+                self::samplePermit(['status' => 'pending']),
+                url('/pl/rezerwacja/potwierdzenie/preview-token-preview-token'),
+                url('/pl/pozwolenie/rezygnacja/preview-token-preview-token'),
+            ),
+            PermitNoticeMail::key() => fn (): PortalMailable => new PermitNoticeMail(
+                self::samplePermit(),
+                url('/pl/pozwolenie/rezygnacja/preview-token-preview-token'),
             ),
             ReservationExpiredMail::key() => fn (): PortalMailable => new ReservationExpiredMail(self::sampleReservation(['status' => 'expired'])),
             ReservationCancelledMail::key() => fn (): PortalMailable => new ReservationCancelledMail(self::sampleReservation(
@@ -84,6 +94,34 @@ final class MailPreviews
         $reservation->setRelation('terms', $terms);
 
         return $reservation;
+    }
+
+    /**
+     * Pozwolenie wędkarza przykładowe w pamięci — bez zapisu w bazie (zadanie 062).
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public static function samplePermit(array $attributes = []): PermitPurchase
+    {
+        $fishery = new Fishery(['name' => 'Łowisko Pod Lasem', 'phone' => '+48 500 100 200', 'email' => 'kontakt@example.com', 'timezone' => Fishery::DEFAULT_TIMEZONE]);
+        $angler = new FisheryAngler(['given_name' => 'Jan Kowalski', 'given_email' => 'jan@example.com', 'given_phone' => '+48 600 000 000']);
+
+        $purchase = new PermitPurchase(array_merge([
+            'permit_name' => 'Pozwolenie roczne 2027',
+            'number' => '2027/0042',
+            'valid_from' => '2027-01-01',
+            'valid_to' => '2027-12-31',
+            'is_for_child' => false,
+            'price_cents' => 45000,
+            'currency' => 'PLN',
+            'status' => 'active',
+            'source' => 'operator',
+        ], $attributes));
+
+        $purchase->setRelation('fishery', $fishery);
+        $purchase->setRelation('angler', $angler);
+
+        return $purchase;
     }
 
     public static function make(string $key): ?PortalMailable

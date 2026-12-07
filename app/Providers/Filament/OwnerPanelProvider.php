@@ -9,6 +9,7 @@ use App\Filament\Resources\AvailabilityBlockResource;
 use App\Filament\Resources\CompanyResource;
 use App\Filament\Resources\FisheryResource;
 use App\Filament\Resources\LongTermPermitResource;
+use App\Filament\Resources\PermitPurchaseResource;
 use App\Filament\Resources\PositionGroupResource;
 use App\Filament\Resources\PositionResource;
 use App\Filament\Resources\ReservationResource;
@@ -66,6 +67,8 @@ class OwnerPanelProvider extends PanelProvider
                 AvailabilityBlockResource::class,
                 // Rezerwacje (zadanie 041) — formularz i szczegóły; lista żyje w sub-nawigacji łowiska.
                 ReservationResource::class,
+                // Pozwolenia wędkarzy (zadanie 062) — formularz „Dodaj pozwolenie"; lista żyje w sub-nawigacji łowiska.
+                PermitPurchaseResource::class,
             ])
             ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\\Filament\\Owner\\Resources')
             ->discoverPages(in: app_path('Filament/Owner/Pages'), for: 'App\\Filament\\Owner\\Pages')

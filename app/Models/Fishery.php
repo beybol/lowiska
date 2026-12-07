@@ -474,4 +474,14 @@ class Fishery extends Model implements HasMedia
     {
         return $this->hasMany(FisheryAngler::class);
     }
+
+    /**
+     * Pozwolenia wędkarzy sprzedane w tym łowisku (zadanie 062).
+     *
+     * @return HasMany<PermitPurchase, $this>
+     */
+    public function permitPurchases(): HasMany
+    {
+        return $this->hasMany(PermitPurchase::class);
+    }
 }

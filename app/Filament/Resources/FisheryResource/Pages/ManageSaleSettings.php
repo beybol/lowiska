@@ -214,15 +214,16 @@ class ManageSaleSettings extends EditRecord
                         ->minValue(1)
                         ->maxValue(3650),
                 ]),
-            // Ustawienia rezerwacji (zadanie 045): potwierdzanie rezerwacji ręcznej i publiczna zajętość.
-            Section::make(__('Reservations'))
+            // Ustawienia rezerwacji (zadanie 045): potwierdzanie ręcznych wpisów i publiczna zajętość. Przełącznik
+            // potwierdzania obejmuje też pozwolenia wędkarzy (zadanie 062); okno wygaśnięcia — wyłącznie rezerwacje.
+            Section::make(__('Reservations and permits'))
                 ->schema([
                     Toggle::make('manual_reservation_confirmation_required')
-                        ->label(__('Manual reservations need confirmation'))
-                        ->helperText(__('An unconfirmed reservation expires after the window below and frees the position. The angler confirms by email, or you confirm it in the panel.'))
+                        ->label(__('Manual reservations and permits need confirmation'))
+                        ->helperText(__('The angler confirms by email, or you confirm it in the panel. An unconfirmed reservation expires after the window below and frees the position; an unconfirmed permit does not expire. When this is off, a permit is active at once and the angler gets a notice.'))
                         ->live(),
                     TextInput::make('manual_reservation_hold_hours')
-                        ->label(__('Confirmation window (hours)'))
+                        ->label(__('Reservation confirmation window (hours)'))
                         ->integer()
                         ->minValue(1)
                         ->maxValue(Fishery::MAX_HOLD_HOURS)

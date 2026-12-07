@@ -13,6 +13,7 @@ use App\Filament\Resources\FisheryResource\Pages\ManageCalendar;
 use App\Filament\Resources\FisheryResource\Pages\ManageDocuments;
 use App\Filament\Resources\FisheryResource\Pages\ManageFishery;
 use App\Filament\Resources\FisheryResource\Pages\ManageLongTermPermits;
+use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
 use App\Filament\Resources\FisheryResource\Pages\ManagePositionGroups;
 use App\Filament\Resources\FisheryResource\Pages\ManagePositions;
 use App\Filament\Resources\FisheryResource\Pages\ManagePricing;
@@ -20,6 +21,7 @@ use App\Filament\Resources\FisheryResource\Pages\ManageRefundPolicy;
 use App\Filament\Resources\FisheryResource\Pages\ManageReservations;
 use App\Filament\Resources\FisheryResource\Pages\ManageSaleRules;
 use App\Filament\Resources\FisheryResource\Pages\ManageSaleSettings;
+use App\Filament\Resources\FisheryResource\Pages\ManageToContact;
 use App\Filament\Resources\FisheryResource\Pages\PreviewDocumentTemplate;
 use App\Filament\Resources\FisheryResource\Pages\ResolveCollisions;
 use App\Models\Company;
@@ -563,8 +565,12 @@ class FisheryResource extends Resource
             ManageCalendar::class,
             // Rezerwacje zaraz za kalendarzem — z kalendarza się je zakłada (zadania 041, 042).
             ManageReservations::class,
+            // „Do kontaktu" — wspólna kolejka rezerwacji i pozwoleń wędkarzy (zadanie 062, R5).
+            ManageToContact::class,
             // Wędkarze łowiska — podgląd relacji, zaraz za rezerwacjami, z których powstają (zadanie 048).
             ManageAnglers::class,
+            // Pozwolenia wędkarzy sprzedane w łowisku — za wędkarzami, których dotyczą (zadanie 062).
+            ManagePermitPurchases::class,
             // Polityka zwrotu za kalendarzem — niczego w nim nie zmienia (zadanie 021).
             ManageRefundPolicy::class,
             ManagePositions::class,
@@ -612,6 +618,8 @@ class FisheryResource extends Resource
             'calendar' => ManageCalendar::route('/{record}/calendar'),
             'reservations' => ManageReservations::route('/{record}/reservations'),
             'anglers' => ManageAnglers::route('/{record}/anglers'),
+            'to-contact' => ManageToContact::route('/{record}/to-contact'),
+            'angler-permits' => ManagePermitPurchases::route('/{record}/angler-permits'),
             // Ekran decyzji o rezerwacjach dotkniętych zmianą konfiguracji (zadanie 044) — poza sub-nawigacją.
             'collisions' => ResolveCollisions::route('/{record}/collisions/{token}'),
             'positions' => ManagePositions::route('/{record}/positions'),

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\MailPreviewController;
+use App\Http\Controllers\Portal\PermitLinkController;
 use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\Portal\ReservationLinkController;
 use App\Http\Controllers\Portal\SeoController;
@@ -51,6 +52,22 @@ Route::middleware(SetPortalLocale::class)->group(function () {
                 ->where('token', '[A-Za-z0-9]{20,100}')
                 ->middleware('throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1')
                 ->name(PortalRoutes::reservationRouteName($page, $locale).'.submit')
+                ->defaults('locale', $locale);
+        }
+    }
+
+    // Strona pod tokenem z maila o pozwoleniu wędkarza (zadanie 062) — ten sam limit prób co strony rezerwacji.
+    foreach (PortalRoutes::PERMIT_PAGES as $page => $slugs) {
+        foreach ($slugs as $locale => $slug) {
+            Route::get("{$locale}/{$slug}/{token}", [PermitLinkController::class, $page])
+                ->where('token', '[A-Za-z0-9]{20,100}')
+                ->middleware('throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1')
+                ->name(PortalRoutes::permitRouteName($page, $locale))
+                ->defaults('locale', $locale);
+            Route::post("{$locale}/{$slug}/{token}", [PermitLinkController::class, $page.'Submit'])
+                ->where('token', '[A-Za-z0-9]{20,100}')
+                ->middleware('throttle:'.ReservationLinkController::ATTEMPTS_PER_MINUTE.',1')
+                ->name(PortalRoutes::permitRouteName($page, $locale).'.submit')
                 ->defaults('locale', $locale);
         }
     }

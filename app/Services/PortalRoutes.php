@@ -180,6 +180,26 @@ final class PortalRoutes
     }
 
     /**
+     * Strony pod tokenem z maila o pozwoleniu wędkarza (zadanie 062, R2) — „Zrezygnuj / to nie ja" dla JEDNEGO
+     * pozwolenia, z własnym tokenem zakupu. Potwierdzenie idzie stroną rezerwacji (`confirm`, token relacji).
+     *
+     * @var array<string, array<string, string>>
+     */
+    public const PERMIT_PAGES = [
+        'manage' => ['pl' => 'pozwolenie/rezygnacja', 'en' => 'permit/manage'],
+    ];
+
+    public static function permitRouteName(string $page, string $locale): string
+    {
+        return "portal.permit.{$page}.{$locale}";
+    }
+
+    public static function permitUrl(string $page, string $token, ?string $locale = null): string
+    {
+        return route(self::permitRouteName($page, $locale ?? app()->getLocale()), ['token' => $token]);
+    }
+
+    /**
      * Strona łączenia konta z łowiskiem (zadanie 049) — BEZ tokenu w adresie: relację wskazuje znacznik
      * w sesji (`AnglerLinkSession`), więc logowanie i rejestracja mogą na nią wrócić. Trzy segmenty —
      * trasa rejestrowana przed trasą łowiska, jak strony informacyjne.
@@ -273,6 +293,12 @@ final class PortalRoutes
         foreach (array_keys(self::RESERVATION_PAGES) as $reservationPage) {
             if (is_string($name) && str_starts_with($name, "portal.reservation.{$reservationPage}.") && ! str_ends_with($name, '.submit')) {
                 return self::reservationUrl($reservationPage, (string) $route->parameter('token'), $locale);
+            }
+        }
+
+        foreach (array_keys(self::PERMIT_PAGES) as $permitPage) {
+            if (is_string($name) && str_starts_with($name, "portal.permit.{$permitPage}.") && ! str_ends_with($name, '.submit')) {
+                return self::permitUrl($permitPage, (string) $route->parameter('token'), $locale);
             }
         }
 

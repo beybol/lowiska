@@ -7,6 +7,7 @@ use App\Filament\Resources\FisheryResource;
 use App\Filament\Resources\ReservationResource;
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
+use App\Models\PermitPurchase;
 use App\Models\Reservation;
 use App\Services\FisheryNavigation;
 use App\Support\RowActions;
@@ -148,13 +149,19 @@ class ManageAnglers extends ManageRelatedRecords
                         /** @var Builder<Reservation> $reservations */
                         $reservations->active()->where('starts_at', '>', $now());
                     })),
+                // „Do kontaktu" obejmuje rezerwacje i pozwolenia wędkarza (wspólna kolejka, zadanie 062).
                 Filter::make('to_contact')
                     ->label(__('To contact'))
                     ->toggle()
-                    ->query(fn (Builder $query): Builder => $query->whereHas('reservations', function (Builder $reservations): void {
-                        /** @var Builder<Reservation> $reservations */
-                        $reservations->toContact();
-                    })),
+                    ->query(fn (Builder $query): Builder => $query->where(fn (Builder $group) => $group
+                        ->whereHas('reservations', function (Builder $reservations): void {
+                            /** @var Builder<Reservation> $reservations */
+                            $reservations->toContact();
+                        })
+                        ->orWhereHas('permitPurchases', function (Builder $purchases): void {
+                            /** @var Builder<PermitPurchase> $purchases */
+                            $purchases->toContact();
+                        }))),
             ])
             ->recordActions([RowActions::menu([
                 ViewAction::make('preview')
@@ -224,6 +231,27 @@ class ManageAnglers extends ManageRelatedRecords
                                 ->color(fn ($state, Reservation $record): string => ReservationResource::statusColor($record->status)),
                             TextEntry::make('payment_status')->label(__('Payment'))
                                 ->formatStateUsing(fn ($state): string => $state->label()),
+                        ]),
+                    ]),
+            ]),
+            // Pozwolenia wędkarza sprzedane w TYM łowisku — także dla dzieci, których jest opiekunem (zadanie 062).
+            Section::make(__('Angler permits'))->schema([
+                RepeatableEntry::make('permitHistory')
+                    ->state(fn (FisheryAngler $record): array => $record->permitPurchases()->orderByDesc('valid_from')->orderByDesc('id')->get()->all())
+                    ->hiddenLabel()
+                    ->placeholder(__('No permits'))
+                    ->schema([
+                        Grid::make(['default' => 1, 'sm' => 4])->schema([
+                            TextEntry::make('number')->label(__('Number')),
+                            TextEntry::make('permit_name')->label(__('Permit'))
+                                ->state(fn (PermitPurchase $record): string => $record->permit_name
+                                    .($record->is_for_child ? ' · '.__('for :name', ['name' => $record->child_name]) : '')),
+                            TextEntry::make('season')->label(__('Season'))
+                                ->state(fn (PermitPurchase $record): string => $record->seasonLabel()),
+                            TextEntry::make('status')->label(__('Status'))
+                                ->badge()
+                                ->formatStateUsing(fn ($state): string => $state->label())
+                                ->color(fn ($state): string => $state->color()),
                         ]),
                     ]),
             ]),

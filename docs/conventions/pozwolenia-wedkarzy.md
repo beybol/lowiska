@@ -1,0 +1,103 @@
+# Konwencje: pozwolenia wędkarzy — zakup, numeracja, potwierdzenie
+
+Obowiązuje przy zmianach w `app/Models/PermitPurchase.php`, `app/Services/Permits/**`,
+`app/Filament/Resources/PermitPurchaseResource*`, `FisheryResource\Pages\ManagePermitPurchases`,
+`FisheryResource\Pages\ManageToContact`, `app/Http/Controllers/Portal/PermitLinkController.php` i w mailach
+o pozwoleniach (`PermitRequestMail`, `PermitNoticeMail`).
+
+Rodzaje pozwoleń (definicja, zakres łowisk, limity rezerwacji) to [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11.
+Wspólny z rezerwacjami mechanizm potwierdzenia — [`rezerwacje.md`](rezerwacje.md) §3 i §5.
+
+Zadania źródłowe: 062. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
+ADR-031 (zakres łowisk).
+
+---
+
+## 1. Model: zakup wskazuje relację wędkarza z łowiskiem sprzedaży
+
+- **Pozwolenie wędkarza (`PermitPurchase`) wskazuje relację `fishery_anglers` ŁOWISKA SPRZEDAŻY, nigdy `users`**
+  (ADR-033 A, ADR-024). Relację rozwiązuje `FisheryAnglerResolver` — ta sama reguła co przy rezerwacji (adres e-mail
+  w tym łowisku, telefon nie łączy). Wędkarz bez konta jest pełnoprawnym posiadaczem.
+- **Pozwolenie dla dziecka:** posiadaczem w bazie jest opiekun (relacja), dziecko to `child_name`
+  (+ `child_name_normalized` — małe litery, pojedyncze spacje, jedyny dom: `PermitPurchase::normalizeChildName()`).
+  Dziecko nie jest kontem ani osobnym rekordem.
+- ⚠️ **Zamrożone w chwili wpisu:** nazwa rodzaju, sezon od–do, cena (`price_cents`) i cena uzgodniona z powodem, waluta,
+  flaga „dla dziecka" — kolumny zakupu; **zakres łowisk — tabela `permit_purchase_fishery`**. Zmiana rodzaju po wpisie
+  niczego w zakupie nie zmienia; czytaj z zakupu, nie z `permit`. Rodzaj usunięty miękko zostaje dostępny
+  (`permit()` z `withTrashed()`).
+- **Stany (R3):** oczekuje → aktywne; anulowane (bez wpłaty) albo zwrócone (wpłata oddana poza systemem). „Żywe"
+  (`PermitPurchase::live()`, `PermitPurchaseStatus::liveValues()`) = oczekujące i aktywne — jedyny dom tej reguły dla
+  limitu, „jednego na osobę", licznika „sprzedane" i ważności tokenu.
+- ⚠️ **Pozwolenie nie wygasa.** Niepotwierdzone czeka na liście „Pozwolenia wędkarzy" (plakietka sub-nawigacji) i zajmuje
+  miejsce w limicie. Okno wygaśnięcia z ustawień łowiska dotyczy wyłącznie rezerwacji.
+- Pozwoleń się nie usuwa — historia w kanale dziennika `reservations` ([`dziennik-zmian.md`](dziennik-zmian.md) §6).
+
+## 2. Jedna ścieżka zapisu: `PermitSale`
+
+- **Każdy zapis (wpis, potwierdzenie, anulacja, zwrot, „do kontaktu") idzie przez `App\Services\Permits\PermitSale`** —
+  formularz „Dodaj pozwolenie" i akcje modalne wołają serwis, nigdy `Model::create()`/`update()`. Odmowa to
+  `PermitSaleOutcome` z `PermitSaleProblem` (komunikat dla operatora), nie wyjątek.
+- ⚠️ **Wpis blokuje wiersz RODZAJU pozwolenia (`lockForUpdate`), a dopiero potem wiersz ORGANIZACJI** (numeracja). Blokada
+  rodzaju szereguje wszystkie wpisy tego rodzaju, więc reguły liczone pod nią są prawdziwe przy równoległych zapisach.
+  Nie zmieniaj kolejności blokad.
+- **Reguły wpisu, w tej kolejności:**
+  1. rodzaj aktywny, tej samej organizacji co łowisko, z niepustym zakresem, który **obejmuje łowisko sprzedaży**;
+  2. **brak wpisu po końcu sezonu** rodzaju (dzień w strefie łowiska); wpis w trakcie sezonu i przed nim dozwolony;
+  3. **limit sprzedaży** rodzaju: żywe pozwolenia < `sales_limit` (`NULL` = bez limitu);
+  4. **jedno pozwolenie danego rodzaju na osobę w nakładającym się sezonie** — osoba = relacja posiadacza
+     (`child_name_normalized` puste), a przy pozwoleniu dla dziecka para (relacja opiekuna, znormalizowane imię
+     dziecka); opiekun kupi pozwolenia kilkorgu dzieciom;
+  5. **pozwolenie dla dziecka wymaga własnego żywego pozwolenia opiekuna** (nie dla dziecka), którego ZAMROŻONY zakres
+     obejmuje łowisko sprzedaży, a sezon nakłada się na sezon pozwolenia dziecka. Oczekujące się liczy — opiekun
+     i dziecko dostają często pozwolenia jednym wpisem i jednym kliknięciem potwierdzenia.
+- **Cena uzgodniona wymaga powodu** (jak w rezerwacji); kwota do zapłaty = uzgodniona, a bez niej zamrożona cena rodzaju
+  (`PermitPurchase::totalCents()`).
+- **Status nowego pozwolenia ustala ustawienie łowiska** `manual_reservation_confirmation_required` (sekcja „Rezerwacje
+  i pozwolenia", [`rezerwacje.md`](rezerwacje.md) §5): włączone → oczekuje, wyłączone → aktywne od razu.
+- **Anulacja i zwrot — wyłącznie przed dniem `valid_from` w strefie łowiska sprzedaży** (`PermitPurchase::beforeValidity()`;
+  sam dzień rozpoczęcia już się nie kwalifikuje). Później pozwolenie jest tylko do odczytu. Wyjątek: pozwolenie już
+  **anulowane** można zawsze oznaczyć jako zwrócone — to zapis rozliczenia (np. po rezygnacji wędkarza), nie zmiana ważności.
+- Serwis **nie wysyła maili** — wysyła wołający po zatwierdzeniu zapisu (`PermitLinking::requestConfirmation()`).
+
+## 3. Numer pozwolenia (R4)
+
+- **Numer jest unikalny w organizacji — pilnuje tego indeks `unique(organization_id, number)`**, nie tylko kod.
+- **Domyślnie automat „RRRR/kolejny"** (`PermitSale::formatNumber()`, np. `2027/0042`): rok = rok początku sezonu rodzaju,
+  kolejny = największy `number_sequence` tego roku w organizacji + 1. **Numer ręczny** z papierowego pozwolenia ma
+  puste `number_year`/`number_sequence`; automat omija numer ręczny, który wygląda jak automatyczny (kolejny wolny,
+  nie błąd). Zajęty numer ręczny → odmowa `NumberTaken`.
+
+## 4. Potwierdzenie, rezygnacja i „To nie ja" (R2)
+
+Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `PermitLinkController`.
+
+- **Mail po wpisie** — oczekujące: `PermitRequestMail` z „Potwierdź" (token relacji wędkarza, **strona wspólna
+  z rezerwacjami**) i „Zrezygnuj / to nie ja"; aktywne: `PermitNoticeMail` z samym „Zrezygnuj / to nie ja". Bez adresu
+  e-mail — nic (jak przy rezerwacji). Limity wysyłki wspólne z rezerwacjami; przekroczenie, brak adresu przy wysyłce
+  i błąd → „Do kontaktu".
+- **Jedno kliknięcie „Potwierdź" potwierdza oczekujące rezerwacje i pozwolenia wędkarza w łowisku**
+  (`ConfirmationSource::Link`); połączenie z kontem jest dobrowolne i też je potwierdza ([`rezerwacje.md`](rezerwacje.md) §3).
+- **Token zarządzania pozwolenia** (`permit_purchases.manage_token_hash`, w bazie tylko SHA-256, niewypełnialny) dotyczy
+  JEDNEGO pozwolenia i działa, dopóki pozwolenie jest żywe. Strona `/{locale}/pozwolenie/rezygnacja/{token}`
+  (`PortalRoutes::PERMIT_PAGES`) — GET tylko pokazuje, POST z CSRF zmienia stan, ten sam limit prób co strony rezerwacji.
+- **„Zrezygnuj" tylko przed rozpoczęciem ważności** — później mail i strona pokazują wyłącznie „To nie ja", a POST
+  rezygnacji dostaje 409 bez zmian. Rezygnacja = anulowane (`CancellationReason::Angler`) + „Do kontaktu", bo zwrot
+  rozlicza łowisko poza systemem (potem „Zwrot" oznacza je jako zwrócone).
+- **„To nie ja"** — prośba o powiązanie przestaje działać (token relacji zerowany, `AnglerLinking::withdrawRequest()`),
+  token pozwolenia unieważniony, pozwolenie **nie anulowane**, tylko „Do kontaktu".
+
+## 5. Ekrany operatora
+
+- **„Pozwolenia wędkarzy" (`ManagePermitPurchases`) w sub-nawigacji zaraz za „Wędkarzami"** — lista pozwoleń sprzedanych
+  w łowisku (numer, rodzaj z sezonem, posiadacz albo dziecko z opiekunem, status z „Do kontaktu", kwota, łowisko sprzedaży
+  z liczbą łowisk zakresu), filtry statusu i rodzaju. Tabela deleguje do `PermitPurchaseResource::table()`.
+- **„Dodaj pozwolenie" to PEŁNA strona** (`CreatePermitPurchase`, `?fishery=`), sekcja wędkarza wspólna z formularzem
+  rezerwacji (`ReservationFormSchema::newAnglerSection()` — podpowiedź istniejącego wędkarza, zadanie 052). Lista rodzajów
+  = aktywne rodzaje organizacji łowiska z zakresem obejmującym łowisko; rodzaj i relacja wędkarza od klienta są wyszukiwane
+  ponownie w TYM łowisku przy zapisie.
+- **Akcje wiersza to modale** (`PermitPurchaseActions`: potwierdź, anuluj, zwrot, „oznacz jako załatwione") — świadome
+  odstępstwo na warunkach `ReservationActions`: rekord z zawężonego zapytania, polityka w `visible()` i w `action()`,
+  zapis przez `PermitSale`.
+- **„Do kontaktu" (`ManageToContact`) to wspólna kolejka z rezerwacjami** — reguły w [`rezerwacje.md`](rezerwacje.md) §1.
+- Karta wędkarza („Wędkarze") pokazuje jego pozwolenia z łowiska; lista rodzajów ma kolumnę „Sprzedane / limit".
+- Status posiadacza w rezerwacji i rozpoznawanie posiadacza w innych łowiskach zakresu — poza tym plikiem (zadania 063, 064).

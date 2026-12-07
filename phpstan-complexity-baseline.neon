@@ -73,7 +73,7 @@ parameters:
 			path: app/Services/PortalCalendar.php
 
 		-
-			message: '#^Class cognitive complexity is 107, keep it under 80$#'
+			message: '#^Class cognitive complexity is 99, keep it under 80$#'
 			identifier: complexity.classLike
 			count: 1
 			path: app/Services/Booking/ReservationBooking.php

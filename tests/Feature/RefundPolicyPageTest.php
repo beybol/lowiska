@@ -92,7 +92,7 @@ test('the refund policy of another fishery is not found', function () {
 });
 
 // Od zadania 041 między kalendarzem a polityką zwrotu stoją „Rezerwacje", a od 048 „Wędkarze" zaraz za nimi.
-test('the sub-navigation puts the refund policy after the calendar, reservations and anglers, documents last', function () {
+test('the sub-navigation puts the refund policy after the calendar, reservations, to-contact, anglers and angler permits, documents last', function () {
     [$fishery, , $owner] = StayFixtures::fisheryWithPosition();
     $this->actingAs($owner);
 
@@ -105,7 +105,9 @@ test('the sub-navigation puts the refund policy after the calendar, reservations
     $calendar = array_search(__('Calendar'), $labels, true);
 
     expect($labels[$calendar + 1])->toBe(__('Reservations'))
-        ->and($labels[$calendar + 2])->toBe(__('Fishery anglers'))
-        ->and($labels[$calendar + 3])->toBe(__('Refund policy'))
+        ->and($labels[$calendar + 2])->toBe(__('To contact'))
+        ->and($labels[$calendar + 3])->toBe(__('Fishery anglers'))
+        ->and($labels[$calendar + 4])->toBe(__('Angler permits'))
+        ->and($labels[$calendar + 5])->toBe(__('Refund policy'))
         ->and(end($labels))->toBe(__('Documents'));
 });

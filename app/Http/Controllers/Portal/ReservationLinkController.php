@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Portal;
 
+use App\Enums\PermitPurchaseStatus;
 use App\Enums\ReservationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\FisheryAngler;
+use App\Models\PermitPurchase;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\AnglerLinking;
@@ -20,8 +22,8 @@ use Illuminate\Validation\Rules\Password;
 /**
  * Strony portalu pod tokenem z maila o rezerwacji (makieta H, zadania 043 i 049).
  *
- * - „Potwierdzenie" (`confirm`, token powiązania relacji): podsumowanie i „Potwierdź rezerwację" — BEZ
- *   konta. Po potwierdzeniu zachęta do połączenia z kontem; „Połącz konto" zapisuje znacznik w sesji
+ * - „Potwierdzenie" (`confirm`, token powiązania relacji): podsumowanie i „Potwierdź" — BEZ konta; obejmuje
+ *   rezerwacje i pozwolenia wędkarza w łowisku (zadanie 062). Po potwierdzeniu zachęta do połączenia z kontem; „Połącz konto" zapisuje znacznik w sesji
  *   (`AnglerLinkSession`) i prowadzi na stronę łączenia.
  * - „Łączenie konta" (`account`, bez tokenu w adresie — relacja ze znacznika w sesji): gość widzi
  *   „Zaloguj się" (konto o adresie z prośby istnieje) albo formularz założenia konta; zalogowany na konto
@@ -51,12 +53,16 @@ class ReservationLinkController extends Controller
         }
 
         $reservations = $angler->reservations()->active()->with(['terms', 'position', 'fishery'])->orderBy('starts_at')->get();
+        // Pozwolenia wędkarza dzielą stronę „Potwierdź" z rezerwacjami (062, R2).
+        $permits = $angler->permitPurchases()->live()->orderBy('valid_from')->orderBy('id')->get();
 
         return response()->view('portal.reservation.confirm', [
             'angler' => $angler,
             'fishery' => $angler->fishery,
             'reservations' => $reservations,
-            'pending' => $reservations->contains(fn (Reservation $reservation): bool => $reservation->status === ReservationStatus::Pending),
+            'permits' => $permits,
+            'pending' => $reservations->contains(fn (Reservation $reservation): bool => $reservation->status === ReservationStatus::Pending)
+                || $permits->contains(fn (PermitPurchase $purchase): bool => $purchase->status === PermitPurchaseStatus::Pending),
             'hasAccount' => $this->linking->accountFor($angler) !== null,
             'token' => $token,
         ]);

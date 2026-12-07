@@ -6,6 +6,7 @@ use App\Enums\AnglerLinkStatus;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\ConsentContext;
+use App\Enums\PermitPurchaseStatus;
 use App\Enums\ReservationStatus;
 use App\Mail\ReservationRequestMail;
 use App\Models\Document;
@@ -15,6 +16,7 @@ use App\Models\User;
 use App\Services\Booking\BookingOutcome;
 use App\Services\Booking\CancellationRequest;
 use App\Services\Booking\ReservationBooking;
+use App\Services\Permits\PermitSale;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -42,6 +44,10 @@ use Illuminate\Support\Str;
  * - `reservations.manage_token_hash` — „Zrezygnuj / to nie ja": rezygnacja z JEDNEJ rezerwacji albo
  *   „to nie ja" (unieważnienie prośby i oznaczenie rezerwacji do weryfikacji przez operatora).
  *
+ * Pozwolenia wędkarzy (zadanie 062) dzielą token „Potwierdź" z rezerwacjami — jedno kliknięcie potwierdza
+ * oczekujące rezerwacje i pozwolenia wędkarza w łowisku; własny token pozwolenia i jego maile prowadzi
+ * `App\Services\Permits\PermitLinking`.
+ *
  * Limity wysyłki (ADR-024 pkt 8): oczekujące prośby na jeden adres w całym portalu i wysyłki na łowisko
  * w ciągu doby. Przekroczenie nie blokuje rezerwacji — mail nie wychodzi, rezerwacja trafia do „Do kontaktu".
  */
@@ -60,6 +66,7 @@ final class AnglerLinking
         private readonly ReservationBooking $booking = new ReservationBooking,
         private readonly ReservationMailer $mailer = new ReservationMailer,
         private readonly ConsentRegistry $consents = new ConsentRegistry,
+        private readonly PermitSale $permits = new PermitSale,
     ) {}
 
     /**
@@ -77,27 +84,17 @@ final class AnglerLinking
             return false;
         }
 
-        if ($this->limited($angler, $email, (int) $reservation->fishery_id)) {
+        if ($this->sendLimited($angler, $email, (int) $reservation->fishery_id)) {
             $this->booking->markNeedsContact($reservation);
-            $this->log($angler, 'link_request_limited');
 
             return false;
         }
 
-        $linkToken = Str::random(48);
+        $linkToken = $this->issueLinkToken($angler, $email);
         $manageToken = Str::random(48);
 
-        $angler->forceFill([
-            'link_token_hash' => self::hash($linkToken),
-            'link_expires_at' => CarbonImmutable::now()->addDays(self::VALID_DAYS),
-            // Token ważny wyłącznie dla adresu z chwili wysyłki (047, D2).
-            'link_email' => $email,
-            'status' => $angler->status === AnglerLinkStatus::Linked ? AnglerLinkStatus::Linked : AnglerLinkStatus::Pending,
-        ])->save();
-
         $reservation->forceFill(['manage_token_hash' => self::hash($manageToken)])->save();
-        RateLimiter::hit(self::fisheryKey((int) $reservation->fishery_id), 86400);
-        $this->log($angler, 'link_requested');
+        $this->recordSend((int) $reservation->fishery_id);
 
         return $this->mailer->deliver($reservation, new ReservationRequestMail(
             $reservation,
@@ -105,6 +102,49 @@ final class AnglerLinking
             PortalRoutes::reservationUrl('manage', $manageToken, PortalRoutes::DEFAULT_LOCALE),
             PortalRoutes::DEFAULT_LOCALE,
         ));
+    }
+
+    /**
+     * Limit wysyłki (ADR-024 pkt 8) — wspólny dla maili o rezerwacjach i pozwoleniach (062). Przekroczenie
+     * zostawia ślad w dzienniku relacji; wołający oznacza rekord „do kontaktu".
+     */
+    public function sendLimited(FisheryAngler $angler, string $email, int $fisheryId): bool
+    {
+        if (! $this->limited($angler, $email, $fisheryId)) {
+            return false;
+        }
+
+        $this->log($angler, 'link_request_limited');
+
+        return true;
+    }
+
+    /** Wysyłka z łowiska wliczona do dobowego limitu (`MAX_SENDS_PER_FISHERY_PER_DAY`). */
+    public function recordSend(int $fisheryId): void
+    {
+        RateLimiter::hit(self::fisheryKey($fisheryId), 86400);
+    }
+
+    /**
+     * Nowy token „Potwierdź" na relacji wędkarza — wspólny dla rezerwacji i pozwoleń (062, R2). Ważny
+     * `VALID_DAYS` dni i wyłącznie dla adresu z chwili wysyłki (047, D2). W bazie tylko hash.
+     *
+     * @return string token jawny — do adresu w mailu, nigdzie indziej
+     */
+    public function issueLinkToken(FisheryAngler $angler, string $email): string
+    {
+        $linkToken = Str::random(48);
+
+        $angler->forceFill([
+            'link_token_hash' => self::hash($linkToken),
+            'link_expires_at' => CarbonImmutable::now()->addDays(self::VALID_DAYS),
+            'link_email' => $email,
+            'status' => $angler->status === AnglerLinkStatus::Linked ? AnglerLinkStatus::Linked : AnglerLinkStatus::Pending,
+        ])->save();
+
+        $this->log($angler, 'link_requested');
+
+        return $linkToken;
     }
 
     /**
@@ -224,18 +264,40 @@ final class AnglerLinking
             return null;
         }
 
-        $confirmed = 0;
+        return $this->confirmPending($angler);
+    }
+
+    /**
+     * Oczekujące rezerwacje i pozwolenia wędkarza w łowisku → potwierdzone linkiem (062: jedno kliknięcie
+     * obejmuje oba typy).
+     *
+     * @return int liczba potwierdzonych rekordów
+     */
+    private function confirmPending(FisheryAngler $angler): int
+    {
+        $reservations = 0;
 
         foreach ($angler->reservations()->where('status', ReservationStatus::Pending->value)->get() as $reservation) {
             $this->booking->confirm($reservation, ConfirmationSource::Link);
-            $confirmed++;
+            $reservations++;
         }
 
-        if ($confirmed > 0) {
+        $permits = 0;
+
+        foreach ($angler->permitPurchases()->where('status', PermitPurchaseStatus::Pending->value)->get() as $purchase) {
+            $this->permits->confirm($purchase, ConfirmationSource::Link);
+            $permits++;
+        }
+
+        if ($reservations > 0) {
             $this->log($angler, 'reservations_confirmed');
         }
 
-        return $confirmed;
+        if ($permits > 0) {
+            $this->log($angler, 'permits_confirmed');
+        }
+
+        return $reservations + $permits;
     }
 
     /**
@@ -295,9 +357,7 @@ final class AnglerLinking
             return null;
         }
 
-        foreach ($linked->reservations()->where('status', ReservationStatus::Pending->value)->get() as $reservation) {
-            $this->booking->confirm($reservation, ConfirmationSource::Link);
-        }
+        $this->confirmPending($linked);
 
         return $linked;
     }
@@ -362,20 +422,29 @@ final class AnglerLinking
      */
     public function notMe(Reservation $reservation): void
     {
-        $angler = $reservation->angler;
-
-        if ($angler !== null) {
-            $angler->forceFill([
-                'link_token_hash' => null,
-                'link_expires_at' => null,
-                'link_email' => null,
-                'status' => $angler->status === AnglerLinkStatus::Pending ? AnglerLinkStatus::Unlinked : $angler->status,
-            ])->save();
-            $this->log($angler, 'not_me');
-        }
+        $this->withdrawRequest($reservation->angler);
 
         $reservation->forceFill(['manage_token_hash' => null])->save();
         $this->booking->markNeedsContact($reservation);
+    }
+
+    /**
+     * „To nie ja" po stronie relacji — wspólne dla rezerwacji i pozwoleń (062): token „Potwierdź" przestaje
+     * działać, prośba o powiązanie wraca do stanu niepowiązanego.
+     */
+    public function withdrawRequest(?FisheryAngler $angler): void
+    {
+        if ($angler === null) {
+            return;
+        }
+
+        $angler->forceFill([
+            'link_token_hash' => null,
+            'link_expires_at' => null,
+            'link_email' => null,
+            'status' => $angler->status === AnglerLinkStatus::Pending ? AnglerLinkStatus::Unlinked : $angler->status,
+        ])->save();
+        $this->log($angler, 'not_me');
     }
 
     /** Prośba poszła na adres, który relacja ma dziś (047, D2). */

@@ -93,7 +93,7 @@ class ManageLongTermPermits extends ManageRelatedRecords
             ->modifyQueryUsing(fn (Builder $query) => $query
                 ->where('long_term_permits.organization_id', $this->getOwnerRecord()->getAttribute('organization_id'))
                 ->with('fisheries.currency')
-                ->withCount('requiringPositions'))
+                ->withCount(LongTermPermitResource::listCounts()))
             ->headerActions([
                 Action::make('create')
                     ->label(__('Create'))

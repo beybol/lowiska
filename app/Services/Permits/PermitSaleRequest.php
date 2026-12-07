@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Services\Permits;
+
+use App\Enums\ReservationSource;
+use App\Models\Fishery;
+use App\Models\FisheryAngler;
+use App\Models\LongTermPermit;
+use App\Models\User;
+use App\Services\AnglerDetails;
+
+/**
+ * Wpis pozwolenia sprzedanego poza systemem (zadanie 062) — wejście `PermitSale::sell()`.
+ *
+ * `number` puste = numer automatyczny „RRRR/kolejny" w organizacji; wpisany = numer z papierowego pozwolenia (R4).
+ * `agreedPriceCents` wymaga powodu, jak cena uzgodniona rezerwacji.
+ */
+final readonly class PermitSaleRequest
+{
+    public function __construct(
+        public Fishery $fishery,
+        public LongTermPermit $permit,
+        public AnglerDetails|FisheryAngler $angler,
+        public ReservationSource $source,
+        public ?User $actor = null,
+        public ?string $childName = null,
+        public ?int $agreedPriceCents = null,
+        public ?string $agreedPriceReason = null,
+        public ?string $number = null,
+    ) {}
+}

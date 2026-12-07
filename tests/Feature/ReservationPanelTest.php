@@ -9,6 +9,7 @@ use App\Enums\TermsExceptionKind;
 use App\Filament\Resources\FisheryResource;
 use App\Filament\Resources\FisheryResource\Pages\ManageCalendar;
 use App\Filament\Resources\FisheryResource\Pages\ManageReservations;
+use App\Filament\Resources\FisheryResource\Pages\ManageToContact;
 use App\Filament\Resources\ReservationResource;
 use App\Filament\Resources\ReservationResource\Pages\CreateReservation;
 use App\Filament\Resources\ReservationResource\Pages\EditReservation;
@@ -161,9 +162,13 @@ test('the list shows only this fishery, filters by tab and searches within its a
         ->searchTable('Zenon')
         ->assertCanSeeTableRecords([$mine])
         ->searchTable(null)
-        ->set('activeTab', 'to_contact')
-        ->assertCanSeeTableRecords([$contact])
-        ->assertCanNotSeeTableRecords([$mine]);
+        ->assertCanSeeTableRecords([$contact]);
+
+    // „Do kontaktu" to wspólna kolejka rezerwacji i pozwoleń (zadanie 062) — osobna strona sub-nawigacji.
+    Livewire::test(ManageToContact::class, ['record' => $fishery->getKey()])
+        ->assertSee('Ola Telefon')
+        ->assertDontSee('Zenon Wlasny')
+        ->assertDontSee('Obcy Wedkarz');
 });
 
 test('the reservation search uses the effective data: account data when linked, nothing when revoked', function () {
@@ -200,7 +205,9 @@ test('the reservations page sits right after the calendar and its badge counts w
         ->update(['needs_contact_at' => now()]);
     ReservationFixtures::book($position, '2026-06-01', 1, ['angler' => new AnglerDetails('C', 'c@example.com'), 'confirmBy' => CarbonImmutable::now()->addDays(3)]);
 
-    expect(ManageReservations::badgeFor($fishery->fresh()))->toBe('2');
+    // Plakietka „Rezerwacji" liczy wygasające w ciągu 24 h; „Do kontaktu" ma własną pozycję (zadanie 062).
+    expect(ManageReservations::badgeFor($fishery->fresh()))->toBe('1')
+        ->and(ManageToContact::badgeFor($fishery->fresh()))->toBe('1');
 });
 
 test('cancelling frees the slots, marks a paid reservation as refund and emails the angler', function () {
@@ -241,9 +248,8 @@ test('a reservation without email lands on the to-contact list after cancellatio
     expect($reservation->fresh()->needsContact())->toBeTrue();
     Mail::assertNothingSent();
 
-    Livewire::test(ManageReservations::class, ['record' => $fishery->getKey()])
-        ->set('activeTab', 'to_contact')
-        ->callAction(TestAction::make('markContacted')->table($reservation->fresh()));
+    Livewire::test(ManageToContact::class, ['record' => $fishery->getKey()])
+        ->callAction(TestAction::make('markHandled')->table('reservation-'.$reservation->getKey()));
 
     expect($reservation->fresh()->needsContact())->toBeFalse();
 });

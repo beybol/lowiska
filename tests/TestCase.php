@@ -151,6 +151,13 @@ abstract class TestCase extends BaseTestCase
         'update:reservation',
     ];
 
+    private array $permitPurchasePermissions = [
+        'view_any:permit_purchase',
+        'view:permit_purchase',
+        'create:permit_purchase',
+        'update:permit_purchase',
+    ];
+
     private array $positionGroupPermissions = [
         'view_any:position_group',
         'view:position_group',
@@ -249,6 +256,7 @@ abstract class TestCase extends BaseTestCase
             $this->positionGroupPermissions,
             $this->availabilityBlockPermissions,
             $this->reservationPermissions,
+            $this->permitPurchasePermissions,
             $this->countryPermissions,
             $this->currencyPermissions,
             $this->fishPermissions,

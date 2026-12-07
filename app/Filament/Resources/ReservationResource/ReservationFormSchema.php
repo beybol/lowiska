@@ -182,6 +182,17 @@ final class ReservationFormSchema
     }
 
     /**
+     * Sekcja „Wędkarz" nowego wpisu — ta sama w formularzu rezerwacji i w „Dodaj pozwolenie" (zadanie 062):
+     * wybór wędkarza łowiska, pola nowego wędkarza i podpowiedź istniejącego (052).
+     *
+     * @param  Closure  $fishery  `fn (Get $get, string $prefix = ''): ?Fishery`
+     */
+    public static function newAnglerSection(Closure $fishery): Section
+    {
+        return self::anglerSection($fishery, null);
+    }
+
+    /**
      * @param  Closure  $fishery  `fn (Get $get, string $prefix = ''): ?Fishery`
      */
     private static function anglerSection(Closure $fishery, ?Reservation $record): Section
