@@ -30,8 +30,8 @@ use Tests\Support\StayFixtures;
 /**
  * Publikacja łowiska w portalu i ostrzeżenie o brakach (zadanie 030, portal-v3 §6).
  *
- * ⚠️ Braki są OSTRZEŻENIEM, nie blokadą — z jednym wyjątkiem: bez województwa publikacja jest
- * niemożliwa. Każdy punkt listy ma własny przypadek na łowisku, któremu brakuje tylko jego.
+ * ⚠️ Braki są OSTRZEŻENIEM, nie blokadą — z dwoma wyjątkami: bez województwa i bez lokalizacji
+ * (współrzędnych albo adresu do dojazdu, zadanie 071) publikacja jest niemożliwa. Każdy punkt listy ma własny przypadek na łowisku, któremu brakuje tylko jego.
  *
  * ⚠️ Czas jest zamrożony — okres sprzedaży, cennik i regulamin liczą się od „dziś".
  */
@@ -100,6 +100,7 @@ test('each missing piece is reported on its own', function (callable $break, Pub
     expect(readinessOf($fishery)->issues())->toBe([$issue]);
 })->with([
     'state' => [fn (Fishery $f) => $f->update(['state_id' => null]), PublicationIssue::StateMissing],
+    'location' => [fn (Fishery $f) => $f->update(['street' => null, 'building_number' => null, 'latitude' => null, 'longitude' => null]), PublicationIssue::LocationMissing],
     'fishing day' => [fn (Fishery $f) => $f->update(['day_start_time' => null]), PublicationIssue::FishingDayMissing],
     'phone' => [fn (Fishery $f) => $f->update(['phone' => null]), PublicationIssue::PhoneMissing],
     'description' => [fn (Fishery $f) => $f->update(['description' => '<p> </p>']), PublicationIssue::DescriptionMissing],
@@ -197,7 +198,7 @@ test('a fishery without a state can not be published, also when the request skip
         ->mountAction('publish')
         ->assertMountedActionModalSee(PublicationIssue::StateMissing->label())
         ->callMountedAction()
-        ->assertNotified(__('The fishery can not be published without a state.'));
+        ->assertNotified(__('The fishery can not be published yet.'));
 
     expect($fishery->fresh()->published_at)->toBeNull();
 });
@@ -303,7 +304,51 @@ test('the admin can not publish a fishery without a state either', function () {
     Livewire::test(ManageFishery::class, ['record' => $fishery->getKey()])
         ->mountAction('publish')
         ->callMountedAction()
-        ->assertNotified(__('The fishery can not be published without a state.'));
+        ->assertNotified(__('The fishery can not be published yet.'));
 
     expect($fishery->fresh()->published_at)->toBeNull();
+});
+
+/*
+ * Zadanie 071: lokalizacja — współrzędne albo adres wystarczający do dojazdu (miejscowość + ulica lub numer).
+ */
+test('a fishery is located by coordinates or by a sufficient address', function (array $location, bool $located) {
+    [$fishery] = publishableFishery();
+    $fishery->update($location + ['street' => null, 'building_number' => null, 'zip_code' => null, 'latitude' => null, 'longitude' => null]);
+
+    expect(readinessOf($fishery)->issues())->toBe($located ? [] : [PublicationIssue::LocationMissing])
+        ->and(readinessOf($fishery)->blocksPublication())->toBe(! $located);
+})->with([
+    'coordinates only' => [['latitude' => '52.6312', 'longitude' => '17.0425'], true],
+    'village with a number' => [['town' => 'Łopuchówko', 'building_number' => '1'], true],
+    'town with a street' => [['street' => 'Kwiatowa'], true],
+    'town only' => [['town' => 'Murowana Goślina'], false],
+    'half of the coordinates' => [['latitude' => '52.6312'], false],
+]);
+
+test('a fishery without a location can not be published, also when the request skips the modal', function () {
+    [$fishery, $owner] = publishableFishery();
+    $fishery->update(['street' => null, 'building_number' => null]);
+    actAsOwnerInPanel($owner);
+
+    Livewire::test(ManageFishery::class, ['record' => $fishery->getKey()])
+        ->mountAction('publish')
+        ->assertMountedActionModalSee(PublicationIssue::LocationMissing->label())
+        ->assertMountedActionModalSeeHtml('href="'.FisheryResource::getUrl('edit', ['record' => $fishery]).'"')
+        ->callMountedAction()
+        ->assertNotified(__('The fishery can not be published yet.'));
+
+    expect($fishery->fresh()->published_at)->toBeNull();
+});
+
+test('a fishery with coordinates and no street is published', function () {
+    [$fishery, $owner] = publishableFishery();
+    $fishery->update(['street' => null, 'building_number' => null, 'zip_code' => null, 'latitude' => '52.6312', 'longitude' => '17.0425']);
+    actAsOwnerInPanel($owner);
+
+    Livewire::test(ManageFishery::class, ['record' => $fishery->getKey()])
+        ->callAction('publish')
+        ->assertHasNoActionErrors();
+
+    expect($fishery->fresh()->published_at)->not->toBeNull();
 });

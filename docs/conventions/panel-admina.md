@@ -130,8 +130,9 @@ i hub „Zarządzaj łowiskiem", ADR-006).
 - Podgląd pokazuje każde pole tylko do odczytu: puste → „Nie podano", flagi trzystanowe → „Tak / Nie /
   Nie podano", treści z edytora przez `Str::sanitizeHtml()`, listy wyboru jako plakietki, mapa i galeria jako
   miniatury z wariantów `FisheryImages` (oryginał nie trafia do HTML-a). Dane wyliczone (status w portalu,
-  slug, stanowiska w sprzedaży) stoją w sekcji „Podstawowe". Dane podglądu mapy adresu liczy jedna metoda,
-  `FisheryResource::mapPreviewData()`, dla formularza i podglądu.
+  slug, stanowiska w sprzedaży) stoją w sekcji „Podstawowe". Dane podglądu mapy (współrzędne albo adres) liczy jedna
+  metoda, `FisheryResource::mapPreviewData()`, dla formularza i podglądu — reguły lokalizacji:
+  [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §10.
 - Galeria w formularzu jest kafelkami (`panelLayout('grid')`), mapa z podglądem ograniczonym wysokością.
 
 ---

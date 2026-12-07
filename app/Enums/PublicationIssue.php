@@ -5,13 +5,16 @@ namespace App\Enums;
 /**
  * Brak w danych łowiska sprawdzany przed publikacją w portalu (zadanie 030, portal-v3 §6).
  *
- * ⚠️ **Blokuje wyłącznie brak województwa** — bez niego strona łowiska nie ma adresu
- * kanonicznego. Każdy inny brak to ostrzeżenie: za błąd konfiguracji odpowiada Fisherya (D4),
+ * ⚠️ **Blokują wyłącznie dwa braki:** województwo (bez niego strona łowiska nie ma adresu kanonicznego)
+ * i lokalizacja — ani współrzędnych, ani adresu wystarczającego do dojazdu (zadanie 071: wędkarz nie
+ * trafiłby na łowisko). Każdy inny brak to ostrzeżenie: za błąd konfiguracji odpowiada Fisherya (D4),
  * a operator porządkuje obiekt w dowolnej kolejności.
  */
 enum PublicationIssue: string
 {
     case StateMissing = 'state_missing';
+
+    case LocationMissing = 'location_missing';
 
     case FishingDayMissing = 'fishing_day_missing';
 
@@ -35,13 +38,14 @@ enum PublicationIssue: string
 
     public function blocksPublication(): bool
     {
-        return $this === self::StateMissing;
+        return $this === self::StateMissing || $this === self::LocationMissing;
     }
 
     public function label(): string
     {
         return match ($this) {
             self::StateMissing => __('The fishery has no state, so its page would have no address.'),
+            self::LocationMissing => __('Anglers would not find the fishery — enter its coordinates, or a street or building number.'),
             self::FishingDayMissing => __('The fishing day hours are not set.'),
             self::SalePeriodMissing => __('There is no current or upcoming sale period.'),
             self::NoPositions => __('The fishery has no positions.'),
@@ -50,7 +54,7 @@ enum PublicationIssue: string
             self::PhoneMissing => __('There is no contact phone number.'),
             self::DescriptionMissing => __('The fishery has no description.'),
             self::PhotoMissing => __('The gallery has no photo.'),
-            self::MapMissing => __('The fishery map is missing.'),
+            self::MapMissing => __('There is no fishery plan image.'),
             self::TermsMissing => __('There are no fishery terms and conditions in force.'),
         };
     }

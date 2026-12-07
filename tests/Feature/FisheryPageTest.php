@@ -219,3 +219,10 @@ test('the home page card shows the price from', function () {
 
     $this->get('/pl')->assertOk()->assertSee('od 70')->assertSee('/ os. / doba');
 });
+
+test('directions longer than 255 characters are shown in full', function () {
+    $last = 'Parking przy szlabanie — dalej pieszo 300 m';
+    pageFishery(['directions' => '<ul>'.str_repeat('<li><strong>Droga 196</strong> skręć w leśną drogę</li>', 6).'<li>'.$last.'</li></ul>']);
+
+    fisheryPage()->assertSee($last);
+});

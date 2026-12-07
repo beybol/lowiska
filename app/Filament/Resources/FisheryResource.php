@@ -31,13 +31,17 @@ use App\Models\Fishery;
 use App\Models\FisheryType;
 use App\Models\FishingMethod;
 use App\Models\State;
+use App\Rules\Coordinate;
 use App\Rules\FacebookUrl;
 use App\Rules\FisherySlugIsNotReserved;
+use App\Rules\GoogleMapsUrl;
 use App\Rules\IbanValidation;
 use App\Rules\PhoneNumber;
 use App\Services\DictionaryOptions;
 use App\Services\FisheryAccess;
 use App\Services\FisheryImages;
+use App\Services\FisheryLocation;
+use App\Services\GoogleMapsLink;
 use App\Services\Permits\PermitTransferWarning;
 use App\Services\PortalSlugs;
 use App\Services\SharedFormComponents;
@@ -57,9 +61,11 @@ use Filament\Navigation\NavigationItem;
 use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Page;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -301,9 +307,9 @@ class FisheryResource extends Resource
                         ->maxLength(255)
                         ->live(onBlur: true),
                     Grid::make(['default' => 1, 'md' => 4])->schema([
+                        // Ulica i kod są opcjonalne: jezioro w lesie, wieś bez ulic („Łopuchówko 1") — zadanie 071.
                         TextInput::make('street')
                             ->label(__('Street'))
-                            ->required()
                             ->maxLength(255)
                             ->live(onBlur: true)
                             ->columnSpan(['default' => 1, 'md' => 3]),
@@ -314,27 +320,30 @@ class FisheryResource extends Resource
                     ]),
                     TextInput::make('zip_code')
                         ->label(__('Postal code'))
-                        ->required()
                         ->maxLength(255)
                         ->live(onBlur: true),
+                    ...self::coordinateComponents(),
                 ]),
                 ViewField::make('map_preview')
                     ->label(__('Map Preview'))
                     ->view('filament.forms.map-preview')
                     ->viewData(fn (?Fishery $record, $get): array => static::mapPreviewData(
                         $record,
-                        $get('street') ?? $record?->street,
-                        // ⚠️ Bez powrotu do rekordu: numer jest opcjonalny, więc `null` w stanie to wyczyszczone
-                        // pole, a `?? $record` pokazywałby na mapie numer, którego po zapisie już nie będzie.
+                        // ⚠️ Bez powrotu do rekordu przy polach opcjonalnych: `null` w stanie to wyczyszczone pole,
+                        // a `?? $record` pokazywałby na mapie wartość, której po zapisie już nie będzie.
+                        $get('street'),
                         $get('building_number'),
-                        $get('zip_code') ?? $record?->zip_code,
+                        $get('zip_code'),
                         $get('town') ?? $record?->town,
                         $get('state_id') ?? $record?->state_id,
+                        $get('latitude'),
+                        $get('longitude'),
                     )),
                 RichEditor::make('directions')
                     ->label(__('Directions'))
                     ->toolbarButtons(SharedFormComponents::getRichEditorOptions())
-                    ->maxLength(255)
+                    // Limit liczy się z zapisanego HTML-a (znaczniki listy i pogrubień) — zadanie 071.
+                    ->maxLength(5000)
                     ->columnSpanFull(),
             ],
             FisherySection::Contact->value => static::contactComponents(),
@@ -439,12 +448,13 @@ class FisheryResource extends Resource
     }
 
     /**
-     * Dane podglądu mapy adresu — wspólne dla formularza (stan pól na żywo) i podglądu „Dane łowiska" (rekord).
+     * Dane podglądu mapy łowiska — wspólne dla formularza (stan pól na żywo) i podglądu „Dane łowiska" (rekord).
      *
-     * Podgląd ma sens dopiero przy komplecie pól adresu — widok wyłącza wtedy mapę zamiast pokazywać
-     * przypadkowe miejsce (zadanie 012).
+     * Zapytanie mapy (`query`) to współrzędne, a bez nich adres wystarczający do dojazdu
+     * (`FisheryLocation::isSufficientAddress()`). Przy samej miejscowości `query` jest `null` — widok pokazuje
+     * zachętę do podania współrzędnych zamiast przypadkowego miejsca (zadania 012, 071).
      *
-     * @return array{address: string, hasCompleteAddress: bool, fishery: Fishery|null}
+     * @return array{address: string, query: string|null, usesCoordinates: bool, fishery: Fishery|null}
      */
     public static function mapPreviewData(
         ?Fishery $record,
@@ -453,32 +463,79 @@ class FisheryResource extends Resource
         ?string $zipCode,
         ?string $town,
         mixed $stateId,
+        mixed $latitude = null,
+        mixed $longitude = null,
     ): array {
-        $street = (string) $street;
-        $buildingNumber = (string) $buildingNumber;
-        $zipCode = (string) $zipCode;
-        $town = (string) $town;
-        $stateName = '';
+        $stateName = $stateId ? (string) __((string) State::query()->whereKey($stateId)->value('name')) : '';
+        $address = FisheryLocation::addressLine($street, $buildingNumber, $zipCode, $town, $stateName);
+        $coordinates = FisheryLocation::coordinatesLine($latitude, $longitude);
 
-        if ($stateId) {
-            $state = State::find($stateId);
-            $stateName = $state ? __($state->name) : '';
-        }
-
-        $address = implode(', ', array_filter([
-            trim($street.' '.$buildingNumber),
-            trim($zipCode.' '.$town),
-            $stateName,
-        ]));
+        // Współrzędne mają pierwszeństwo — adres „Murowana Goślina" wskazałby środek miasta, nie jezioro (071).
+        $query = $coordinates ?? (FisheryLocation::isSufficientAddress($town, $street, $buildingNumber) ? $address : null);
 
         return [
             'address' => $address,
-            'hasCompleteAddress' => filled(trim($street))
-                && filled(trim($zipCode))
-                && filled(trim($town))
-                && filled(trim($stateName)),
+            'query' => $query,
+            'usesCoordinates' => $coordinates !== null,
             'fishery' => $record,
         ];
+    }
+
+    /**
+     * Współrzędne łowiska (zadanie 071): link Google Maps (pole pomocnicze, niezapisywane) wypełnia szerokość
+     * i długość; obie można też wpisać ręcznie. Parser i reguły — `GoogleMapsLink`, `FisheryLocation`.
+     *
+     * @return array<int, Component>
+     */
+    private static function coordinateComponents(): array
+    {
+        return [
+            TextInput::make('google_maps_link')
+                ->label(__('Google Maps link'))
+                ->helperText(__('Paste the full link to the place from the browser address bar — the coordinates fill in below. Short links (maps.app.goo.gl) do not work.'))
+                ->rules([new GoogleMapsUrl])
+                ->maxLength(2000)
+                ->dehydrated(false)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (?string $state, Set $set, Component $component) => self::fillCoordinatesFromLink($state, $set, $component)),
+            Grid::make(['default' => 1, 'md' => 2])->schema([
+                TextInput::make('latitude')
+                    ->label(__('Latitude'))
+                    ->placeholder('52.6312')
+                    ->inputMode('decimal')
+                    ->rules([Coordinate::latitude()])
+                    ->requiredWith('longitude')
+                    ->validationMessages(['required_with' => __('Enter both the latitude and the longitude.')])
+                    ->dehydrateStateUsing(fn (mixed $state): ?string => FisheryLocation::coordinate($state, FisheryLocation::LATITUDE_LIMIT))
+                    ->live(onBlur: true),
+                TextInput::make('longitude')
+                    ->label(__('Longitude'))
+                    ->placeholder('17.0425')
+                    ->inputMode('decimal')
+                    ->rules([Coordinate::longitude()])
+                    ->requiredWith('latitude')
+                    ->validationMessages(['required_with' => __('Enter both the latitude and the longitude.')])
+                    ->dehydrateStateUsing(fn (mixed $state): ?string => FisheryLocation::coordinate($state, FisheryLocation::LONGITUDE_LIMIT))
+                    ->live(onBlur: true),
+            ]),
+        ];
+    }
+
+    /** Poprawny link wpisuje współrzędne; niepoprawny pokazuje od razu komunikat pod polem. */
+    private static function fillCoordinatesFromLink(?string $link, Set $set, Component $component): void
+    {
+        $coordinates = GoogleMapsLink::coordinates($link);
+
+        if ($coordinates !== null) {
+            $set('latitude', $coordinates['latitude']);
+            $set('longitude', $coordinates['longitude']);
+
+            return;
+        }
+
+        if (filled($link)) {
+            $component->getLivewire()->validateOnly($component->getStatePath());
+        }
     }
 
     /**

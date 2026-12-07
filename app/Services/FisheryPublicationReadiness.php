@@ -40,7 +40,7 @@ final class FisheryPublicationReadiness
     }
 
     /**
-     * Czy któryś brak uniemożliwia publikację — dziś wyłącznie brak województwa
+     * Czy któryś brak uniemożliwia publikację — dziś brak województwa albo lokalizacji
      * (`PublicationIssue::blocksPublication()`).
      */
     public function blocksPublication(): bool
@@ -75,6 +75,10 @@ final class FisheryPublicationReadiness
 
         if ($this->fishery->state_id === null) {
             $issues[] = PublicationIssue::StateMissing;
+        }
+
+        if (! FisheryLocation::isLocated($this->fishery)) {
+            $issues[] = PublicationIssue::LocationMissing;
         }
 
         if ($missingSetup === 'fishing_day') {

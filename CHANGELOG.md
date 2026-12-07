@@ -23,6 +23,9 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Dokumenty Fisherya miały adresata — „Dla wędkarzy” albo „Dla łowisk”; rejestracja łowiska wymagała akceptacji
   dokumentów dla łowisk, a portal pokazywał „Regulamin dla łowisk” i „Politykę prywatności dla łowisk”.
 - Nagłówek portalu pokazywał niezalogowanym „Zaloguj się” i „Załóż konto”.
+- Łowisko miało współrzędne geograficzne — operator wklejał link do miejsca z Google Maps albo wpisywał szerokość
+  i długość (z przecinkiem lub kropką); podgląd mapy i „Dane łowiska” pokazywały miejsce ze współrzędnych,
+  a nie środek miejscowości.
 
 ### Zmienione
 - Rejestracja w portalu i przez Google zakładała konto wędkarza — bez dostępu do panelu łowiska; po zalogowaniu
@@ -30,6 +33,14 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Do panelu łowiska wchodziły wyłącznie konta łowisk; konto wędkarza wracało do portalu z informacją, jak założyć
   konto łowiska. Konta zarejestrowane wcześniej bez firmy i łowiska stały się kontami wędkarzy.
 - Odnośnik „Dla łowisk” przeniósł się z nagłówka portalu do stopki.
+- Ulica i kod pocztowy łowiska przestały być wymagane — łowisko w lesie albo we wsi bez ulic („Łopuchówko 1”)
+  dawało się zapisać z samym województwem i miejscowością.
+- Łowiska bez współrzędnych i bez ulicy lub numeru budynku nie dało się opublikować — wędkarz nie trafiłby na nie.
+- Wskazówki dojazdu mieściły dłuższy opis (np. kilka punktów listy z pogrubieniami).
+- Lista stanowisk w panelu łowiska i administratora była domyślnie posortowana po nazwie, w porządku liczbowym
+  (1, 2, 10, a nie 1, 10, 2); kolejność dało się odwrócić kliknięciem nagłówka kolumny.
+- Brak w ostrzeżeniu przed publikacją nazywał się „Brakuje grafiki z planem łowiska”, żeby nie mylił się z położeniem
+  łowiska.
 
 ### Poprawione
 - „Utwórz i utwórz kolejne” przy stanowiskach, grupach stanowisk, usługach dodatkowych i blokadach zachowywało

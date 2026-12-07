@@ -141,4 +141,24 @@ class Position extends Model
     {
         $query->where('status', PositionStatus::Available->value);
     }
+
+    /**
+     * Kolejność nazw stanowisk zbliżona do naturalnej (1, 2, 10 — nie 1, 10, 2), jak w portalu
+     * (`strnatcasecmp`). SQL nie ma sortowania naturalnego, więc: najpierw nazwy od cyfry, potem liczba
+     * z początku nazwy, długość i nazwa — „Stanowisko 2" przed „Stanowisko 10". Rozjazd z portalem zostaje tylko przy różnych
+     * przedrostkach różnej długości („Z1" przed „A10").
+     *
+     * ⚠️ Kierunek z białej listy — trafia do SQL-a wprost.
+     */
+    #[Scope]
+    protected function orderByName(Builder $query, string $direction = 'asc'): void
+    {
+        $direction = strtolower($direction) === 'desc' ? 'desc' : 'asc';
+
+        // Nazwy od cyfry przed nazwami od litery — jak w `strnatcasecmp` (CAST dałby literom 0, czyli przód listy).
+        $query->orderByRaw("(positions.name NOT REGEXP '^[0-9]') {$direction}")
+            ->orderByRaw("CAST(positions.name AS UNSIGNED) {$direction}")
+            ->orderByRaw("CHAR_LENGTH(positions.name) {$direction}")
+            ->orderBy('positions.name', $direction);
+    }
 }

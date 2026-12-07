@@ -308,12 +308,12 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   `Fishery::published()`), ustawiana **wyłącznie** akcjami „Opublikuj" / „Wycofaj z portalu"
   w nagłówku `ManageFishery`. Przyciski są **w obu panelach**: właściciel publikuje swoje łowisko,
   admin — każde (wdrożenie, interwencja). O widoczności decyduje wyłącznie `FisheryPolicy::publish()`,
-  nie warunek na panelu; to samo ostrzeżenie o brakach i ta sama blokada bez województwa obowiązują
-  obu. Status widać też w kolumnie listy łowisk.
-- **Ostrzeżenie o brakach NIE blokuje publikacji — z jednym wyjątkiem: brak województwa.** Listę braków
-  liczy **jedna** usługa, [`FisheryPublicationReadiness`](../../app/Services/FisheryPublicationReadiness.php),
-  a każdy brak to przypadek `PublicationIssue` (tylko `StateMissing` ma `blocksPublication()`). Modal
-  pokazuje braki z odsyłaczem do ekranu poprawy; bez województwa chowa przycisk zatwierdzenia.
+  nie warunek na panelu; to samo ostrzeżenie o brakach i te same blokady obowiązują obu. Status widać też w kolumnie listy łowisk.
+- **Ostrzeżenie o brakach NIE blokuje publikacji — z dwoma wyjątkami: brak województwa i brak lokalizacji.**
+  Listę braków liczy **jedna** usługa, [`FisheryPublicationReadiness`](../../app/Services/FisheryPublicationReadiness.php),
+  a każdy brak to przypadek `PublicationIssue` (`blocksPublication()` mają tylko `StateMissing`
+  i `LocationMissing`). Modal pokazuje braki z odsyłaczem do ekranu poprawy; przy brakach blokujących chowa
+  przycisk zatwierdzenia.
   ⚠️ **Blokadę sprawdza też sama akcja**, nie tylko ukryty przycisk — żądanie Livewire da się wysłać
   z pominięciem modala. Nie zdejmuj tego sprawdzenia „bo przycisku i tak nie ma".
 - ⚠️ **Punkty konfiguracji sprzedaży pochodzą z kalendarza podglądowego, nie z własnych zapytań:**
@@ -322,6 +322,21 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   Jedyny punkt spoza tych klas to **„stanowiska są, ale żadne nie jest w sprzedaży"**
   (`positions()->available()`) — i to jest świadome: `missingSetup()` zostaje bez zmian, bo kalendarz
   pokazuje wtedy siatkę z wierszami „wycofane", a nie mylące „dodaj stanowiska".
+- **Lokalizacja łowiska to współrzędne; adres jest jej opisem** (zadanie 071). Łowisko jest odnajdywalne, gdy ma
+  współrzędne (`fisheries.latitude`/`longitude`) **albo** adres wystarczający do dojazdu: miejscowość + ulica lub
+  numer budynku („Łopuchówko 1"); kod pocztowy nie jest warunkiem. Definicję, normalizację współrzędnych
+  (przecinek lub kropka, zaokrąglenie do 7 miejsc) i linię adresu trzyma **wyłącznie**
+  [`FisheryLocation`](../../app/Services/FisheryLocation.php) — korzystają z niej podgląd mapy
+  (`FisheryResource::mapPreviewData()`: współrzędne mają pierwszeństwo, sama miejscowość nie daje mapy)
+  i blokada publikacji. Wymagane w formularzu są tylko województwo i miejscowość.
+- ⚠️ **Link Google Maps to wyłącznie sposób wprowadzenia współrzędnych** — pole `google_maps_link` nie jest
+  kolumną (`dehydrated(false)`). Parser [`GoogleMapsLink`](../../app/Services/GoogleMapsLink.php) bierze
+  `!3d…!4d…` (miejsce), a bez nich `@lat,lng` (środek widoku), host sprawdza **dokładnie**. Krótkie linki
+  (`maps.app.goo.gl`) odrzuca z instrukcją. ⚠️ **Nie rozwijaj ich żądaniem serwera** — to żądanie HTTP pod
+  adres od klienta (SSRF).
+- ⚠️ **Pola opcjonalne nie wracają z rekordu w podglądzie mapy.** `viewData()` czyta ulicę, numer, kod
+  i współrzędne wyłącznie z `$get()` — `null` w stanie to wyczyszczone pole, a `?? $record` pokazałby na
+  mapie wartość, której po zapisie już nie będzie.
 - **Województwo jest wymagane w formularzu łowiska zawsze** (`state_id` z `required()`), więc opublikowane
   łowisko nie zapisze się bez niego. Pozostałe braki powstałe po publikacji łowiska **nie wycofują** —
   wycofuje wyłącznie właściciel.

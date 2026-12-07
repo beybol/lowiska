@@ -277,9 +277,20 @@ class PositionResource extends Resource
             ->all();
     }
 
+    /**
+     * @param  Builder<Position>  $query
+     * @return Builder<Position>
+     */
+    private static function sortByName(Builder $query, string $direction): Builder
+    {
+        return $query->orderByName($direction);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
+            // Lista w obu panelach (`ManagePositions` dziedziczy tę tabelę) — domyślnie po nazwie stanowiska.
+            ->defaultSort('name')
             ->columns([
                 TextColumn::make('status')
                     ->label(__('Status'))
@@ -290,7 +301,9 @@ class PositionResource extends Resource
                     ->label(__('Maximum anglers')),
                 TextColumn::make('name')
                     ->label(__('Position name'))
-                    ->searchable(),
+                    ->searchable()
+                    // Porządek naturalny nazw (1, 2, 10) — `Position::orderByName()`.
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => self::sortByName($query, $direction)),
                 // Wymóg pozwolenia (058) — nazwy pozwoleń; relacja wczytana z góry (`getEloquentQuery()`,
                 // `ManagePositions::table()`), bez zapytania per wiersz.
                 TextColumn::make('required_permits_names')

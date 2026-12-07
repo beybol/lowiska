@@ -347,3 +347,91 @@ test('admin panel keeps the flat fishery form instead of the owner wizard', func
     expect((array) $component->get('data'))->not->toHaveKey('company_mode');
     expect($component->html())->not->toContain(__('Verification transfer'));
 });
+
+/*
+ * Zadanie 071: jezioro w lesie nie ma ulicy ani kodu — wymagane zostają województwo i miejscowość,
+ * a położenie dają współrzędne (przecinek albo kropka dziesiętna).
+ */
+test('the wizard creates a fishery with only the state and the town', function () {
+    $owner = wizardOwner();
+    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $state = State::factory()->create();
+
+    Livewire::test(CreateFishery::class)
+        ->fillForm([
+            'company_mode' => 'existing',
+            'company_id' => $company->id,
+            ...wizardFisheryData($state),
+            'town' => 'Murowana Goślina',
+            'street' => '',
+            'building_number' => '',
+            'zip_code' => '',
+            'latitude' => '52,6312',
+            'longitude' => '17.0425',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $fishery = Fishery::latest('id')->first();
+
+    expect($fishery->street)->toBeNull()
+        ->and($fishery->zip_code)->toBeNull()
+        ->and($fishery->latitude)->toBe('52.6312000')
+        ->and($fishery->longitude)->toBe('17.0425000');
+});
+
+test('the fishery form saves without a street and a postal code in both panels', function (string $panel) {
+    $owner = wizardOwner();
+    $fishery = Fishery::factory()->forUser($owner)->create(['company_id' => Company::factory()->forUser($owner)->create()->id]);
+
+    if ($panel === 'admin') {
+        $this->actingAs($this->createSuperAdmin());
+        Filament::setCurrentPanel('admin');
+    }
+
+    Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['street' => '', 'zip_code' => '', 'building_number' => '1', 'town' => 'Łopuchówko'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($fishery->fresh())
+        ->street->toBeNull()
+        ->zip_code->toBeNull()
+        ->building_number->toBe('1');
+})->with(['owner', 'admin']);
+
+test('the coordinates are validated as a pair and within range', function (array $coordinates, array $errors) {
+    $owner = wizardOwner();
+    $fishery = Fishery::factory()->forUser($owner)->create(['company_id' => Company::factory()->forUser($owner)->create()->id]);
+
+    Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm($coordinates)
+        ->call('save')
+        ->assertHasFormErrors($errors);
+
+    expect($fishery->fresh()->latitude)->toBeNull();
+})->with([
+    'latitude without longitude' => [['latitude' => '52.6312', 'longitude' => ''], ['longitude' => 'required_with']],
+    'longitude without latitude' => [['latitude' => '', 'longitude' => '17.04'], ['latitude' => 'required_with']],
+    'latitude out of range' => [['latitude' => '91', 'longitude' => '17.04'], ['latitude']],
+    'longitude out of range' => [['latitude' => '52.63', 'longitude' => '-181'], ['longitude']],
+    'not a number' => [['latitude' => 'pięćdziesiąt', 'longitude' => '17.04'], ['latitude']],
+]);
+
+test('directions longer than the old 255 characters are saved, and the new limit is enforced', function () {
+    $owner = wizardOwner();
+    $fishery = Fishery::factory()->forUser($owner)->create(['company_id' => Company::factory()->forUser($owner)->create()->id]);
+    $directions = '<ul>'.str_repeat('<li><strong>Od drogi 196</strong> skręć w leśną drogę za szlabanem</li>', 6).'</ul>';
+
+    Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['directions' => $directions])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(mb_strlen((string) $fishery->fresh()->directions))->toBeGreaterThan(255);
+
+    Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['directions' => '<p>'.str_repeat('a', 5001).'</p>'])
+        ->call('save')
+        ->assertHasFormErrors(['directions']);
+});

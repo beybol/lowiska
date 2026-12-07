@@ -44,6 +44,9 @@ class Fishery extends Model implements HasMedia
         'directions',
         'description',
         'zip_code',
+        // Współrzędne są lokalizacją łowiska, adres — opisem (zadanie 071, `FisheryLocation`).
+        'latitude',
+        'longitude',
         'area',
         'avg_depth',
         'max_depth',
@@ -103,6 +106,8 @@ class Fishery extends Model implements HasMedia
         'campfires_banned' => 'boolean',
         'rods_included' => 'integer',
         'published_at' => 'datetime',
+        'latitude' => 'decimal:7',
+        'longitude' => 'decimal:7',
         'manual_reservation_confirmation_required' => 'boolean',
         'manual_reservation_hold_hours' => 'integer',
         'public_availability_enabled' => 'boolean',

@@ -55,6 +55,24 @@ class FisheryFactory extends Factory
         ]);
     }
 
+    /** Łowisko z samą miejscowością — np. jezioro w lesie (zadanie 071). */
+    public function withoutAddress(): static
+    {
+        return $this->state(fn () => [
+            'street' => null,
+            'building_number' => null,
+            'zip_code' => null,
+        ]);
+    }
+
+    public function withCoordinates(string $latitude = '52.6312000', string $longitude = '17.0425000'): static
+    {
+        return $this->state(fn () => [
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+        ]);
+    }
+
     /**
      * Łowisko ze zdjęciami w medialibrary (zadanie 036): `$photos` zdjęć galerii o podanych wymiarach i mapa.
      *

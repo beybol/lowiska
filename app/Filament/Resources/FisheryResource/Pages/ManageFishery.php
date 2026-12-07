@@ -8,6 +8,7 @@ use App\Filament\Resources\FisheryResource;
 use App\Models\Fishery;
 use App\Services\FisheryAccess;
 use App\Services\FisheryImages;
+use App\Services\FisheryLocation;
 use App\Services\FisheryPublicationReadiness;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -101,8 +102,9 @@ class ManageFishery extends ViewRecord
     }
 
     /**
-     * ⚠️ Ostrzeżenie NIE blokuje publikacji — z jednym wyjątkiem: bez województwa strona łowiska
-     * nie ma adresu kanonicznego. Blokadę sprawdza także sama akcja, nie tylko ukryty przycisk
+     * ⚠️ Ostrzeżenie NIE blokuje publikacji — z dwoma wyjątkami: bez województwa strona łowiska nie ma
+     * adresu kanonicznego, a bez lokalizacji (współrzędnych lub adresu do dojazdu) wędkarz nie trafi
+     * na łowisko (`PublicationIssue::blocksPublication()`). Blokadę sprawdza także sama akcja, nie tylko ukryty przycisk
      * zatwierdzenia w modalu — żądanie Livewire da się wysłać z pominięciem interfejsu.
      */
     private function publishAction(): Action
@@ -131,7 +133,7 @@ class ManageFishery extends ViewRecord
                 if ((new FisheryPublicationReadiness($fishery))->blocksPublication()) {
                     Notification::make()
                         ->danger()
-                        ->title(__('The fishery can not be published without a state.'))
+                        ->title(__('The fishery can not be published yet.'))
                         ->send();
 
                     return;
@@ -204,7 +206,7 @@ class ManageFishery extends ViewRecord
             PublicationIssue::NoPositions, PublicationIssue::NoPositionsForSale => 'positions',
             PublicationIssue::PricingGap => 'pricing',
             PublicationIssue::TermsMissing => 'documents',
-            PublicationIssue::StateMissing, PublicationIssue::PhoneMissing, PublicationIssue::DescriptionMissing,
+            PublicationIssue::StateMissing, PublicationIssue::LocationMissing, PublicationIssue::PhoneMissing, PublicationIssue::DescriptionMissing,
             PublicationIssue::PhotoMissing, PublicationIssue::MapMissing => 'edit',
         };
 
@@ -269,11 +271,16 @@ class ManageFishery extends ViewRecord
                         ->formatStateUsing(fn (?string $state): string => __((string) $state))
                         ->placeholder($notSpecified),
                     TextEntry::make('town')->label(__('Town'))->placeholder($notSpecified),
+                    // We wsi bez ulic linia ma postać „Łopuchówko 1" (zadanie 071).
                     TextEntry::make('street_and_number')
-                        ->label(__('Street'))
-                        ->state(fn (Fishery $record): string => trim($record->street.' '.$record->building_number))
+                        ->label(__('Street and number'))
+                        ->state(fn (Fishery $record): string => FisheryLocation::streetLine($record->street, $record->building_number, $record->town))
                         ->placeholder($notSpecified),
                     TextEntry::make('zip_code')->label(__('Postal code'))->placeholder($notSpecified),
+                    TextEntry::make('coordinates')
+                        ->label(__('Coordinates'))
+                        ->state(fn (Fishery $record): ?string => FisheryLocation::coordinatesLine($record->latitude, $record->longitude))
+                        ->placeholder($notSpecified),
                 ]),
                 ViewEntry::make('map_preview')
                     ->hiddenLabel()
@@ -285,6 +292,8 @@ class ManageFishery extends ViewRecord
                         $record->zip_code,
                         $record->town,
                         $record->state_id,
+                        $record->latitude,
+                        $record->longitude,
                     )),
                 TextEntry::make('directions')
                     ->label(__('Directions'))

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\FisheryResource;
 use App\Filament\Resources\FisheryResource\Pages\CreateFishery;
 use App\Filament\Resources\FisheryResource\Pages\EditFishery;
 use App\Models\Company;
@@ -50,7 +51,7 @@ test('map preview stays empty until the address is complete', function () {
 
     $html = Livewire::test(CreateFishery::class)->html();
 
-    expect($html)->toContain(__('Fill in the address fields to see the map.'));
+    expect($html)->toContain(__('Enter the coordinates, or the street or building number, to see the map.'));
     expect($html)->not->toContain('maps/embed');
 });
 
@@ -125,4 +126,107 @@ test('map preview drops a building number cleared while editing', function () {
     expect($html)->toContain('maps/embed');
     expect($html)->toContain(urlencode('Kwiatowa,'));
     expect($html)->not->toContain(urlencode('Kwiatowa 12'));
+});
+
+/*
+ * Zadanie 071: współrzędne mają pierwszeństwo przed adresem, a sama miejscowość nie daje mapy.
+ */
+function mapPreviewOwner(): User
+{
+    $owner = User::factory()->create();
+    OrganizationProvisioner::forOwner($owner);
+    test()->actingAs($owner);
+
+    return $owner;
+}
+
+test('map preview shows the place from the coordinates, not from the town', function () {
+    mapPreviewOwner();
+
+    $html = Livewire::test(CreateFishery::class)
+        ->fillForm(['town' => 'Murowana Goślina', 'latitude' => '52,6312', 'longitude' => '17.0425'])
+        ->html();
+
+    expect($html)->toContain('maps/embed')
+        ->and($html)->toContain('q='.urlencode('52.6312,17.0425'))
+        ->and($html)->toContain('query='.urlencode('52.6312,17.0425'))
+        ->and($html)->not->toContain('q='.urlencode('Murowana'));
+});
+
+test('map preview with only the town asks for coordinates', function () {
+    mapPreviewOwner();
+
+    $html = Livewire::test(CreateFishery::class)
+        ->fillForm(['town' => 'Murowana Goślina'])
+        ->html();
+
+    expect($html)->toContain(__('Enter the coordinates, or the street or building number, to see the map.'))
+        ->and($html)->not->toContain('maps/embed');
+});
+
+test('map preview shows a village address without a street', function () {
+    mapPreviewOwner();
+    $state = State::factory()->create(['name' => 'Wielkopolskie']);
+
+    $html = Livewire::test(CreateFishery::class)
+        ->fillForm(['town' => 'Łopuchówko', 'building_number' => '1', 'state_id' => $state->id])
+        ->html();
+
+    expect($html)->toContain('maps/embed')
+        ->and($html)->toContain(urlencode('Łopuchówko 1, Wielkopolskie'));
+});
+
+test('a pasted Google Maps link fills both coordinates', function () {
+    mapPreviewOwner();
+
+    Livewire::test(CreateFishery::class)
+        ->fillForm(['google_maps_link' => 'https://www.google.com/maps/place/X/@52.6,17.0,13z/data=!3d52.6312345!4d17.0425678'])
+        ->assertSchemaStateSet(['latitude' => '52.6312345', 'longitude' => '17.0425678'])
+        ->assertHasNoFormErrors(['google_maps_link']);
+});
+
+test('a short Google Maps link is refused with an instruction and fills nothing', function () {
+    mapPreviewOwner();
+
+    Livewire::test(CreateFishery::class)
+        ->fillForm(['google_maps_link' => 'https://maps.app.goo.gl/AbCdEf123'])
+        ->assertHasFormErrors(['google_maps_link'])
+        ->assertSee(__('Short links are not supported. Open the link in your browser and paste the full address from the address bar.'))
+        ->assertSchemaStateSet(['latitude' => null, 'longitude' => null]);
+});
+
+test('the map preview of fishery details uses the stored coordinates', function () {
+    $owner = mapPreviewOwner();
+    $fishery = Fishery::factory()->forUser($owner)->withoutAddress()->withCoordinates()->create(['town' => 'Murowana Goślina']);
+
+    $this->get(FisheryResource::getUrl('manage', ['record' => $fishery], panel: 'owner'))
+        ->assertOk()
+        ->assertSee('q='.urlencode('52.6312,17.0425'), false)
+        ->assertSee('52.6312,17.0425');
+});
+
+/** Rozstrzygnięcie 8 zadania 071: ulica jest opcjonalna, więc wyczyszczona nie wraca z rekordu na mapę. */
+test('map preview drops a street cleared while editing', function () {
+    $owner = mapPreviewOwner();
+    $fishery = Fishery::factory()->forUser($owner)->create([
+        'street' => 'Kwiatowa', 'building_number' => null, 'zip_code' => '00-001', 'town' => 'Warszawa',
+    ]);
+
+    $html = Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['street' => ''])
+        ->html();
+
+    expect($html)->not->toContain(urlencode('Kwiatowa'))
+        ->and($html)->toContain(__('Enter the coordinates, or the street or building number, to see the map.'));
+});
+
+test('fishery details show a village address as the town with the number', function () {
+    $owner = mapPreviewOwner();
+    $fishery = Fishery::factory()->forUser($owner)->withoutAddress()->create(['town' => 'Łopuchówko', 'building_number' => '1']);
+
+    $this->get(FisheryResource::getUrl('manage', ['record' => $fishery], panel: 'owner'))
+        ->assertOk()
+        ->assertSee(__('Street and number'))
+        ->assertSee('Łopuchówko 1')
+        ->assertSee('q='.urlencode('Łopuchówko 1'), false);
 });
