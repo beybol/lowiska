@@ -10,6 +10,7 @@ use App\Mail\PermitRequestMail;
 use App\Models\FisheryAngler;
 use App\Models\PermitPurchase;
 use App\Services\AnglerLinking;
+use App\Services\MailLocale;
 use App\Services\PortalRoutes;
 use Illuminate\Support\Str;
 
@@ -58,16 +59,17 @@ final class PermitLinking
 
         $manageToken = Str::random(48);
         $purchase->forceFill(['manage_token_hash' => AnglerLinking::hash($manageToken)])->save();
-        $manageUrl = PortalRoutes::permitUrl('manage', $manageToken, PortalRoutes::DEFAULT_LOCALE);
+        $locale = MailLocale::forAngler($angler);
+        $manageUrl = PortalRoutes::permitUrl('manage', $manageToken, $locale);
 
         $mail = $purchase->status === PermitPurchaseStatus::Pending
             ? new PermitRequestMail(
                 $purchase,
-                PortalRoutes::reservationUrl('confirm', $this->linking->issueLinkToken($angler, $email), PortalRoutes::DEFAULT_LOCALE),
+                PortalRoutes::reservationUrl('confirm', $this->linking->issueLinkToken($angler, $email), $locale),
                 $manageUrl,
-                PortalRoutes::DEFAULT_LOCALE,
+                $locale,
             )
-            : new PermitNoticeMail($purchase, $manageUrl, PortalRoutes::DEFAULT_LOCALE);
+            : new PermitNoticeMail($purchase, $manageUrl, $locale);
 
         $this->linking->recordSend($fisheryId, $email);
 

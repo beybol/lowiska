@@ -18,6 +18,12 @@ i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
   bo konto wędkarza dostałoby 403). Szczegóły: [`autoryzacja.md`](autoryzacja.md) §6.
 - **Panel nie ma rejestracji** (`->registration()` zdjęte w obu panelach). Konto łowiska zakłada strona
   „Załóż konto łowiska" w portalu ([`strona-publiczna.md`](strona-publiczna.md) §10) albo administrator.
+- **Profil konta w panelu** (zadanie 066, R3): `->profile(EditProfile::class, isSimple: false)` w OBU providerach —
+  jedna klasa `App\Filament\Pages\Auth\EditProfile` (imię, nazwisko, telefon, język konta, hasło). E-mail
+  wyłączony, nie dehydrowany i usuwany w `mutateFormDataBeforeSave()` (stan komponentu to dane od klienta). Konto bez
+  hasła (Google) ustawia hasło bez pola „obecne hasło". Język konta steruje mailami, nie interfejsem panelu (ten
+  zmienia przełącznik języka w menu). `/profile` przekierowuje tu członka organizacji
+  ([`strona-publiczna.md`](strona-publiczna.md) §7); profil wędkarza żyje w portalu (§11 tamże).
 
 ## 1. Natywne komponenty Filamenta zamiast ręcznych zamienników
 

@@ -16,8 +16,8 @@ use Throwable;
  * (`sync`, bez workera — ADR-004). Rezerwacja bez adresu albo z nieudaną wysyłką trafia na listę
  * „Do kontaktu" (ADR-027 pkt 4, makiety Q1), żeby operator powiadomił wędkarza inną drogą.
  *
- * Język: dane wpisuje operator, a języka wędkarza nie znamy — wiadomość idzie w języku domyślnym
- * portalu.
+ * Język: `MailLocale` — język konta, gdy relacja jest połączona z kontem; inaczej język domyślny portalu
+ * (dane wpisuje operator, a języka takiego odbiorcy nie znamy).
  */
 final class ReservationMailer
 {
@@ -26,7 +26,7 @@ final class ReservationMailer
     /** @return bool czy wiadomość wyszła */
     public function cancellation(Reservation $reservation): bool
     {
-        return $this->deliver($reservation, new ReservationCancelledMail($reservation, PortalRoutes::DEFAULT_LOCALE));
+        return $this->deliver($reservation, new ReservationCancelledMail($reservation, MailLocale::forAngler($reservation->angler)));
     }
 
     /**

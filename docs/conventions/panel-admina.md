@@ -445,3 +445,10 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
   i pokazuje konto z rolą `owner` w organizacji łowiska (nie jest kolumną). Właściciel wynika z firmy
   ([`autoryzacja.md`](autoryzacja.md) §8). „Kto wprowadził rekord" nie ma kolumny —
   patrz [`dziennik-zmian.md`](dziennik-zmian.md) §7.
+
+## 13. Profil konta administratora (zadanie 066)
+
+- **Profil w panelu admina to ta sama strona co w panelu łowiska** — `->profile(EditProfile::class, isSimple: false)`
+  w obu providerach; zmiana ustawienia w jednym panelu wymaga sprawdzenia w drugim. Reguły strony (e-mail tylko do
+  odczytu, hasło bez obecnego dla konta Google, język konta ≠ język panelu) —
+  [`panel-wlasciciela.md`](panel-wlasciciela.md) §0. `/profile` przekierowuje tu administratora (`PanelHome::profileUrlFor()`).

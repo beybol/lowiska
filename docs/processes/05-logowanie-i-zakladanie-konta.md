@@ -5,7 +5,7 @@
 **Logowanie.** Do konta wchodzi się adresem e-mail i hasłem albo przez Google. Po **każdym** logowaniu na adres
 konta przychodzi sześciocyfrowy kod (ważny 10 minut, pięć prób). Dopiero po jego wpisaniu użytkownik trafia do
 panelu — administrator do panelu administratora, członek organizacji (konto łowiska) do panelu łowiska, wędkarz
-na stronę główną portalu. Wyjątek: jeśli wędkarz właśnie łączy rezerwację z kontem (proces 1), po logowaniu wraca
+na „Moje konto" w portalu (w języku konta). Wyjątek: jeśli wędkarz właśnie łączy rezerwację z kontem (proces 1), po logowaniu wraca
 na stronę łączenia. Konto wędkarza, które wejdzie na adres panelu łowiska, wraca do portalu z informacją, jak
 założyć konto łowiska.
 
@@ -14,7 +14,8 @@ system łączy oba sposoby logowania — ale tylko gdy Google **potwierdza** adr
 może mieć jednego dostawcę logowania.
 
 **Zakładanie konta.** Konto zakłada wyłącznie sam użytkownik — formularzem w portalu, przez Google albo
-z linku w mailu o rezerwacji. Takie konto to **konto wędkarza**: bez dostępu do panelu łowiska. Za każdym razem
+z linku w mailu o rezerwacji. Takie konto to **konto wędkarza**: bez dostępu do panelu łowiska. Konto dostaje
+**język** bieżącej strony portalu — w nim przychodzą maile; zmienia się go w profilu. Za każdym razem
 musi **zaakceptować regulamin i zapoznać się z polityką prywatności Fisherya dla wędkarzy** (gdy Fisherya ma
 obowiązującą wersję).
 
@@ -47,7 +48,7 @@ flowchart TD
     W -- "nie" --> PANEL{"Kim jest konto?"}
     PANEL -- "administrator" --> ADM["Panel administratora"]
     PANEL -- "członek organizacji" --> OWN["Panel łowiska"]
-    PANEL -- "wędkarz" --> POR["Strona główna portalu"]
+    PANEL -- "wędkarz" --> POR["„Moje konto” w portalu<br/>(w języku konta)"]
 ```
 
 ## Zakładanie konta
@@ -89,11 +90,13 @@ flowchart TD
 |---|---|---|
 | Kod 2FA, licznik prób | `TwoFactorController`, `TwoFactorMiddleware` | `autoryzacja.md` §6 |
 | Google i dowiązanie po adresie | `SocialAuthController` | ADR-019 |
-| Dokąd po logowaniu | `PanelHome::urlFor()` / `redirectAfterSignIn()` | zadanie 031, 049 R2, 065 R6 |
+| Dokąd po logowaniu | `PanelHome::urlFor()` / `redirectAfterSignIn()` | zadanie 031, 049 R2, 065 R6, 066 |
+| Język nowego konta | `PortalLocale::forNewAccount()` | zadanie 066 R4 |
+| Profil konta (`/profile`) | `PanelHome::profileUrlFor()` | zadanie 066 R3 |
 | Wejście do panelu łowiska | `User::canAccessPanel()`, `OwnerPanelAuthenticate` | ADR-030 „Aktualizacja", zadanie 065 |
 | Zgody przy rejestracji | `RegisteredUserController`, `SocialAuthController::consents*()` (dla wędkarzy), `FisheryRegistrationController` (dla łowisk) | ADR-028, ADR-035, zadanie 049 R3 |
 | Konto łowiska | `FisheryAccountRegistration`, `OrganizationProvisioner::forOwner()`, `UserResource\GrantFisheryAccessAction` | zadanie 065 |
 | Konto z linku | `AnglerLinking::registerAndLink()` | ADR-024 akt. 2026-10-11 |
 | Rejestr zgód | `ConsentRegistry`, `consent_events` | ADR-028 |
 
-Konwencje: [`autoryzacja.md`](../conventions/autoryzacja.md) §6, [`strona-publiczna.md`](../conventions/strona-publiczna.md) §7, §10.
+Konwencje: [`autoryzacja.md`](../conventions/autoryzacja.md) §6, [`strona-publiczna.md`](../conventions/strona-publiczna.md) §7, §10, §11.

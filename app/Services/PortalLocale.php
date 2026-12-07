@@ -30,4 +30,15 @@ final class PortalLocale
 
         return in_array($preferred, PortalRoutes::LOCALES, true) ? $preferred : PortalRoutes::DEFAULT_LOCALE;
     }
+
+    /**
+     * Język nowego konta (zadanie 066, R4) — bieżący język portalu: z prefiksu adresu, gdy rejestracja idzie stroną
+     * portalu, inaczej (Breeze `/register`, logowanie Google) jak dla wejść bez prefiksu.
+     */
+    public static function forNewAccount(Request $request): string
+    {
+        $fromRoute = $request->route('locale');
+
+        return is_string($fromRoute) && in_array($fromRoute, PortalRoutes::LOCALES, true) ? $fromRoute : self::resolve($request);
+    }
 }

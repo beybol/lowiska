@@ -26,10 +26,22 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Łowisko miało współrzędne geograficzne — operator wklejał link do miejsca z Google Maps albo wpisywał szerokość
   i długość (z przecinkiem lub kropką); podgląd mapy i „Dane łowiska” pokazywały miejsce ze współrzędnych,
   a nie środek miejscowości.
+- „Moje konto” wędkarza w portalu (PL i EN): „Moje rezerwacje” z łowisk połączonych z kontem — nadchodzące
+  i historia, szczegóły z warunkami z chwili rezerwacji (cena, stanowisko, polityka zwrotu, dokumenty) i aktualnym
+  kontaktem łowiska, „Potwierdź” dla rezerwacji czekającej na potwierdzenie oraz „Zrezygnuj” z podglądem kwoty
+  zwrotu przed potwierdzeniem.
+- Profil wędkarza w portalu: dane, język konta, zmiana albo ustawienie hasła (także dla konta z Google), zgody
+  marketingowe Fisherya (e-mail, SMS) zapisywane z datą każdej zmiany, powiadomienia SMS i lista połączonych łowisk.
+- Profil konta w panelu łowiska i w panelu administratora: imię, nazwisko, telefon, język konta i hasło; adres
+  e-mail tylko do odczytu.
+- Konto miało język — maile do wędkarza z kontem połączonym z łowiskiem, kody logowania i weryfikacja adresu
+  przychodziły w języku konta, niezależnie od języka, w którym pracuje operator.
+- Nagłówek portalu pokazywał zalogowanym menu „Moje konto” — z „Panelem łowiska” dla kont łowisk i „Panelem
+  administratora” dla administratorów.
 
 ### Zmienione
 - Rejestracja w portalu i przez Google zakładała konto wędkarza — bez dostępu do panelu łowiska; po zalogowaniu
-  wędkarz trafiał na stronę główną portalu.
+  wędkarz trafiał na „Moje konto”, w języku konta.
 - Do panelu łowiska wchodziły wyłącznie konta łowisk; konto wędkarza wracało do portalu z informacją, jak założyć
   konto łowiska. Konta zarejestrowane wcześniej bez firmy i łowiska stały się kontami wędkarzy.
 - Odnośnik „Dla łowisk” przeniósł się z nagłówka portalu do stopki.
@@ -50,6 +62,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 ### Usunięte
 - Rejestracja w panelu administratora i w panelu łowiska oraz odnośnik „Zarejestruj łowisko” na ekranach logowania
   i rejestracji.
+- Dawna strona profilu (`/profile`) — adres prowadził do profilu właściwego dla konta (w panelu albo w portalu);
+  zmiana adresu e-mail i usunięcie konta tymczasowo nie były dostępne.
 
 ## [0.0.3] - 2026-12-07
 

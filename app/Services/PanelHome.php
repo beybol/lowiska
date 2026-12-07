@@ -11,7 +11,8 @@ use Illuminate\Http\RedirectResponse;
  *
  * ⚠️ JEDYNE miejsce tej reguły. Pulpitu Breeze (`/dashboard`) nie ma. Administrator (`is_admin`, jedyne źródło
  * prawdy, ADR-018) trafia do panelu administratora, członek organizacji — do panelu właściciela, pozostałe konta
- * (konta wędkarzy, zadanie 065) — na stronę główną portalu. Zadanie 066 zmienia ten ostatni cel na „Moje konto".
+ * (konta wędkarzy, zadanie 065) — na „Moje konto" w portalu, w języku konta (zadanie 066). Ta sama kolejność
+ * wyznacza profil konta (`profileUrlFor()`, następca Breeze `/profile`).
  *
  * ⚠️ Wyjątek (zadanie 049, R2): gdy w sesji jest znacznik łączenia konta z łowiskiem (`AnglerLinkSession`),
  * logowanie wraca na stronę łączenia — `redirectAfterSignIn()`, wołane przez logowanie hasłem, Google,
@@ -32,7 +33,36 @@ final class PanelHome
             return Filament::getPanel('owner')->getUrl();
         }
 
-        return PortalRoutes::homeUrl();
+        if ($user === null) {
+            return PortalRoutes::homeUrl();
+        }
+
+        return PortalRoutes::accountUrl('reservations', self::accountLocale($user));
+    }
+
+    /**
+     * Profil konta (zadanie 066, R3): administrator — profil w panelu admina, członek organizacji — w panelu łowiska,
+     * pozostali — profil w „Moim koncie" portalu.
+     */
+    public static function profileUrlFor(User $user): string
+    {
+        if ($user->is_admin) {
+            return (string) Filament::getPanel('admin')->getProfileUrl();
+        }
+
+        if ($user->hasOrganization()) {
+            return (string) Filament::getPanel('owner')->getProfileUrl();
+        }
+
+        return PortalRoutes::accountUrl('profile', self::accountLocale($user));
+    }
+
+    /** Język konta, a bez wyboru — bieżący język portalu. */
+    private static function accountLocale(User $user): string
+    {
+        $current = app()->getLocale();
+
+        return $user->preferredLocale() ?? (in_array($current, PortalRoutes::LOCALES, true) ? $current : PortalRoutes::DEFAULT_LOCALE);
     }
 
     /**

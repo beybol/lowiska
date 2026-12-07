@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\ConsentRegistry;
 use App\Services\FisheryAccountRegistration;
+use App\Services\PortalLocale;
 use App\Services\PortalRoutes;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Events\Registered;
@@ -80,7 +81,7 @@ class FisheryRegistrationController extends Controller
             ...$consentRules,
         ], $messages);
 
-        $user = $this->registration->register($data, $documents, $request->ip());
+        $user = $this->registration->register([...$data, 'locale' => PortalLocale::forNewAccount($request)], $documents, $request->ip());
 
         event(new Registered($user));
         Auth::login($user);

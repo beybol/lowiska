@@ -238,7 +238,7 @@ test('the portal registration asks for the angler documents only and grants no r
         ->assertDontSee('consents['.$fisheryTerms->id.']', false);
 
     $this->post('/register', newFisheryAccount065(['consents' => [$anglerTerms->id => '1']]))
-        ->assertRedirect(PortalRoutes::homeUrl());
+        ->assertRedirect(PortalRoutes::accountUrl('reservations', 'pl'));
 
     $user = User::query()->where('email', 'anna.lowisko@example.com')->sole();
 

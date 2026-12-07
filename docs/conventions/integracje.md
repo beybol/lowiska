@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w `app/Services/CSOService.php`, `app/Rules/IbanValidation.php`,
 `app/Services/SharedFormComponents.php`, `app/Mail/**`, `resources/views/emails/**` i `resources/views/components/mail/**`.
 
-Zadania źródłowe: 001, 012, 013, 040.
+Zadania źródłowe: 001, 012, 013, 040, 066.
 
 ⚠️ **Granica między integracją a formularzem.** `CSOService` odpytuje rejestr GUS i **nie zna
 Filamenta**. `SharedFormComponents::fetchDataFromCSO()` jest klejem formularza: przyjmuje
@@ -90,3 +90,19 @@ class ReservationCancelledMail extends PortalMailable
 ⚠️ **Nie nazywaj danych widoku maila `$message`.** Laravel wstrzykuje pod tą nazwą obiekt
 `Illuminate\Mail\Message` i nadpisuje nią zmienną z `viewData()` — widok dostaje obiekt zamiast tekstu
 (błąd `htmlspecialchars()` dopiero przy renderze w wysyłce). Komunikat łowiska to `fisheryMessage`.
+
+## 3. Język wiadomości — język konta odbiorcy
+
+Zadanie źródłowe: 066 (R4).
+
+- **Odbiorca z kontem dostaje wiadomość w języku konta** (`users.locale`, `pl`/`en`; `null` = brak wyboru).
+  `User` implementuje `HasLocalePreference`, więc powiadomienia przez `$user->notify()` (kod 2FA, weryfikacja adresu)
+  biorą język konta same — `PortalMailable` bez jawnego języka czyta język bieżący, który Laravel ustawia na czas
+  budowy powiadomienia.
+- ⚠️ **Maile z rekordu łowiska (rezerwacje, pozwolenia) biorą język z jednego miejsca — `MailLocale::forAngler()`**:
+  relacja `linked` → język konta (bez wyboru — domyślny portalu); relacja niepołączona (sam adres podany łowisku)
+  → język domyślny portalu, bo języka takiego odbiorcy nie znamy, a dane wpisuje operator pracujący we własnym
+  języku. Ten sam język mają linki w wiadomości (strony pod tokenem). Nie przekazuj `PortalRoutes::DEFAULT_LOCALE`
+  wprost w nowym miejscu wysyłki do wędkarza.
+- Język konta zmienia wyłącznie profil (portal albo panel). Język interfejsu paneli to osobny przełącznik.
+

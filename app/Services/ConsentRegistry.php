@@ -27,11 +27,26 @@ use Carbon\CarbonImmutable;
  * - Formularze pytają o zgody polami `consents[<id wersji>]`; reguły i komunikaty daje `rules()`/`messages()`.
  *   Identyfikator wersji w nazwie pola sprawia, że wersja zmieniona między wyświetleniem a wysłaniem
  *   formularza nie zostanie zaakceptowana „w ciemno" — pole nowej wersji jest puste i walidacja odmawia.
- * - **Zgody marketingowe** (nadawca + kanał, per łowisko) mają w 049 wyłącznie odczyt
- *   (`marketingAllowed()`); interfejs i link wypisu — kolejne zadania. Każda wysyłka marketingowa pyta tę metodę.
+ * - **Zgody marketingowe** (nadawca + kanał, per łowisko): odczyt `marketingAllowed()` — każda wysyłka marketingowa
+ *   pyta tę metodę; zapis zgód Fisherya z profilu wędkarza `recordPlatformMarketing()` (zadanie 066). Link wypisu
+ *   i zgody łowisk — kolejne zadania.
  */
 final class ConsentRegistry
 {
+    /**
+     * Wersja treści klauzuli marketingu Fisherya (ADR-028 §3) — zapisywana w każdym zdarzeniu. Zmiana treści klauzuli
+     * w profilu (`Fisherya may send me marketing information…`) = nowa wartość.
+     */
+    public const PLATFORM_MARKETING_CLAUSE_VERSION = '2026-12-11';
+
+    /**
+     * Kanały zgód marketingowych Fisherya w profilu (zadanie 066, R6, M10) — push dochodzi razem z kanałem push,
+     * telefon nie dotyczy Fisherya (system nie dzwoni).
+     *
+     * @var list<ConsentChannel>
+     */
+    public const PROFILE_MARKETING_CHANNELS = [ConsentChannel::Email, ConsentChannel::Sms];
+
     /**
      * Wymagane przy zakładaniu konta dokumenty Fisherya danego adresata (zadanie 065, ADR-035): wędkarza — rejestracja
      * w portalu, Google, konto z linku łowiska; łowiska — „Załóż konto łowiska".
@@ -115,6 +130,52 @@ final class ConsentRegistry
             ->first();
 
         return $latest instanceof ConsentEvent && $latest->decision === ConsentDecision::Granted;
+    }
+
+    /**
+     * Decyzja wędkarza o marketingu Fisherya danym kanałem (zadanie 066, R6) — NOWE zdarzenie `granted` albo
+     * `withdrawn`; rejestr nigdy nie nadpisuje historii. Decyzja równa bieżącemu stanowi niczego nie zapisuje.
+     *
+     * @return bool czy powstało zdarzenie
+     */
+    public function recordPlatformMarketing(User $user, ConsentChannel $channel, bool $granted, ConsentContext $context, ?string $ipAddress = null): bool
+    {
+        if ($this->marketingAllowed($user, ConsentSender::Fisherya, $channel) === $granted) {
+            return false;
+        }
+
+        ConsentEvent::query()->create([
+            'user_id' => $user->getKey(),
+            'kind' => ConsentKind::Marketing,
+            'decision' => $granted ? ConsentDecision::Granted : ConsentDecision::Withdrawn,
+            'context' => $context,
+            'sender' => ConsentSender::Fisherya,
+            'channel' => $channel,
+            'clause_version' => self::PLATFORM_MARKETING_CLAUSE_VERSION,
+            'locale' => app()->getLocale(),
+            'ip_address' => $ipAddress,
+            'occurred_at' => CarbonImmutable::now(),
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Zaakceptowane dokumenty konta (Fisherya i łowisk) — od najnowszych, do odczytu w profilu (zadanie 066).
+     *
+     * @return list<ConsentEvent>
+     */
+    public function acceptedDocuments(User $user): array
+    {
+        return ConsentEvent::query()
+            ->with(['document.fishery'])
+            ->where('user_id', $user->getKey())
+            ->whereNotNull('document_id')
+            ->where('decision', ConsentDecision::Granted->value)
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->get()
+            ->all();
     }
 
     /**

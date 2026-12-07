@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Notification;
  * Po logowaniu — panel zamiast pulpitu Breeze (zadanie 031, Rozstrzygnięcie 1).
  *
  * `is_admin` → panel administratora, członek organizacji → panel właściciela, pozostali (konta wędkarzy, zadanie 065)
- * → strona główna portalu; jedna reguła w `PanelHome`.
+ * → „Moje konto” w portalu, w języku konta (zadanie 066); jedna reguła w `PanelHome`.
  */
 test('the panel home is the admin panel, the owner panel for a member and the portal for everyone else', function () {
     $member = User::factory()->create(['is_admin' => false]);
@@ -21,7 +21,8 @@ test('the panel home is the admin panel, the owner panel for a member and the po
 
     expect(PanelHome::urlFor(User::factory()->create(['is_admin' => true])))->toBe(url('admin'))
         ->and(PanelHome::urlFor($member))->toBe(url('owner'))
-        ->and(PanelHome::urlFor(User::factory()->create(['is_admin' => false])))->toBe(PortalRoutes::homeUrl())
+        ->and(PanelHome::urlFor(User::factory()->create(['is_admin' => false])))->toBe(PortalRoutes::accountUrl('reservations'))
+        ->and(PanelHome::urlFor(User::factory()->create(['is_admin' => false, 'locale' => 'en'])))->toBe(PortalRoutes::accountUrl('reservations', 'en'))
         ->and(PanelHome::urlFor(null))->toBe(PortalRoutes::homeUrl());
 });
 
@@ -61,7 +62,7 @@ test('a registration through Breeze creates an angler account and lands in the p
         'email' => 'jan.rejestrowany@example.com',
         'password' => 'Haslo-Testowe-123', // gitleaks:allow
         'password_confirmation' => 'Haslo-Testowe-123', // gitleaks:allow
-    ])->assertRedirect(PortalRoutes::homeUrl());
+    ])->assertRedirect(PortalRoutes::accountUrl('reservations', 'pl'));
 
     $user = User::query()->where('email', 'jan.rejestrowany@example.com')->firstOrFail();
     expect($user->hasRole('owner'))->toBeFalse()

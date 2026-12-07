@@ -34,7 +34,7 @@ final class FisheryAccountRegistration
     /**
      * Nowe konto łowiska. Adres NIEzweryfikowany — weryfikację wysyła wołający (`Registered`), a panel jej wymaga.
      *
-     * @param  array{name: string, surname: string, email: string, password: string, phone?: string|null}  $data
+     * @param  array{name: string, surname: string, email: string, password: string, phone?: string|null, locale?: string|null}  $data
      * @param  iterable<Document>  $documents
      */
     public function register(array $data, iterable $documents, ?string $ipAddress = null): User
@@ -46,6 +46,7 @@ final class FisheryAccountRegistration
                 'email' => $data['email'],
                 'password' => Hash::make($data['password']),
                 'phone' => $data['phone'] ?? null,
+                'locale' => $data['locale'] ?? null,
             ]);
 
             $this->grant($user, $documents, $ipAddress);

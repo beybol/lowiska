@@ -23,9 +23,23 @@ zapisują się osobno i nie trzeba wypełniać wszystkiego za jednym razem.
 założone hasłem, możesz wejść na nie także przez Google — wystarczy, że to ten sam adres, a Google
 go potwierdza; hasło dalej działa. Po każdym logowaniu dostajesz na adres konta kod weryfikacyjny.
 Po wpisaniu kodu trafiasz prosto do panelu łowiska (administrator — do panelu administratora).
-Do panelu łowiska wchodzi tylko **konto łowiska**. Konto wędkarza po zalogowaniu trafia na stronę główną
-portalu, a próba wejścia do panelu kończy się komunikatem „To konto nie ma dostępu do panelu łowiska”
+Do panelu łowiska wchodzi tylko **konto łowiska**. Konto wędkarza po zalogowaniu trafia na **„Moje konto”**
+w portalu, a próba wejścia do panelu kończy się komunikatem „To konto nie ma dostępu do panelu łowiska”
 z odnośnikiem do strony „Dla łowisk”.
+
+**Twój profil.** W prawym górnym rogu panelu, w menu konta, jest **Profil**: imię, nazwisko, telefon, **język
+konta** i zmiana hasła. Adres e-mail jest tylko do odczytu — to Twój login. Język konta decyduje, w jakim języku
+dostajesz maile (na przykład kod logowania); język samego panelu zmieniasz przełącznikiem języka w menu. Konto
+założone przez Google, które nie ma hasła, może je tu ustawić bez podawania obecnego. Ten sam profil ma
+administrator w swoim panelu. Stary adres `/profile` prowadzi teraz do właściwego profilu.
+
+**Konto wędkarza w portalu.** Wędkarz, którego konto jest połączone z Twoim łowiskiem, ma w portalu **„Moje konto”**:
+listę swoich rezerwacji z połączonych łowisk (nadchodzące i historia), szczegóły każdej z nich — termin, stanowisko,
+cenę i politykę zwrotu z chwili rezerwacji, Twój aktualny telefon i e-mail — oraz profil (dane, język, hasło,
+zgody marketingowe Fisherya, powiadomienia SMS, połączone łowiska). Wędkarz **nie widzi** Twoich notatek ani
+informacji, kto utworzył rezerwację. Z konta może **potwierdzić** rezerwację czekającą na potwierdzenie i
+**zrezygnować** przed rozpoczęciem pobytu — z takim samym skutkiem jak z maila. Zmiana telefonu w profilu wędkarza
+nie zmienia numeru, który podał Twojemu łowisku.
 
 **Rejestracja łowiska.** Konto łowiska zakładasz na stronie „Załóż konto łowiska”. Prowadzi do niej przycisk
 na stronie **„Dla łowisk”** (odnośnik w stopce portalu). Przycisk „Załóż konto” w nagłówku portalu zakłada konto
@@ -617,7 +631,8 @@ albo ceny wymaga podania powodu i przelicza cenę.
 nowa rezerwacja jest **niepotwierdzona** do czasu, aż:
 
 - wędkarz kliknie **„Potwierdź rezerwację"** w mailu, który dostaje po zapisie rezerwacji z adresem
-  e-mail — do tego nie potrzebuje konta;
+  e-mail — do tego nie potrzebuje konta; wędkarz z kontem połączonym z łowiskiem może też kliknąć **„Potwierdź”**
+  w „Moich rezerwacjach” w portalu (w historii widzisz wtedy „Konto wędkarza” jako źródło potwierdzenia);
 - Ty klikniesz **Potwierdź** (na przykład po rozmowie telefonicznej);
 - oznaczysz ją jako opłaconą — **opłacona rezerwacja jest zawsze potwierdzona**, tak samo będzie przy
   płatności wędkarza online.
@@ -637,7 +652,8 @@ Pod nazwiskiem wędkarza (na liście — ikona i podpis), w szczegółach i w ok
 **wpisane ręcznie** (to, co wpisałeś), czy **potwierdzone konto** — wtedy widzisz dane z konta wędkarza. To
 informacja niezależna od statusu rezerwacji: rezerwacja może być potwierdzona, a wędkarz bez konta.
 W tym samym mailu wędkarz może
-**zrezygnować** (anuluje rezerwację ze zwrotem według polityki zwrotu) albo kliknąć **„To nie ja"** —
+**zrezygnować** (anuluje rezerwację ze zwrotem według polityki zwrotu; tak samo działa „Zrezygnuj” w „Moich
+rezerwacjach” w portalu) albo kliknąć **„To nie ja"** —
 rezerwacja zostaje, ale trafia do kontaktu, żebyś sprawdził adres. Ty nigdy nie zmieniasz danych konta
 wędkarza; zmieniasz tylko dane, które podałeś łowisku.
 

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\SendTwoFactorCode;
 use App\Services\ConsentRegistry;
 use App\Services\PanelHome;
+use App\Services\PortalLocale;
 use Filament\Facades\Filament;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -185,6 +186,7 @@ class SocialAuthController extends Controller
             'name' => $pending['name'],
             'surname' => $pending['surname'],
             'password' => bcrypt(str()->random(16)),
+            'locale' => PortalLocale::forNewAccount(request()),
         ]);
         $user->forceFill(['provider' => $pending['provider'], 'provider_id' => $pending['providerId'], 'has_password' => false]);
         $user->save();

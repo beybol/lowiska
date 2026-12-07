@@ -4,13 +4,15 @@
 
 Rezerwacja ma jeden z czterech statusów:
 
-- **Niepotwierdzona** — gdy łowisko wymaga potwierdzeń. Czeka na wędkarza (link w mailu) albo obsługę. Ma
+- **Niepotwierdzona** — gdy łowisko wymaga potwierdzeń. Czeka na wędkarza (link w mailu albo „Potwierdź"
+  w „Moich rezerwacjach", gdy konto jest połączone z łowiskiem) albo obsługę. Ma
   **termin wygaśnięcia**: okno ustawione przez łowisko (domyślnie 48 h), ale **najpóźniej początek pobytu**.
 - **Potwierdzona** — potwierdził ją wędkarz, obsługa albo płatność. **Opłacona rezerwacja jest zawsze
   potwierdzona.** Gdy łowisko nie wymaga potwierdzeń, rezerwacja od razu jest potwierdzona.
 - **Wygasła** — nikt jej nie potwierdził w terminie. Stanowisko się zwalnia, wędkarz z adresem dostaje mail.
-- **Anulowana** — przez obsługę, przez wędkarza („Zrezygnuj") albo decyzją przy zmianie konfiguracji (proces 4).
-  Stanowisko się zwalnia, rezerwacja zostaje w historii.
+- **Anulowana** — przez obsługę, przez wędkarza („Zrezygnuj" z maila albo z „Moich rezerwacji" — ta sama reguła;
+  konto pokazuje wcześniej kwotę zwrotu, a przycisk znika po rozpoczęciu pobytu) albo decyzją przy zmianie
+  konfiguracji (proces 4). Stanowisko się zwalnia, rezerwacja zostaje w historii.
 
 Niezależnie od statusu rezerwacja może trafić do **„Do kontaktu"** — gdy system nie mógł się skontaktować
 z wędkarzem za łowisko (brak adresu przy ważnej sprawie, błąd wysyłki, limit maili, „To nie ja"). Obsługa
@@ -26,7 +28,7 @@ w dzienniku.
 stateDiagram-v2
     [*] --> Niepotwierdzona: zapis, łowisko wymaga potwierdzeń
     [*] --> Potwierdzona: zapis, łowisko nie wymaga potwierdzeń
-    Niepotwierdzona --> Potwierdzona: wędkarz klika link / obsługa potwierdza / oznaczenie jako opłacona
+    Niepotwierdzona --> Potwierdzona: wędkarz klika link albo „Potwierdź” w koncie / obsługa / opłacona
     Niepotwierdzona --> Wygasla: termin minął (sprawdzane co 5 min)
     Niepotwierdzona --> Anulowana: obsługa / wędkarz / decyzja przy kolizji
     Potwierdzona --> Anulowana: obsługa / wędkarz / decyzja przy kolizji
@@ -61,7 +63,8 @@ flowchart LR
 |---|---|---|
 | Termin wygaśnięcia | `ReservationConfirmation::deadlineFor()` | ADR-024 pkt 7, akt. 2026-10-11 |
 | Wygaszanie | `reservations:expire` → `ReservationBooking::expire()` (co 5 min) | zadanie 045 |
-| Potwierdzenie | `ReservationBooking::confirm()` (`ConfirmationSource`) | ADR-024 |
+| Potwierdzenie | `ReservationBooking::confirm()` (`ConfirmationSource`); z konta — `AnglerLinking::confirmFromAccount()` | ADR-024, zadanie 066 M2 |
+| Rezygnacja wędkarza (mail i konto) | `AnglerLinking::resign()`; podgląd zwrotu `AnglerAccount::refundPreview()` | zadanie 066 R1 |
 | Płatność potwierdza | `ReservationBooking::setPaymentStatus()` | ADR-024 akt. (047) |
 | Anulacja i zwrot | `ReservationBooking::cancel()` | ADR-026, ADR-027 pkt 5 |
 | Zmiana warunków | `ReservationBooking::rebook()` / `updateContact()` | ADR-026 pkt 3, zadanie 047 C2 |

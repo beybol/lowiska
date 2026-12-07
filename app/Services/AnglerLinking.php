@@ -102,12 +102,13 @@ final class AnglerLinking
 
         $reservation->forceFill(['manage_token_hash' => self::hash($manageToken)])->save();
         $this->recordSend((int) $reservation->fishery_id, $email);
+        $locale = MailLocale::forAngler($angler);
 
         return $this->mailer->deliver($reservation, new ReservationRequestMail(
             $reservation,
-            PortalRoutes::reservationUrl('confirm', $linkToken, PortalRoutes::DEFAULT_LOCALE),
-            PortalRoutes::reservationUrl('manage', $manageToken, PortalRoutes::DEFAULT_LOCALE),
-            PortalRoutes::DEFAULT_LOCALE,
+            PortalRoutes::reservationUrl('confirm', $linkToken, $locale),
+            PortalRoutes::reservationUrl('manage', $manageToken, $locale),
+            $locale,
         ));
     }
 
@@ -272,6 +273,35 @@ final class AnglerLinking
     }
 
     /**
+     * „Potwierdź" w „Moich rezerwacjach" (zadanie 066, M2): oczekująca rezerwacja przechodzi w potwierdzoną bez linku —
+     * kliknięcie zalogowanego właściciela konta połączonego z łowiskiem dowodzi tego samego co kliknięcie w link.
+     * Warunki sprawdzane POD blokadą relacji: relacja wciąż `linked` z TYM kontem (odłączenie albo cofnięcie dostępu
+     * równoległe z kliknięciem wygrywa).
+     *
+     * @return bool czy rezerwacja jest potwierdzona
+     */
+    public function confirmFromAccount(Reservation $reservation, User $user): bool
+    {
+        return WriteTransaction::run(function () use ($reservation, $user): bool {
+            $locked = FisheryAngler::query()->whereKey($reservation->fishery_angler_id)->lockForUpdate()->first();
+
+            if ($locked === null || $locked->status !== AnglerLinkStatus::Linked || (int) $locked->user_id !== (int) $user->getKey()) {
+                return false;
+            }
+
+            $outcome = $this->booking->confirm($reservation, ConfirmationSource::Account);
+
+            if (! $outcome->succeeded) {
+                return false;
+            }
+
+            $this->log($locked, 'reservations_confirmed');
+
+            return true;
+        });
+    }
+
+    /**
      * Oczekujące rezerwacje i pozwolenia wędkarza w łowisku → potwierdzone linkiem (062: jedno kliknięcie
      * obejmuje oba typy).
      *
@@ -375,7 +405,7 @@ final class AnglerLinking
      * osobnego maila. Konto wędkarza nie dostaje roli. Akceptacje Fisherya zapisują się z kontekstem
      * rejestracji, łowiska — z kontekstem połączenia.
      *
-     * @param  array{name: string, surname: string, password: string}  $data
+     * @param  array{name: string, surname: string, password: string, locale?: string|null}  $data
      * @param  list<Document>  $platformDocuments
      * @param  list<Document>  $fisheryDocuments
      */
@@ -400,6 +430,7 @@ final class AnglerLinking
                 'surname' => $data['surname'],
                 'email' => $email,
                 'password' => $data['password'],
+                'locale' => $data['locale'] ?? null,
             ]);
             // Adres zweryfikowany kliknięciem w link; hasło ustawił człowiek (`has_password` domyślnie `true`).
             $user->forceFill(['email_verified_at' => CarbonImmutable::now()])->save();

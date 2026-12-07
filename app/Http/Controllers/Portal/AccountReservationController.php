@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Http\Controllers\Portal;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\AnglerAccount;
+use App\Services\AnglerLinking;
+use App\Services\PortalRoutes;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+/**
+ * „Moje rezerwacje" w koncie wędkarza (zadanie 066): lista, szczegóły z zamrożonych warunków, „Potwierdź" (M2)
+ * i rezygnacja (R1 — ta sama ścieżka co „Zrezygnuj" z maila, `AnglerLinking::resign()`).
+ *
+ * ⚠️ Id rezerwacji z adresu wyszukuje WYŁĄCZNIE `AnglerAccount::find()` — zakres relacji `linked` zalogowanego konta;
+ * obca rezerwacja → 404.
+ */
+class AccountReservationController extends Controller
+{
+    public function __construct(
+        private readonly AnglerAccount $account = new AnglerAccount,
+        private readonly AnglerLinking $linking = new AnglerLinking,
+    ) {}
+
+    public function index(Request $request): View
+    {
+        $user = $this->user($request);
+
+        return view('portal.account.reservations', [
+            'user' => $user,
+            'upcoming' => $this->account->upcoming($user),
+            'history' => $this->account->history($user)->withPath(PortalRoutes::accountUrl('reservations')),
+            'fisheries' => $this->account->linkedAnglers($user)->map(fn ($angler) => $angler->fishery?->name)->filter()->values(),
+        ]);
+    }
+
+    public function show(Request $request, string $reservation): View
+    {
+        $user = $this->user($request);
+        $record = $this->account->find($user, $reservation);
+
+        return view('portal.account.reservation', [
+            'user' => $user,
+            'reservation' => $record,
+            'fishery' => $record->fishery,
+            'angler' => $record->angler,
+        ]);
+    }
+
+    public function confirm(Request $request, string $reservation): RedirectResponse
+    {
+        $user = $this->user($request);
+        $record = $this->account->find($user, $reservation);
+
+        $confirmed = AnglerAccount::canConfirm($record) && $this->linking->confirmFromAccount($record, $user);
+
+        return redirect()->back(fallback: PortalRoutes::accountUrl('reservations'))
+            ->with('account_notice', $confirmed ? __('Reservation confirmed.') : __('This reservation can no longer be confirmed.'));
+    }
+
+    public function resignForm(Request $request, string $reservation): View|RedirectResponse
+    {
+        $user = $this->user($request);
+        $record = $this->account->find($user, $reservation);
+
+        if (! AnglerAccount::canResign($record)) {
+            return $this->cannotResign($record->getKey());
+        }
+
+        return view('portal.account.resign', [
+            'user' => $user,
+            'reservation' => $record,
+            'fishery' => $record->fishery,
+            'refund' => AnglerAccount::refundPreview($record),
+        ]);
+    }
+
+    public function resign(Request $request, string $reservation): RedirectResponse
+    {
+        $user = $this->user($request);
+        $record = $this->account->find($user, $reservation);
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+
+        if (! AnglerAccount::canResign($record)) {
+            return $this->cannotResign($record->getKey());
+        }
+
+        $outcome = $this->linking->resign($record, $data['reason'] ?? null);
+
+        return redirect()->to(PortalRoutes::accountUrl('reservation', null, $record->getKey()))
+            ->with('account_notice', $outcome->succeeded
+                ? __('Your reservation has been cancelled. The fishery sees the cancellation in its reservation list.')
+                : __('This reservation can no longer be cancelled.'));
+    }
+
+    private function cannotResign(int $reservationId): RedirectResponse
+    {
+        return redirect()->to(PortalRoutes::accountUrl('reservation', null, $reservationId))
+            ->with('account_notice', __('This reservation can no longer be cancelled.'));
+    }
+
+    private function user(Request $request): User
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $user;
+    }
+}

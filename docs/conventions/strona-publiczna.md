@@ -250,11 +250,11 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   Aktywny chip grupy i cechy też `bg-b800`. **Legenda pod siatką pokazuje tylko to, co jest w widocznym
   tygodniu** — „zacznij wcześniej" przy pakiecie, kreskowanie przy niedostępności z powodu od łowiska.
 
-## 7. Breeze po zadaniu 031
+## 7. Breeze po zadaniach 031 i 066
 
 - **Pulpitu Breeze (`/dashboard`) nie ma.** Po logowaniu, rejestracji, weryfikacji adresu i 2FA
-  administrator trafia do `/admin`, członek organizacji do `/owner`, konto wędkarza na stronę główną portalu —
-  jedna reguła `PanelHome::urlFor()` ([`autoryzacja.md`](autoryzacja.md) §6).
+  administrator trafia do `/admin`, członek organizacji do `/owner`, konto wędkarza na „Moje konto" w portalu,
+  w języku konta (§11) — jedna reguła `PanelHome::urlFor()` ([`autoryzacja.md`](autoryzacja.md) §6).
   `redirect()->intended()` zostaje: cel „zamierzony" nadal wygrywa. **Wyjątek: trwa łączenie konta z łowiskiem**
   (znacznik `AnglerLinkSession`, zadanie 049) — logowanie hasłem, Google, kod 2FA i rejestracja wracają na stronę
   łączenia (`PanelHome::redirectAfterSignIn()`, §8).
@@ -269,7 +269,14 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   (`PortalController::platformDocument()`, treść przez `Str::sanitizeHtml()`), bez niej — „Treść w przygotowaniu".
   Para (rodzaj, adresat) → strona: jeden dom, `PortalRoutes::platformDocumentPage()` (z niego korzysta też
   `documentUrl()` w polach zgód).
-- `/` należy do portalu. Widoki logowania i profilu Breeze zostają do kont wędkarzy w portalu (zadanie 066).
+- **Profilu Breeze nie ma** (zadanie 066, R3): `GET /profile` przekierowuje do profilu właściwego dla konta —
+  `PanelHome::profileUrlFor()` (admin → profil panelu admina, członek organizacji → profil panelu łowiska, pozostali →
+  profil w „Moim koncie"). Nie przywracaj widoków `profile/*`, tras `profile.*` ani `PUT /password` — każda odsłona
+  profilu ma swój dom (portal albo panel). Zostają ekrany logowania, rejestracji, resetu hasła i weryfikacji.
+- **Każda ścieżka zakładania konta zapisuje język konta** (`users.locale`) z bieżącego języka portalu —
+  `PortalLocale::forNewAccount()` (prefiks adresu, a bez niego cookie / `Accept-Language`): `/register`, Google,
+  konto z linku łowiska, „Załóż konto łowiska".
+- `/` należy do portalu.
 
 ## 8. Strony pod tokenem z maila o rezerwacji (zadanie 043)
 
@@ -322,7 +329,7 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 ## 10. Portal dla wędkarzy, rejestracja łowiska z landingu (zadanie 065)
 
 - **Nagłówek portalu jest dla wędkarzy**: „Łowiska", „Jak to działa", język, a dla gościa „Zaloguj się" (`login`)
-  i „Załóż konto" (`register` — konto wędkarza). **„Dla łowisk" żyje wyłącznie w stopce** (grupa „Dla łowisk":
+  i „Załóż konto" (`register` — konto wędkarza); zalogowany — menu „Moje konto" (§11). **„Dla łowisk" żyje wyłącznie w stopce** (grupa „Dla łowisk":
   landing, „Panel łowiska", „Regulamin dla łowisk"). Nie przywracaj go w nagłówku.
 - ⚠️ **Odnośnik do strony „Załóż konto łowiska" jest WYŁĄCZNIE na landingu „Dla łowisk"** (`for-fisheries`) —
   nie w nagłówku, stopce, na ekranach Breeze ani w nawigacji Breeze. Landing ma sekcję „Jak przebiega rejestracja"
@@ -337,3 +344,38 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 - **Komunikat portalu z sesji** — `portal.partials.notice` (klucz `PanelHome::NOTICE`). Dziś jeden: konto bez
   organizacji weszło na `/owner` → strona główna z „To konto nie ma dostępu do panelu łowiska" i odsyłaczem do
   landingu.
+
+## 11. Konto wędkarza (zadanie 066)
+
+- **„Moje konto" to sekcja portalu z własną nawigacją** (`portal.account.partials.hero`: Moje rezerwacje, Profil;
+  pozwolenia, płatności i statystyki dochodzą jako kolejne zakładki), w układzie portalu, PL/EN. Ścieżki mają jeden
+  dom — `PortalRoutes::ACCOUNT_PAGES` (`/pl/moje-konto`, `/pl/moje-konto/rezerwacje/{id}`, `…/{id}/rezygnacja`,
+  `/pl/moje-konto/profil`; `/en/my-account/…`), budowanie przez `PortalRoutes::accountUrl()`, trasy
+  `portal.account.{strona}.{język}` z `account_page` w `defaults` — po nim przełącznik języka znajduje odpowiednik
+  (także z id rezerwacji). ⚠️ Dwa i trzy segmenty mają kształt regionu i strony łowiska — trasy konta rejestruj
+  PRZED grupą `{locale}`.
+- **Trasy konta: `auth`, `two_factor`, `Cache-Control: no-store`** (GET) i `throttle:30,1` (POST). Stan zmienia
+  wyłącznie POST z CSRF. Widoki z `noCanonical`.
+- ⚠️ **Zakres odczytu ma jeden dom — `AnglerAccount`**: rezerwacje relacji `linked` z `user_id` zalogowanego.
+  Id z adresu szuka wyłącznie `AnglerAccount::find()` — cudza rezerwacja, relacja niepołączona albo z cofniętym
+  dostępem → **404**, nie 403. Szczegóły czytają **zamrożone warunki** (ADR-026: stanowisko, obsada, rozbicie,
+  usługi, polityka zwrotu, wersje dokumentów); z bieżących danych — wyłącznie kontakt łowiska (M4) i telefon podany
+  łowisku, gdy różni się od profilu. **Nigdy** notatki łowiska, źródła, autora ani wyjątków operatora.
+- **Statusy dla wędkarza** (`AnglerAccount::statusLabel()`, `paymentLabel()`): „Czeka na Twoje potwierdzenie",
+  „W trakcie", „Zakończona", „Anulowana", „Wygasła"; płatność „Do zapłaty" / „Opłacona" — bez „Do kontaktu" i bez
+  „Zapłać" (płatności online — etap 7). Wędkarz widzi **id rezerwacji** (M5).
+- **„Nadchodzące"** = aktywna rezerwacja, której pobyt się nie skończył (także trwająca i oczekująca), od najbliższej;
+  reszta to **historia**, od najnowszej, po `AnglerAccount::HISTORY_PER_PAGE` (20).
+- **Profil: każda karta to osobny formularz** (dane, hasło, zgody, powiadomienia; osobny worek błędów) — błąd hasła
+  nie gubi zmian w danych. **E-mail tylko do odczytu** — formularz go nie przyjmuje (zmiana: zadanie 069). Telefon
+  zmienia się tylko w profilu (nie trafia do łowisk). Konto bez hasła (Google) — „Ustaw hasło" bez obecnego.
+  **Zgody marketingowe Fisherya** (e-mail, SMS — `ConsentRegistry::PROFILE_MARKETING_CHANNELS`) zapisuje wyłącznie
+  `ConsentRegistry::recordPlatformMarketing()` jako NOWE zdarzenie `granted`/`withdrawn` z wersją klauzuli
+  (`PLATFORM_MARKETING_CLAUSE_VERSION` — zmiana treści klauzuli = nowa wersja); decyzja równa stanowi nie zapisuje
+  niczego. Dokumenty — tylko do odczytu (`acceptedDocuments()`). **Preferencje powiadomień** — wyłącznie
+  `NotificationPreferences::set()`; w profilu tylko SMS (`PROFILE_CHANNELS`), push dopiero z kanałem push (M10).
+- **Język konta** (`users.locale`) zmienia wyłącznie profil. Przełącznik PL · EN w nagłówku zmienia język strony,
+  nie konta (R4).
+- **Menu „Moje konto" w nagłówku** — `<details>` bez skryptu, inicjały z imienia i nazwiska (bez nazwiska — pierwsza
+  litera adresu); pozycje: Moje rezerwacje, Profil, „Panel łowiska" dla członka organizacji, „Panel administratora"
+  dla administratora (M1), Wyloguj. Na telefonie te same pozycje w menu ☰.

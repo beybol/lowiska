@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\MailPreviewController;
+use App\Http\Controllers\Portal\AccountProfileController;
+use App\Http\Controllers\Portal\AccountReservationController;
 use App\Http\Controllers\Portal\FisheryRegistrationController;
 use App\Http\Controllers\Portal\PermitLinkController;
 use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\Portal\ReservationLinkController;
 use App\Http\Controllers\Portal\SeoController;
-use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProfileRedirectController;
 use App\Http\Controllers\SocialAuthController;
 use App\Http\Middleware\SetPortalLocale;
 use App\Mail\MailPreviews;
@@ -106,6 +108,46 @@ Route::middleware(SetPortalLocale::class)->group(function () {
             ->defaults('locale', $locale);
     }
 
+    // Konto wędkarza (zadanie 066, R2) — PRZED regionem i stroną łowiska (ten sam kształt adresu). Dane konta,
+    // więc bez cache; id rezerwacji w adresie szuka wyłącznie zakres konta (`AnglerAccount::find()`, obce → 404).
+    foreach (PortalRoutes::LOCALES as $locale) {
+        $paths = array_map(fn (array $slugs): string => $locale.'/'.$slugs[$locale], PortalRoutes::ACCOUNT_PAGES);
+
+        Route::middleware(['auth', 'two_factor', PortalRoutes::NO_STORE])
+            ->where(['reservation' => '[0-9]+'])
+            ->group(function () use ($locale, $paths): void {
+                Route::get($paths['reservations'], [AccountReservationController::class, 'index'])
+                    ->name(PortalRoutes::accountRouteName('reservations', $locale))
+                    ->defaults('locale', $locale)->defaults('account_page', 'reservations');
+                Route::get($paths['reservation'], [AccountReservationController::class, 'show'])
+                    ->name(PortalRoutes::accountRouteName('reservation', $locale))
+                    ->defaults('locale', $locale)->defaults('account_page', 'reservation');
+                Route::get($paths['resign'], [AccountReservationController::class, 'resignForm'])
+                    ->name(PortalRoutes::accountRouteName('resign', $locale))
+                    ->defaults('locale', $locale)->defaults('account_page', 'resign');
+                Route::get($paths['profile'], [AccountProfileController::class, 'show'])
+                    ->name(PortalRoutes::accountRouteName('profile', $locale))
+                    ->defaults('locale', $locale)->defaults('account_page', 'profile');
+            });
+
+        Route::middleware(['auth', 'two_factor', 'throttle:30,1'])
+            ->where(['reservation' => '[0-9]+'])
+            ->group(function () use ($locale, $paths): void {
+                Route::post($paths['reservation'].'/confirm', [AccountReservationController::class, 'confirm'])
+                    ->name(PortalRoutes::accountRouteName('reservation', $locale).'.confirm')
+                    ->defaults('locale', $locale);
+                Route::post($paths['resign'], [AccountReservationController::class, 'resign'])
+                    ->name(PortalRoutes::accountRouteName('resign', $locale).'.submit')
+                    ->defaults('locale', $locale);
+
+                foreach (PortalRoutes::ACCOUNT_PROFILE_FORMS as $form) {
+                    Route::post($paths['profile'].'/'.$form, [AccountProfileController::class, 'update'.ucfirst($form)])
+                        ->name(PortalRoutes::accountRouteName('profile', $locale).'.'.$form)
+                        ->defaults('locale', $locale);
+                }
+            });
+    }
+
     Route::prefix('{locale}')
         ->whereIn('locale', PortalRoutes::LOCALES)
         ->name('portal.')
@@ -122,18 +164,15 @@ Route::middleware(SetPortalLocale::class)->group(function () {
 
 /*
 |--------------------------------------------------------------------------
-| Breeze — profil i logowanie społecznościowe
+| Profil i logowanie społecznościowe
 |--------------------------------------------------------------------------
 |
-| Pulpitu `/dashboard` nie ma (zadanie 031): po logowaniu użytkownik trafia do panelu
-| (`PanelHome::urlFor()`).
+| Pulpitu `/dashboard` nie ma (zadanie 031): po logowaniu użytkownik trafia do panelu albo na „Moje konto"
+| (`PanelHome::urlFor()`). Profilu Breeze nie ma (zadanie 066): `/profile` przekierowuje do profilu właściwego
+| dla konta (`PanelHome::profileUrlFor()`).
 */
 
-Route::middleware(['auth', 'two_factor'])->group(function () {
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-});
+Route::get('profile', ProfileRedirectController::class)->middleware(['auth', 'two_factor'])->name('account.profile-redirect');
 
 // Zgody przed założeniem konta przez dostawcę logowania (zadanie 049) — PRZED `auth/{provider}`,
 // które inaczej przechwyciłoby ten adres jako nazwę dostawcy.

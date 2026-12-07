@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\ConsentRegistry;
 use App\Services\DictionaryOptions;
 use App\Services\PanelHome;
+use App\Services\PortalLocale;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,6 +58,7 @@ class RegisteredUserController extends Controller
                 'email' => $request->email,
                 'password' => Hash::make($request->password),
                 'country_id' => $request->country_id,
+                'locale' => PortalLocale::forNewAccount($request),
             ]);
             $consents->recordDocuments($user, $documents, ConsentContext::Registration, null, $request->ip());
 

@@ -369,10 +369,11 @@ dowiązują się na tych samych zasadach.
 ⚠️ **2FA obowiązuje na tej ścieżce tak samo jak przy haśle** — `TwoFactorMiddleware` nie wyłapie
 braku, bo pusty kod traktuje jako „brak oczekującego wyzwania".
 
-- **Dokąd po logowaniu — jedna reguła: `PanelHome::urlFor()`** (zadania 031, 065). Pulpitu Breeze nie ma;
+- **Dokąd po logowaniu — jedna reguła: `PanelHome::urlFor()`** (zadania 031, 065, 066). Pulpitu Breeze nie ma;
   po logowaniu hasłem, rejestracji, weryfikacji adresu, potwierdzeniu hasła, logowaniu Google i 2FA
   z ekranu Breeze konto z `is_admin` trafia do `/admin`, członek organizacji do `/owner`, pozostałe konta
-  (wędkarze) na stronę główną portalu. Ścieżki startujące
+  (wędkarze) na „Moje konto" w portalu, w języku konta. Ta sama kolejność wyznacza profil konta —
+  `PanelHome::profileUrlFor()` (następca Breeze `/profile`, zadanie 066). Ścieżki startujące
   z paneli (`two_factor_source` = panel) wracają do swojego panelu jak dotąd. `redirect()->intended()`
   zostaje wszędzie, gdzie było. Nie wpisuj adresu panelu w kontrolerze — to drugi literał tej reguły.
 

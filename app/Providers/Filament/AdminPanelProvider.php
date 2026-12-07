@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Http\Middleware\TwoFactorMiddleware;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
@@ -34,6 +35,8 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login(Login::class)
+            // Profil konta w panelu (zadanie 066, R3) — ta sama strona w obu panelach; `/profile` tu przekierowuje.
+            ->profile(EditProfile::class, isSimple: false)
             // Bez rejestracji (zadanie 065, R3): konto zakłada się w portalu.
             ->emailVerification()
             // ⚠️ Pasek boczny panelu administratora da się zwinąć, bo sub-nawigacja

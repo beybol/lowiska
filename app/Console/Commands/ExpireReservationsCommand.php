@@ -6,7 +6,7 @@ use App\Enums\ReservationStatus;
 use App\Mail\ReservationExpiredMail;
 use App\Models\Reservation;
 use App\Services\Booking\ReservationBooking;
-use App\Services\PortalRoutes;
+use App\Services\MailLocale;
 use App\Services\ReservationMailer;
 use Illuminate\Console\Command;
 
@@ -45,7 +45,7 @@ class ExpireReservationsCommand extends Command
 
                     $expired++;
                     $fresh = $reservation->fresh(['fishery', 'angler.user', 'terms', 'position']) ?? $reservation;
-                    $mailer->deliver($fresh, new ReservationExpiredMail($fresh, PortalRoutes::DEFAULT_LOCALE), markOnFailure: false);
+                    $mailer->deliver($fresh, new ReservationExpiredMail($fresh, MailLocale::forAngler($fresh->angler)), markOnFailure: false);
                 }
             });
 

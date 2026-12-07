@@ -244,6 +244,36 @@ final class PortalRoutes
     }
 
     /**
+     * Konto wędkarza (zadanie 066, R2) — sekcja portalu z własną nawigacją. Strona → ścieżka w każdym języku;
+     * `reservation` i `resign` mają id rezerwacji jako parametr. Dwa i trzy segmenty mają kształt regionu i strony
+     * łowiska, więc trasy rejestrowane są PRZED nimi (jak strony informacyjne).
+     *
+     * @var array<string, array{pl: string, en: string}>
+     */
+    public const ACCOUNT_PAGES = [
+        'reservations' => ['pl' => 'moje-konto', 'en' => 'my-account'],
+        'profile' => ['pl' => 'moje-konto/profil', 'en' => 'my-account/profile'],
+        'reservation' => ['pl' => 'moje-konto/rezerwacje/{reservation}', 'en' => 'my-account/reservations/{reservation}'],
+        'resign' => ['pl' => 'moje-konto/rezerwacje/{reservation}/rezygnacja', 'en' => 'my-account/reservations/{reservation}/cancel'],
+    ];
+
+    /** Formularze kart profilu (zadanie 066) — każda karta zapisuje się osobno. */
+    public const ACCOUNT_PROFILE_FORMS = ['details', 'password', 'consents', 'notifications'];
+
+    public static function accountRouteName(string $page, string $locale): string
+    {
+        return "portal.account.{$page}.{$locale}";
+    }
+
+    public static function accountUrl(string $page, ?string $locale = null, int|string|null $reservation = null): string
+    {
+        return route(
+            self::accountRouteName($page, $locale ?? app()->getLocale()),
+            $reservation === null ? [] : ['reservation' => $reservation],
+        );
+    }
+
+    /**
      * Strona dokumentu Fisherya dla pary (rodzaj, adresat) — `null`, gdy portal takiej strony nie ma (rodzaj „inny").
      */
     public static function platformDocumentPage(DocumentType $type, PlatformAudience $audience): ?string
@@ -319,32 +349,23 @@ final class PortalRoutes
     private static function counterpart(?Route $route, string $locale): string
     {
         $name = $route?->getName();
-        $page = $route?->defaults['page'] ?? null;
+
+        if ($route === null || ! is_string($name)) {
+            return self::homeUrl($locale);
+        }
+
+        $page = $route->defaults['page'] ?? null;
 
         if (is_string($page) && $name === self::pageRouteName($page, (string) ($route->defaults['locale'] ?? ''))) {
             return self::pageUrl($page, $locale);
         }
 
-        // Strona pod tokenem (043): przełącznik języka zostaje na tej samej stronie. Widoki tych stron
-        // wyłączają canonical i hreflang (`$noCanonical`), więc token nie trafia do znaczników.
-        foreach (array_keys(self::RESERVATION_PAGES) as $reservationPage) {
-            if (is_string($name) && str_starts_with($name, "portal.reservation.{$reservationPage}.") && ! str_ends_with($name, '.submit')) {
-                return self::reservationUrl($reservationPage, (string) $route->parameter('token'), $locale);
-            }
-        }
+        $accountPage = $route->defaults['account_page'] ?? null;
 
-        foreach (array_keys(self::PERMIT_PAGES) as $permitPage) {
-            if (is_string($name) && str_starts_with($name, "portal.permit.{$permitPage}.") && ! str_ends_with($name, '.submit')) {
-                return self::permitUrl($permitPage, (string) $route->parameter('token'), $locale);
-            }
-        }
+        if (is_string($accountPage) && $name === self::accountRouteName($accountPage, (string) ($route->defaults['locale'] ?? ''))) {
+            $reservation = $route->parameter('reservation');
 
-        if (is_string($name) && str_starts_with($name, 'portal.reservation.account.') && ! str_ends_with($name, '.submit')) {
-            return self::reservationAccountUrl($locale);
-        }
-
-        if (is_string($name) && str_starts_with($name, 'portal.fishery-registration.') && ! str_ends_with($name, '.submit') && ! str_ends_with($name, '.sign-in')) {
-            return self::fisheryRegistrationUrl($locale);
+            return self::accountUrl($accountPage, $locale, is_scalar($reservation) ? (string) $reservation : null);
         }
 
         if ($name === 'portal.fishery') {
@@ -355,6 +376,35 @@ final class PortalRoutes
             ]);
         }
 
-        return self::homeUrl($locale);
+        return self::tokenPageCounterpart($route, $name, $locale) ?? self::homeUrl($locale);
+    }
+
+    /**
+     * Strony pod tokenem (043, 062) i strony bez treści do indeksowania (049, 065): przełącznik języka zostaje na tej
+     * samej stronie. Widoki tych stron wyłączają canonical i hreflang (`$noCanonical`), więc token nie trafia do znaczników.
+     */
+    private static function tokenPageCounterpart(Route $route, string $name, string $locale): ?string
+    {
+        if (str_ends_with($name, '.submit')) {
+            return null;
+        }
+
+        foreach (array_keys(self::RESERVATION_PAGES) as $reservationPage) {
+            if (str_starts_with($name, "portal.reservation.{$reservationPage}.")) {
+                return self::reservationUrl($reservationPage, (string) $route->parameter('token'), $locale);
+            }
+        }
+
+        foreach (array_keys(self::PERMIT_PAGES) as $permitPage) {
+            if (str_starts_with($name, "portal.permit.{$permitPage}.")) {
+                return self::permitUrl($permitPage, (string) $route->parameter('token'), $locale);
+            }
+        }
+
+        return match (true) {
+            str_starts_with($name, 'portal.reservation.account.') => self::reservationAccountUrl($locale),
+            str_starts_with($name, 'portal.fishery-registration.') && ! str_ends_with($name, '.sign-in') => self::fisheryRegistrationUrl($locale),
+            default => null,
+        };
     }
 }

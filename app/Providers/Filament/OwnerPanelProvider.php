@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Resources\AdditionalServiceResource;
 use App\Filament\Resources\AvailabilityBlockResource;
@@ -39,6 +40,8 @@ class OwnerPanelProvider extends PanelProvider
             ->id('owner')
             ->path('owner')
             ->login(Login::class)
+            // Profil konta w panelu (zadanie 066, R3) — ta sama strona w obu panelach; `/profile` tu przekierowuje.
+            ->profile(EditProfile::class, isSimple: false)
             // Bez rejestracji (zadanie 065, R3): konto łowiska zakłada strona „Załóż konto łowiska" w portalu.
             ->emailVerification()
             ->brandName(__('Fisherya owner panel'))

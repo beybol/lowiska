@@ -286,6 +286,12 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
   w całym portalu — wspólne dla maili o rezerwacjach i pozwoleniach, liczone przy każdej wysyłce
   (`AnglerLinking::recordSend()`), także powiadomienia bez prośby o powiązanie. Klucz limitu adresu to skrót adresu,
   nie adres. Przekroczenie: rekord powstaje, mail nie wychodzi, rekord → „Do kontaktu".
+- **Z „Mojego konta" (zadanie 066)** wędkarz rezygnuje **tą samą ścieżką co z maila** — `AnglerLinking::resign()`
+  (anulacja `angler`, zwrot z zamrożonej polityki, token zarządzania zerowany); konto pokazuje przed tym podgląd
+  procentu i kwoty zwrotu z `BookingRefund` (`AnglerAccount::refundPreview()`), przy 0% z ostrzeżeniem. Przycisk
+  tylko przed rozpoczęciem pobytu (`AnglerAccount::canResign()`). „Potwierdź" z konta (`confirmFromAccount()`)
+  potwierdza JEDNĄ oczekującą rezerwację (`confirmation_source = account`) po sprawdzeniu pod blokadą relacji, że
+  jest wciąż `linked` z tym kontem. Zakres i widoki konta — [`strona-publiczna.md`](strona-publiczna.md) §11.
 - Zdarzenia (`link_requested`, `link_request_limited`, `reservations_confirmed`, `permits_confirmed`, `linked`, `not_me`)
   idą do kanału `reservations` na relacji.
 - Poza zakresem etapu 3 (W9): propozycje zmian kontaktu przez operatora i cofanie dostępu (`revoked`).

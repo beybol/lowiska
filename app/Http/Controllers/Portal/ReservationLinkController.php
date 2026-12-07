@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AnglerLinking;
 use App\Services\AnglerLinkSession;
 use App\Services\ConsentRegistry;
+use App\Services\PortalLocale;
 use App\Services\PortalRoutes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -268,6 +269,7 @@ class ReservationLinkController extends Controller
             'name' => $data['name'],
             'surname' => $data['surname'],
             'password' => $data['password'],
+            'locale' => PortalLocale::forNewAccount($request),
         ], $platformDocuments, $fisheryDocuments, $request->ip());
 
         if (! $user instanceof User) {

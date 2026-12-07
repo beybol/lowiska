@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Services\PortalRoutes;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -16,7 +18,7 @@ use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
-class User extends Authenticatable implements FilamentUser, HasName, MustVerifyEmail
+class User extends Authenticatable implements FilamentUser, HasLocalePreference, HasName, MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory,
@@ -36,6 +38,7 @@ class User extends Authenticatable implements FilamentUser, HasName, MustVerifyE
         'password',
         'country_id',
         'phone',
+        'locale',
         'two_factor_code', 'two_factor_expires_at',
         'is_admin',
     ];
@@ -113,6 +116,15 @@ class User extends Authenticatable implements FilamentUser, HasName, MustVerifyE
     public function hasOrganization(): bool
     {
         return $this->organizationIds() !== [];
+    }
+
+    /**
+     * Język konta (zadanie 066, R4) — maile i powiadomienia do konta idą w tym języku. `null` (konto bez wyboru albo
+     * wartość spoza listy portalu) = język z chwili wysyłki.
+     */
+    public function preferredLocale(): ?string
+    {
+        return in_array($this->locale, PortalRoutes::LOCALES, true) ? $this->locale : null;
     }
 
     public function getFilamentName(): string
