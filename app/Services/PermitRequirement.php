@@ -24,9 +24,9 @@ final class PermitRequirement
     /**
      * Czy wymóg pozwolenia stanowiska odmawia sprzedaży temu pytającemu (zadanie 060, R8).
      *
-     * ⚠️ Posiadacz spełnia wymóg niezależnie od rodzaju pozwolenia — uproszczenie do „dowolne pozwolenie" do etapu
-     * 4.2, który porówna rodzaje. Czyta relację `requiredPermits` (z warunkiem pokrycia łowiska) — wołający
-     * z wieloma stanowiskami wczytuje ją z góry.
+     * ⚠️ Posiadacz spełnia tu wymóg niezależnie od rodzaju — uproszczenie podglądu „posiadacz pozwolenia" w kalendarzu.
+     * Zapis i formularz rezerwacji porównują rodzaje i sezon w `PermitEntitlements` (zadanie 064). Czyta relację
+     * `requiredPermits` (z warunkiem pokrycia łowiska) — wołający z wieloma stanowiskami wczytuje ją z góry.
      */
     public static function refuses(Position $position, PermitHolding $holding): bool
     {

@@ -1512,5 +1512,11 @@
     "Add to this fishery": "Dodaj do łowiska",
     "The angler becomes an angler of this fishery with the contact details shown on the list. Notes and the history of the other fishery stay there.": "Wędkarz zostanie wędkarzem tego łowiska z danymi kontaktowymi widocznymi na liście. Notatki i historia innego łowiska zostają tam.",
     "The angler was added to this fishery": "Dodano wędkarza do łowiska",
-    "From :fishery": "Z łowiska :fishery"
+    "From :fishery": "Z łowiska :fishery",
+    "The permit of the angler does not cover the whole stay": "Pozwolenie wędkarza nie obejmuje całego pobytu",
+    "The permit of the angler has reached its reservation limit": "Pozwolenie wędkarza wyczerpało limit rezerwacji",
+    "Booked against the permit rules": "Zarezerwowano wbrew regułom pozwolenia",
+    "Left after this reservation": "Po tej rezerwacji zostanie",
+    "Reservations on this permit keep their terms: :list.": "Rezerwacje zapisane na tym pozwoleniu zachowują swoje warunki: :list.",
+    "Cancel them yourself if needed.": "W razie potrzeby anuluj je ręcznie."
 }

@@ -112,6 +112,11 @@ class ViewReservation extends ViewRecord
                                 'anglers' => $record->terms->anglers,
                                 'companions' => $record->terms->companions,
                             ])),
+                        // Pozwolenie użyte w rezerwacji (zadanie 064) — z warunków, nazwa i numer z chwili rezerwacji.
+                        TextEntry::make('permit_summary')->label(__('Permit'))->placeholder(__('None'))
+                            ->state(fn (Reservation $record): ?string => isset($record->terms->permit['name'])
+                                ? $record->terms->permit['name'].' · '.__('No. :number', ['number' => $record->terms->permit['number'] ?? '—'])
+                                : null),
                         TextEntry::make('services_summary')->label(__('Additional services'))->placeholder(__('None'))
                             ->state(fn (Reservation $record): ?string => self::servicesSummary($record->terms)),
                         TextEntry::make('refund_summary')->label(__('Refund policy'))

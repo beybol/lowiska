@@ -34,7 +34,10 @@ final readonly class StayPriceExplanation
         public int $servicesTotalInCents,
     ) {}
 
-    public static function of(StayPriceBreakdown $breakdown, ?StayServicesQuote $services = null): self
+    /**
+     * @param  string|null  $permitName  nazwa pozwolenia, z którego idzie zniżka posiadacza (zadanie 064) — dopisek linii
+     */
+    public static function of(StayPriceBreakdown $breakdown, ?StayServicesQuote $services = null, ?string $permitName = null): self
     {
         $groups = [];
 
@@ -63,7 +66,7 @@ final readonly class StayPriceExplanation
         ], array_values($groups));
 
         // Opłata rezerwacyjna przed opłatą stanowiskową, zniżka posiadacza po niej (zadanie 060, R4 — wariant A).
-        $stayLines = array_merge(self::reservationFeeLines($breakdown), $stayLines, self::holderLines($breakdown));
+        $stayLines = array_merge(self::reservationFeeLines($breakdown), $stayLines, self::holderLines($breakdown, $permitName));
 
         $serviceLines = [];
 
@@ -110,7 +113,7 @@ final readonly class StayPriceExplanation
      *
      * @return list<array{label: string, cents: int}>
      */
-    private static function holderLines(StayPriceBreakdown $breakdown): array
+    private static function holderLines(StayPriceBreakdown $breakdown, ?string $permitName): array
     {
         $cents = $breakdown->holderDiscountInCents();
 
@@ -122,7 +125,7 @@ final readonly class StayPriceExplanation
             ? __('Permit holder — position fee waived')
             : __('Permit holder — position fee reduced');
 
-        return [['label' => $label, 'cents' => -$cents]];
+        return [['label' => $label.(filled($permitName) ? ' ('.$permitName.')' : ''), 'cents' => -$cents]];
     }
 
     private static function nights(int $count): string

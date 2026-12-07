@@ -187,10 +187,11 @@ class ManageToContact extends Page implements HasTable
         }
 
         if ($type !== 'reservation') {
-            foreach ($fishery->permitPurchases()->toContact()->with(['angler.user', 'fishery'])->get() as $purchase) {
+            foreach ($fishery->permitPurchases()->toContact()->with(['angler.user', 'fishery', ...PermitPurchase::withActiveReservations()])->get() as $purchase) {
                 $rows->put('permit-'.$purchase->getKey(), $this->row('permit', $purchase, [
                     'subject' => $purchase->permit_name.' · '.__('No. :number', ['number' => $purchase->number]),
-                    'detail' => collect([$purchase->is_for_child ? $purchase->child_name : null, $purchase->seasonLabel()])->filter()->implode(' · '),
+                    // Rezygnacja z pozwolenia z rezerwacjami na nim — rezerwacje zostają, operator decyduje (064, R3).
+                    'detail' => collect([$purchase->is_for_child ? $purchase->child_name : null, $purchase->seasonLabel(), $purchase->reservationsNotice()])->filter()->implode(' · '),
                     'status' => $purchase->status->label(),
                     'url' => FisheryNavigation::fisherySectionUrl(PermitPurchaseResource::class, ManagePermitPurchases::class, $fishery->getKey()),
                 ]));

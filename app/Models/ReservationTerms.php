@@ -32,8 +32,12 @@ class ReservationTerms extends Model
      * 2 (zadanie 060): rozbicie ceny niesie opłatę rezerwacyjną i zniżkę posiadacza pozwolenia — per doba
      * (`reservation_fee_cents`, `holder_discount_cents`) i dla pobytu (plus `holder_price_mode`). Rezerwacje
      * w wersji 1 tych kluczy nie mają; ich brak znaczy „przed opłatą rezerwacyjną", nie zero do dopisania.
+     *
+     * 3 (zadanie 064): kolumna `permit` — pozwolenie długookresowe użyte w rezerwacji (`purchase_id`, `permit_id`,
+     * `name`, `number`, `valid_from`, `valid_to`) albo `null` = rezerwacja bez pozwolenia. W wersjach 1–2 `null`
+     * znaczy „sprzed sprawdzania pozwoleń przy rezerwacji".
      */
-    public const SCHEMA_VERSION = 2;
+    public const SCHEMA_VERSION = 3;
 
     protected $table = 'reservation_terms';
 
@@ -55,6 +59,7 @@ class ReservationTerms extends Model
         'documents',
         'exceptions',
         'contact_snapshot',
+        'permit',
     ];
 
     protected $casts = [
@@ -73,6 +78,7 @@ class ReservationTerms extends Model
         'documents' => 'array',
         'exceptions' => 'array',
         'contact_snapshot' => 'array',
+        'permit' => 'array',
     ];
 
     public function getActivitylogOptions(): LogOptions

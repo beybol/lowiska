@@ -67,7 +67,10 @@ final class StayOffer
      *                                             kalendarz (019) podaje go raz dla wszystkich
      *                                             stanowisk; `null` = wycena wczyta go sama
      * @param  PermitHolding  $holding  czy pytający ma pozwolenie: `Holder` — cena posiadacza i wymóg spełniony,
-     *                                  `None` — wymóg stanowiska odmawia, `Unverified` — jak przed zadaniem 060
+     *                                  `None` — wymóg stanowiska odmawia, `Unverified` — cena bez zniżki, wymóg
+     *                                  niesprawdzany (zapis rezerwacji rozstrzyga go sam, zadanie 064)
+     * @param  array<int, int>  $heldPermitIds  rodzaje pozwoleń pytającego ważnych w całym pobycie — dla wymogu
+     *                                          pozwolenia usług (059); ustala je `PermitEntitlements` (zadanie 064)
      */
     public function __construct(
         private readonly Position $position,
@@ -76,6 +79,7 @@ final class StayOffer
         private readonly bool $includeOccupancy = true,
         // Kto pyta — w sensie pozwolenia (zadanie 060). `Unverified` = dzisiejsze kanały bez posiadacza.
         private readonly PermitHolding $holding = PermitHolding::Unverified,
+        private readonly array $heldPermitIds = [],
     ) {}
 
     /**
@@ -207,7 +211,7 @@ final class StayOffer
 
     private function servicePricing(): StayServicePricing
     {
-        return $this->servicePricing ??= new StayServicePricing($this->position);
+        return $this->servicePricing ??= new StayServicePricing($this->position, $this->heldPermitIds);
     }
 
     private function sellability(): StaySellability

@@ -156,7 +156,10 @@ Dla jednej doby:
   dostaje `PermitHolding` (`Unverified` — kanały bez posiadacza, jak przed 060; `None`; `Holder`). Wymóg
   pozwolenia stanowiska (058) odmawia (`PermitHoldersOnly`) wyłącznie przy `None` — rozstrzyga
   `PermitRequirement::refuses()`, `StayOffer` tylko pyta, pierwszym krokiem (przyczyna niezależna od dat).
-  Dziś `None`/`Holder` podaje tylko przełącznik kalendarza podglądowego; zapis rezerwacji — etap 4.2.
+  `None`/`Holder` podaje przełącznik kalendarza podglądowego; zapis i formularz rezerwacji — `Holder` albo `Unverified`
+  z `PermitEntitlements` (zadanie 064, [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §6) — wymóg rozstrzyga tam
+  krok pozwolenia, a `Unverified` wycenia bez zniżki. Ścieżka wyjątku operatora (`BookingPricing`, pobyt
+  niesprzedawalny) wycenia z tym samym statusem.
 - ⚠️ **Łowisko bez obu ustawień wycenia bit w bit jak przed 060** (zera w nowych polach doby). Nie zamieniaj
   `StayPriceBreakdown::discountInCents()` z powrotem na „przed minus po" — między nimi stoją teraz opłata
   i zniżka posiadacza; każda składowa ma jawną sumę.

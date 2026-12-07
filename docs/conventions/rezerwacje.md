@@ -107,6 +107,9 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063. Decyzje: ADR-0
   kliknięcia** (ADR-024 pkt 4): nazwa i telefon nie identyfikują osoby, więc nie wracaj do automatycznego łączenia
   po danych opisowych. Wskazany kandydat przechodzi ponownie przez `ReservationFormSubmission::findAngler()`.
 
+- **Pozwolenie w rezerwacji** (zadanie 064) — status posiadacza, wymóg, limity, wyjątki, filtr listy i ikona paska:
+  [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §6.
+
 ---
 
 ## 2. Kalendarz — warstwa „Rezerwacje" (zadania 042, 047)

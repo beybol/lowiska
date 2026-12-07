@@ -18,6 +18,7 @@ use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -109,6 +110,11 @@ class ReservationResource extends Resource
                 SelectFilter::make('status')
                     ->label(__('Status'))
                     ->options(collect(ReservationStatus::cases())->mapWithKeys(fn (ReservationStatus $s): array => [$s->value => $s->label()])->all()),
+                // Rezerwacje zapisane na pozwoleniu długookresowym (zadanie 064).
+                Filter::make('permit_holder')
+                    ->label(__('Permit holder'))
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->whereNotNull('permit_purchase_id')),
             ])
             ->recordActions([RowActions::menu([
                 Action::make('view')

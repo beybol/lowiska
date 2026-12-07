@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
  * „uśpione" przechodzą nietknięte i wracają, gdy pozwolenie znów obejmie łowisko.
  *
  * ⚠️ Wymóg dotyczy wyłącznie NOWYCH rezerwacji i nie tworzy kolizji konfiguracji (ADR-027) — sprawdzanie
- * przy zakładaniu rezerwacji powstaje w etapie 4.2.
+ * przy zakładaniu rezerwacji robi `PermitEntitlements` (zadanie 064).
  */
 final class PositionPermitRequirement
 {

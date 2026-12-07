@@ -61,8 +61,16 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Pozwolenie kupione w jednym łowisku na kilka jezior było widoczne przy wędkarzu w każdym łowisku, które obejmowało.
   Reguła „jedno pozwolenie danego rodzaju na osobę” i wymóg własnego pozwolenia opiekuna liczyły pozwolenia ze
   wszystkich łowisk właściciela.
+- Rezerwacja zakładana przez obsługę łowiska rozpoznawała pozwolenie wędkarza: wędkarz z aktywnym pozwoleniem
+  obejmującym łowisko i cały pobyt dostawał cenę posiadacza i usługi odblokowane pozwoleniem, a stanowisko
+  wymagające pozwolenia przyjmowało go w granicach limitów rezerwacji pozwolenia. Bez pasującego pozwolenia albo
+  po wyczerpaniu limitu obsługa mogła zarezerwować stanowisko wyjątkiem z podanym powodem. Formularz pokazywał
+  rozpoznane pozwolenie i pozostały limit, kalendarz oznaczał rezerwacje posiadaczy, a lista rezerwacji dostała
+  filtr posiadaczy pozwoleń; pozwolenie zapisywało się w zamrożonych warunkach rezerwacji.
 
 ### Zmienione
+- Anulowanie i zwrot pozwolenia ostrzegały o aktywnych rezerwacjach zawartych na to pozwolenie (rezerwacje
+  zostawały bez zmian), a lista „Do kontaktu” pokazywała je przy pozwoleniu.
 - Lista „Do kontaktu” stała się osobnym ekranem łowiska, wspólnym dla rezerwacji i pozwoleń, z kolumną rodzaju;
   licznik przy „Rezerwacjach” pokazywał już tylko rezerwacje wygasające w ciągu doby.
 - Sekcja ustawień sprzedaży „Rezerwacje” nazywała się „Rezerwacje i pozwolenia” — wymóg potwierdzenia przez wędkarza

@@ -87,7 +87,8 @@ final class ReservationFormSchema
             Grid::make(2)->schema([
                 TextInput::make('angler_phone')->label(__('Phone'))->tel()->maxLength(32)->disabled($locked)
                     ->live(onBlur: true, condition: $record === null),
-                TextInput::make('angler_email')->label(__('Email'))->email()->maxLength(255)->disabled($locked),
+                TextInput::make('angler_email')->label(__('Email'))->email()->maxLength(255)->disabled($locked)
+                    ->live(onBlur: true, condition: $record === null),
             ]),
             ...($record === null ? [self::similarAnglers($fishery), self::chosenAngler()] : []),
             Grid::make(3)->schema([
@@ -228,7 +229,8 @@ final class ReservationFormSchema
             ->live(onBlur: true, condition: $record === null);
         $fields[] = TextInput::make('angler_email')->label(__('Email'))->email()->maxLength(255)
             ->helperText(__('With an email address the angler gets the reservation and can confirm it.'))
-            ->disabled(fn (Get $get): bool => ! $editable || $fromList($get));
+            ->disabled(fn (Get $get): bool => ! $editable || $fromList($get))
+            ->live(onBlur: true, condition: $record === null);
 
         if ($record === null) {
             $fields[] = self::similarAnglers($fishery);
@@ -458,6 +460,9 @@ final class ReservationFormSchema
                 'anglers' => $get('anglers'),
                 'companions' => $get('companions'),
                 'services' => $get('services') ?? self::servicesOf($record),
+                // Wędkarz — dla pozwolenia, z którego skorzysta (zadanie 064); przy edycji bierze go rezerwacja.
+                'fishery_angler_id' => $record === null ? $get('fishery_angler_id') : null,
+                'angler_email' => $record === null ? $get('angler_email') : null,
             ];
             $key = $resolved->getKey().'|'.json_encode($state);
 
@@ -492,7 +497,7 @@ final class ReservationFormSchema
                 ->helperText(__('The exception is recorded with your name.'))
                 ->maxLength(500)
                 ->visible(fn (Get $get): bool => (bool) $quote($get)?->refused())
-                ->required(fn (Get $get): bool => (bool) $quote($get)?->refused() && ! self::hasException($record, [TermsExceptionKind::SaleRule, TermsExceptionKind::SaleBlocked])),
+                ->required(fn (Get $get): bool => (bool) $quote($get)?->refused() && ! self::hasException($record, [TermsExceptionKind::SaleRule, TermsExceptionKind::SaleBlocked, TermsExceptionKind::Permit])),
             TextInput::make('service_exception_reason')
                 ->label(__('Reason to add an unavailable service'))
                 ->helperText(__('The exception is recorded with your name.'))

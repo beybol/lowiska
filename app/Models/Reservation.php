@@ -41,6 +41,7 @@ class Reservation extends Model
         'fishery_id',
         'position_id',
         'fishery_angler_id',
+        'permit_purchase_id',
         'status',
         'payment_status',
         'starts_at',
@@ -116,6 +117,17 @@ class Reservation extends Model
     public function angler(): BelongsTo
     {
         return $this->belongsTo(FisheryAngler::class, 'fishery_angler_id');
+    }
+
+    /**
+     * Pozwolenie długookresowe użyte w rezerwacji (zadanie 064) — `null` = rezerwacja bez pozwolenia. Limity
+     * rodzaju liczą się po tym wskazaniu; nazwa i numer z chwili rezerwacji są w warunkach (`terms.permit`).
+     *
+     * @return BelongsTo<PermitPurchase, $this>
+     */
+    public function permitPurchase(): BelongsTo
+    {
+        return $this->belongsTo(PermitPurchase::class);
     }
 
     /**

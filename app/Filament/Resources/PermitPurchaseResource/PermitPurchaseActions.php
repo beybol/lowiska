@@ -58,7 +58,7 @@ final class PermitPurchaseActions
             ->icon('heroicon-m-x-circle')
             ->color('danger')
             ->modalHeading(__('Cancel the permit'))
-            ->modalDescription(__('Use it when the angler has not paid. If the payment was returned, use "Refund" instead.'))
+            ->modalDescription(fn (PermitPurchase $record): string => self::withReservations(__('Use it when the angler has not paid. If the payment was returned, use "Refund" instead.'), $record))
             ->modalSubmitActionLabel(__('Cancel the permit'))
             ->visible(fn (PermitPurchase $record): bool => $record->isLive() && $record->beforeValidity() && Gate::allows('update', $record))
             ->schema([self::messageField()])
@@ -76,7 +76,7 @@ final class PermitPurchaseActions
             ->icon('heroicon-m-receipt-refund')
             ->color('warning')
             ->modalHeading(__('Refund the permit'))
-            ->modalDescription(__('The payment is returned outside the system. The permit stops being valid.'))
+            ->modalDescription(fn (PermitPurchase $record): string => self::withReservations(__('The payment is returned outside the system. The permit stops being valid.'), $record))
             ->modalSubmitActionLabel(__('Mark as refunded'))
             ->visible(fn (PermitPurchase $record): bool => (($record->isLive() && $record->beforeValidity()) || $record->status === PermitPurchaseStatus::Cancelled)
                 && Gate::allows('update', $record))
@@ -117,6 +117,14 @@ final class PermitPurchaseActions
         $outcome->succeeded
             ? Notification::make()->success()->title($to === PermitPurchaseStatus::Refunded ? __('The permit was refunded') : __('The permit was cancelled'))->send()
             : self::refused($outcome);
+    }
+
+    /** Opis okna z ostrzeżeniem o rezerwacjach zapisanych na pozwoleniu (zadanie 064, R3) — zostają bez zmian. */
+    private static function withReservations(string $description, PermitPurchase $record): string
+    {
+        $notice = $record->reservationsNotice();
+
+        return $notice === null ? $description : $description.' '.$notice.' '.__('Cancel them yourself if needed.');
     }
 
     private static function messageField(): Textarea

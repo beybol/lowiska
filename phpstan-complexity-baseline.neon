@@ -25,12 +25,6 @@ parameters:
 			path: app/Filament/Resources/PositionResource.php
 
 		-
-			message: '#^Cognitive complexity for "App\\Filament\\Resources\\ReservationResource\\ReservationFormQuote\:\:for\(\)" is 22, keep it under 15$#'
-			identifier: complexity.functionLike
-			count: 1
-			path: app/Filament/Resources/ReservationResource/ReservationFormQuote.php
-
-		-
 			message: '#^Cognitive complexity for "App\\Http\\Controllers\\SocialAuthController\:\:callback\(\)" is 21, keep it under 15$#'
 			identifier: complexity.functionLike
 			count: 1
@@ -73,7 +67,7 @@ parameters:
 			path: app/Services/PortalCalendar.php
 
 		-
-			message: '#^Class cognitive complexity is 99, keep it under 80$#'
+			message: '#^Class cognitive complexity is 98, keep it under 80$#'
 			identifier: complexity.classLike
 			count: 1
 			path: app/Services/Booking/ReservationBooking.php

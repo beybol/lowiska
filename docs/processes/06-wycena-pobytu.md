@@ -26,8 +26,10 @@ i rozróżnia „brak stawki" od „stawka nie ma ceny dla osoby towarzyszącej"
 z **ceną uzgodnioną** (z powodem).
 
 Wycenę widać zawsze z rozbiciem — w formularzu rezerwacji, w kalendarzu i w portalu — i to rozbicie zamraża się
-w rezerwacji. Kto jest posiadaczem, wycena nie ustala: dziś mówi to przełącznik kalendarza podglądowego
-(„bez pozwolenia / jako posiadacz"), w rezerwacji — etap 4.2.
+w rezerwacji. Kto jest posiadaczem, wycena nie ustala: w kalendarzu podglądowym mówi to przełącznik
+(„bez pozwolenia / jako posiadacz"), w rezerwacji — aktywne pozwolenie wędkarza dobrane przy zapisie (zadanie 064,
+proces 2). Na stanowisku bez wymogu wystarczy pozwolenie ważne choć jedną dobę pobytu — cena posiadacza obejmuje
+wtedy cały pobyt. Rozbicie podaje przy zniżce nazwę użytego pozwolenia.
 
 ## Przebieg
 
@@ -59,6 +61,7 @@ flowchart TD
 | Rozstrzygnięcie stawek i dopłat | `StayPricing`, `PriceRuleResolver` | ADR-014 |
 | Przedsprzedaż | `SalePeriodFinder::hasOpenPresale()` | zadanie 018 |
 | Opłata rezerwacyjna, cena posiadacza | `StayPricing::nightPrice()`, `holderDiscountInCents()` | ADR-032, zadanie 060 |
+| Kto jest posiadaczem w rezerwacji | `Permits\PermitEntitlements` (zapis i formularz) | zadanie 064 |
 | Usługi | `StayServicePricing`, `StayServiceLine::amountInCents()` | zadanie 020 |
 | Złożenie oferty (sprzedawalność + cena) | `StayOffer` | ADR-015 |
 | Rozbicie do pokazania | `StayPriceExplanation` | zadanie 047 |

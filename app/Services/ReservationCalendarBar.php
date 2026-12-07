@@ -50,7 +50,8 @@ final readonly class ReservationCalendarBar
 
     /**
      * Wyjątki od dzisiejszej konfiguracji, które pasek oznacza (044): rezerwacja zostawiona przy blokadzie albo wycofaniu
-     * stanowiska (decyzja „zostaw") i rezerwacja zapisana wbrew regułom sprzedaży. Pusta lista = bez oznaczenia.
+     * stanowiska (decyzja „zostaw"), rezerwacja zapisana wbrew regułom sprzedaży i wbrew regułom pozwolenia (064).
+     * Pusta lista = bez oznaczenia.
      *
      * @return array<int, string>
      */
@@ -62,11 +63,22 @@ final readonly class ReservationCalendarBar
             return [];
         }
 
-        return collect([TermsExceptionKind::SaleBlocked, TermsExceptionKind::SaleRule])
+        return collect([TermsExceptionKind::SaleBlocked, TermsExceptionKind::SaleRule, TermsExceptionKind::Permit])
             ->filter(fn (TermsExceptionKind $kind): bool => $terms->hasException($kind))
             ->map(fn (TermsExceptionKind $kind): string => $kind->label())
             ->values()
             ->all();
+    }
+
+    /**
+     * Rezerwacja posiadacza pozwolenia (zadanie 064): „Sezon 2027 · nr 2027/0042" z zamrożonych warunków; `null` = bez
+     * pozwolenia.
+     */
+    public function permitLabel(): ?string
+    {
+        $permit = $this->reservation->terms?->permit;
+
+        return $permit === null ? null : $permit['name'].' · '.__('No. :number', ['number' => $permit['number']]);
     }
 
     /** Kwota z zamrożonych warunków — z usługami i ceną uzgodnioną (047, A3). */

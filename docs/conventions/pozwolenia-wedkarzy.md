@@ -8,7 +8,7 @@ o pozwoleniach (`PermitRequestMail`, `PermitNoticeMail`).
 Rodzaje pozwoleń (definicja, zakres łowisk, limity rezerwacji) to [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11.
 Wspólny z rezerwacjami mechanizm potwierdzenia — [`rezerwacje.md`](rezerwacje.md) §3 i §5.
 
-Zadania źródłowe: 062, 063. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
+Zadania źródłowe: 062, 063, 064. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
 ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 
 ---
@@ -107,4 +107,44 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 - Karta wędkarza („Wędkarze") pokazuje pozwolenia osoby obejmujące to łowisko, z łowiskiem sprzedaży (063); lista
   rodzajów ma kolumnę „Sprzedane / limit".
 - Lista „Pozwolenia wędkarzy" łowiska pokazuje wyłącznie pozwolenia SPRZEDANE w tym łowisku (akcje należą do łowiska
-  sprzedaży). Status posiadacza w rezerwacji — zadanie 064.
+  sprzedaży). Status posiadacza w rezerwacji — §6.
+- **Anulacja i zwrot pozwolenia z rezerwacjami zapisanymi na nim** (064, R3): okno akcji wymienia oczekujące
+  i potwierdzone rezerwacje na pozwoleniu (`PermitPurchase::reservationsNotice()`), a wiersz pozwolenia na „Do kontaktu"
+  (rezygnacja linkiem) — tę samą informację. Rezerwacje **zostają** z zamrożonymi warunkami i wskazaniem pozwolenia;
+  operator anuluje je sam, jeśli trzeba. ⚠️ Bez blokady anulacji (zablokowałaby rezygnację wędkarza) i bez kolizji
+  ADR-027 (anulacja pozwolenia nie jest zmianą konfiguracji).
+
+## 6. Pozwolenie w rezerwacji (zadanie 064)
+
+- **Co pozwolenia dają w pobycie, ustala WYŁĄCZNIE `App\Services\Permits\PermitEntitlements`** — zapis rezerwacji
+  (`ReservationBooking`, krok 4a), podgląd formularza (`ReservationFormQuote`) i nikt więcej. Wejście: osoba wędkarza
+  (`organization_angler_id`; relacja bez zakładania — `FisheryAnglerResolver::known()`), stanowisko, pobyt. Wynik
+  (`PermitEntitlement`): dobrane pozwolenie, odmowa z wymogu, pozwolenie z wyczerpanym limitem, rodzaje ważne w całym
+  pobycie (wymóg usług, 059) i limit pozostały po rezerwacji.
+- **Liczą się wyłącznie pozwolenia `Active`** (oczekujące nie uprawniają, choć zajmują limit sprzedaży), **nie „dla
+  dziecka"** (posiadaczem jest dziecko, a rezerwacja zapisuje się na opiekuna), kupione w dowolnym łowisku organizacji,
+  których ZAMROŻONY zakres obejmuje łowisko stanowiska.
+- **Sezon a pobyt:** doba należy do sezonu, gdy dzień jej rozpoczęcia leży w `valid_from`–`valid_to`.
+  - **stanowisko z wymogiem** (058) przyjmuje wyłącznie pozwolenie WYMAGANEGO RODZAJU ważne w CAŁYM pobycie — inaczej
+    odmowa `PermitHoldersOnly` (brak rodzaju) albo `PermitNotCoveringStay` (rodzaj jest, sezon nie obejmuje pobytu);
+  - **stanowisko bez wymogu** — wystarczy jedna doba w sezonie, a cena posiadacza obejmuje cały pobyt (na korzyść
+    wędkarza). Znacznik posiadacza jest jeden na rezerwację ([`cennik.md`](cennik.md) §4).
+- **Dobór:** pierwsze z wolnym limitem, przy równych — wcześniejszy koniec ważności (potem starsze). Ręcznego wyboru
+  nie ma; formularz pokazuje wynik reguły i limit pozostały po rezerwacji.
+- **Limity rodzaju** (`PermitLimits`) liczą się po rezerwacjach zapisanych na pozwoleniu (`reservations.permit_purchase_id`),
+  więc wspólnie dla całego zakresu łowisk. „Naraz" — oczekujące i potwierdzone, których pobyt się nie skończył; „doby
+  w miesiącu" — doby oczekujących i potwierdzonych w miesiącu dnia rozpoczęcia doby. Zmieniana rezerwacja nie liczy się
+  sama ze sobą. Progi czyta z RODZAJU (nie są zamrażane w zakupie).
+  - stanowisko z wymogiem i wszystkie pasujące pozwolenia bez wolnego limitu → odmowa `PermitLimitReached`;
+  - ⚠️ stanowisko bez wymogu i wyczerpany limit → rezerwacja **bez pozwolenia**, po cenie bez zniżki — nie odmowa
+    (bez pozwolenia to stanowisko i tak wolno zarezerwować).
+- **Wyjątek operatora z powodem (R2)** — `TermsExceptionKind::Permit` z `rule` = powód odmowy, ten sam mechanizm co
+  reguły sprzedaży (`BookingExceptions::forPermit()`, pole „powód wyjątku" formularza). Wymóg przekroczony →
+  rezerwacja bez pozwolenia, cena bez zniżki; limit przekroczony → rezerwacja NA tym pozwoleniu, ponad limit, z ceną
+  posiadacza. Kanał wędkarza nie zapisuje wyjątków nigdy.
+- ⚠️ **Wiersze pozwoleń-kandydatów blokowane (`lockForUpdate`, rosnąco po id) PRZED liczeniem limitów**, po blokadzie
+  stanowisk — dwie równoległe rezerwacje na tym samym pozwoleniu liczą limit kolejno. Nie przenoś liczenia przed blokadę.
+- **Zamrożone:** `reservations.permit_purchase_id` i `reservation_terms.permit` (id zakupu i rodzaju, nazwa, numer,
+  sezon; `SCHEMA_VERSION` 3). Zmiana warunków bez zmiany ceny zachowuje pozwolenie razem z ceną, którą wyznaczyło.
+- **Panel:** pasek kalendarza ma ikonę posiadacza (`ReservationCalendarBar::permitLabel()`), lista rezerwacji — filtr
+  „Posiadacz pozwolenia", szczegóły — wiersz „Pozwolenie", rozbicie ceny — nazwę pozwolenia przy zniżce.

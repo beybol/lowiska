@@ -22,8 +22,13 @@ final class StayServicePricing
 {
     private ?PositionServices $services = null;
 
-    public function __construct(private readonly Position $position)
-    {
+    /**
+     * @param  array<int, int>  $heldPermitIds  rodzaje pozwoleń pytającego (zadanie 064) — wymóg pozwolenia usług (059)
+     */
+    public function __construct(
+        private readonly Position $position,
+        private readonly array $heldPermitIds = [],
+    ) {
         if ($position->fishery === null) {
             throw new InvalidArgumentException(
                 "Position {$position->id} has no fishery, so its services are undefined."
@@ -118,6 +123,6 @@ final class StayServicePricing
 
     private function services(): PositionServices
     {
-        return $this->services ??= new PositionServices($this->position->fishery);
+        return $this->services ??= new PositionServices($this->position->fishery, $this->heldPermitIds);
     }
 }

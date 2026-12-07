@@ -12,6 +12,7 @@ use App\Enums\SlotType;
 use App\Enums\TermsExceptionKind;
 use App\Models\AdditionalService;
 use App\Models\FisheryAngler;
+use App\Models\PermitPurchase;
 use App\Models\Position;
 use App\Models\Reservation;
 use App\Models\ReservationServiceItem;
@@ -22,6 +23,8 @@ use App\Services\FisheryAnglerResolver;
 use App\Services\FisheryReadCache;
 use App\Services\FishingDay;
 use App\Services\FishingDayCalendar;
+use App\Services\Permits\PermitEntitlement;
+use App\Services\Permits\PermitEntitlements;
 use App\Services\PositionAvailability;
 use App\Services\RefundPolicy;
 use App\Services\ReservationTermsSnapshot;
@@ -52,7 +55,7 @@ use LogicException;
  * ⚠️ Odmowa wewnątrz transakcji wycofuje wszystko (także usunięte przy zmianie terminu sloty) —
  * dlatego `refuseWith()` rzuca wyjątek, a wynik powstaje dopiero poza transakcją.
  *
- * ⚠️ Zapisy, blokady i odmowy żyją WYŁĄCZNIE tutaj. Decyzje zapisu (wycena z wyjątkami, usługi,
+ * ⚠️ Zapisy, blokady i odmowy żyją WYŁĄCZNIE tutaj. Decyzje zapisu (pozwolenie, wycena z wyjątkami, usługi,
  * reguła wyjątków operatora) podejmują klasy z `App\Services\Booking` bez efektów ubocznych — zwracają
  * odmowę jako `BookingOutcome` albo obiekt wyniku, a nie rzucają `BookingRefused` (zadanie 061).
  */
@@ -320,8 +323,8 @@ final class ReservationBooking
 
     /**
      * Zapis nowej rezerwacji albo nowych warunków istniejącej (`$change`). Kroki 1–8 w kolejności, która
-     * jest niezmiennikiem (`dostepnosc.md` §6). Decyzje kroków 5–7 podejmują klasy bez efektów ubocznych
-     * (`BookingPricing`, `BookingServiceCheck`, `BookingExceptions`); każda odmowa zapada TUTAJ,
+     * jest niezmiennikiem (`dostepnosc.md` §6). Decyzje kroków 4a–7 podejmują klasy bez efektów ubocznych
+     * (`BookingPermit`, `BookingPricing`, `BookingServiceCheck`, `BookingExceptions`); każda odmowa zapada TUTAJ,
      * przez `refuseWith()`, więc każde wyjście z zapisu widać w tej metodzie (zadanie 061, R1).
      */
     private function write(BookingRequest $request, ?BookingChange $change = null): Reservation
@@ -350,23 +353,18 @@ final class ReservationBooking
         $this->assertFree($stay);
         $this->assertCapacity($position, $request);
 
-        // 5–6. Oferta: sprzedawalność, potem cena — z wyjątkami operatora; cena uzgodniona.
+        // 4a. Pozwolenie — status posiadacza, wymóg stanowiska i limity rodzaju, pod blokadą wierszy pozwoleń (064).
         $exceptions = new BookingExceptions($existing?->terms->exceptions ?? []);
-        $offer = new StayOffer($position);
-        $pricing = (new BookingPricing($position, $exceptions, $existing?->terms?->agreed_total_cents))
-            ->resolve($request, $first, $offer->offer($first, $request->nights, $request->anglers, $request->companions));
+        $permit = $this->unlessRefused((new BookingPermit($exceptions))->check($this->entitlement($request, $stay, $existing), $request));
 
-        if ($pricing instanceof BookingOutcome) {
-            $this->refuseWith($pricing);
-        }
+        // 5–6. Oferta: sprzedawalność, potem cena — z wyjątkami operatora; cena uzgodniona.
+        $offer = new StayOffer($position, holding: $permit->holding(), heldPermitIds: $permit->heldPermitIds());
+        $pricing = $this->unlessRefused((new BookingPricing($position, $exceptions, $existing?->terms?->agreed_total_cents, $permit->holding()->isHolder()))
+            ->resolve($request, $first, $offer->offer($first, $request->nights, $request->anglers, $request->companions)));
 
         // 7. Usługi — niedostępne jako wyjątek operatora, potem limit egzemplarzy pod blokadą.
         $quote = $offer->services($first, $request->nights, $request->services, $existing?->getKey());
-        $services = (new BookingServiceCheck($exceptions))->check($quote, $request);
-
-        if ($services instanceof BookingOutcome) {
-            $this->refuseWith($services);
-        }
+        $services = $this->unlessRefused((new BookingServiceCheck($exceptions))->check($quote, $request));
 
         $this->assertStock($services->limited, $stay, $existing);
 
@@ -377,7 +375,7 @@ final class ReservationBooking
             (int) $fishery->getKey(),
             fn () => $this->refuseWith(BookingOutcome::problem(BookingProblem::EmailTaken)),
         );
-        $reservation = $this->saveReservation($request, $stay, $angler, $existing);
+        $reservation = $this->saveReservation($request, $stay, $angler, $existing, $permit->permit);
         $this->occupy($reservation, $stay, $quote);
 
         $terms = ReservationTermsSnapshot::build(
@@ -390,11 +388,13 @@ final class ReservationBooking
             $request->agreedTotalCents,
             [
                 ...$exceptions->unaffected(),
+                ...$permit->exceptions,
                 ...$pricing->exceptions,
                 ...$services->exceptions,
                 ...$exceptions->forAgreedPrice($request, $pricing->agreedPriceUnchanged, $pricing->computedTotalCents($quote)),
             ],
             $angler->effectiveContact(),
+            $permit->permit,
         );
 
         $this->saveTerms($reservation, $terms, $request, $stay, $change);
@@ -449,6 +449,42 @@ final class ReservationBooking
         return $nights;
     }
 
+    /**
+     * Krok 4a: co pozwolenia wędkarza dają w tym pobycie (zadanie 064). Osoba wędkarza bez zakładania relacji —
+     * relację zapis zakłada dopiero w kroku 8. ⚠️ Wiersze pozwoleń-kandydatów blokowane rosnąco po id PRZED
+     * liczeniem limitów: dwie równoległe rezerwacje na tym samym pozwoleniu liczą je kolejno (R6).
+     */
+    private function entitlement(BookingRequest $request, BookingStay $stay, ?Reservation $existing): PermitEntitlement
+    {
+        $fisheryId = (int) $stay->position->fishery_id;
+        $person = FisheryAnglerResolver::known($request->angler, $fisheryId)?->organization_angler_id;
+
+        PermitPurchase::query()
+            ->whereKey(PermitEntitlements::candidateIds($person, $fisheryId, $stay->first, count($stay->nights)))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        return PermitEntitlements::resolve($person, $stay->position, $stay->first, count($stay->nights), $existing?->getKey());
+    }
+
+    /**
+     * Wynik klasy decyzyjnej albo odmowa zapisu — jedno miejsce zamiany `BookingOutcome` na wycofanie transakcji.
+     *
+     * @template T of object
+     *
+     * @param  T|BookingOutcome  $result
+     * @return T
+     */
+    private function unlessRefused(object $result): object
+    {
+        if ($result instanceof BookingOutcome) {
+            $this->refuseWith($result);
+        }
+
+        return $result;
+    }
+
     /** Krok 3: zajętość — nowa instancja, czyta stan PO założeniu blokady. Nieomijalna. */
     private function assertFree(BookingStay $stay): void
     {
@@ -494,12 +530,13 @@ final class ReservationBooking
     }
 
     /** Krok 8: wiersz rezerwacji — nowy albo zaktualizowany przy zmianie warunków. */
-    private function saveReservation(BookingRequest $request, BookingStay $stay, FisheryAngler $angler, ?Reservation $existing): Reservation
+    private function saveReservation(BookingRequest $request, BookingStay $stay, FisheryAngler $angler, ?Reservation $existing, ?PermitPurchase $permit): Reservation
     {
         $attributes = [
             'fishery_id' => $stay->position->fishery_id,
             'position_id' => $stay->position->getKey(),
             'fishery_angler_id' => $angler->getKey(),
+            'permit_purchase_id' => $permit?->getKey(),
             'starts_at' => $stay->startsAt(),
             'ends_at' => $stay->endsAt(),
             'first_night_on' => $stay->first->toDateString(),
@@ -623,10 +660,13 @@ final class ReservationBooking
 
         if ($priceDriversUnchanged) {
             // ⚠️ `schema_version` idzie razem z rozbiciem: przepisane rozbicie ma kształt wersji, w której powstało
-            // (wersja 2 z zadania 060 zmieniła wyłącznie rozbicie ceny).
-            foreach (['price_breakdown', 'stay_total_cents', 'services', 'services_total_cents', 'computed_total_cents', 'schema_version'] as $field) {
+            // (wersja 2 z zadania 060 zmieniła wyłącznie rozbicie ceny). Pozwolenie idzie razem z ceną, którą wyznaczyło
+            // (zadanie 064) — także w kolumnie rezerwacji, po której liczą się limity.
+            foreach (['price_breakdown', 'stay_total_cents', 'services', 'services_total_cents', 'computed_total_cents', 'schema_version', 'permit'] as $field) {
                 $terms[$field] = $old->{$field};
             }
+
+            $change->reservation->update(['permit_purchase_id' => $old->permit['purchase_id'] ?? null]);
 
             $terms['total_cents'] = $terms['agreed_total_cents'] ?? (int) $old->computed_total_cents;
         }

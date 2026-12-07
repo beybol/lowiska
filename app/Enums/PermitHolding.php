@@ -6,12 +6,14 @@ namespace App\Enums;
  * Kto pyta o ofertę — w sensie pozwolenia długookresowego (zadanie 060, R8).
  *
  * ⚠️ Status ustala WOŁAJĄCY, nie wycena ani warstwa oferty: w kalendarzu podglądowym przełącznik operatora,
- * w zapisie rezerwacji — etap 4.2.
+ * w zapisie i formularzu rezerwacji — `PermitEntitlements` (zadanie 064).
  *
- * ⚠️ `Unverified` to dzisiejsze zachowanie kanałów, które jeszcze nie znają posiadacza (portal, zapis
- * rezerwacji): cena jak dla osoby bez pozwolenia, wymóg pozwolenia stanowiska (058) NIE jest sprawdzany —
- * jego egzekwowanie przy rezerwacji należy do 4.2. `None` sprawdza wymóg, `Holder` uznaje go za spełniony
- * (uproszczenie do „dowolne pozwolenie") i wycenia ceną posiadacza.
+ * - `Unverified` — cena jak dla osoby bez pozwolenia, wymóg pozwolenia stanowiska (058) NIE jest sprawdzany. Pytają tak
+ *   kanały, które posiadacza nie znają (portal), oraz zapis rezerwacji bez pozwolenia — tam wymóg rozstrzygnął już krok
+ *   pozwolenia (odmowa albo wyjątek operatora), więc oferta nie sprawdza go drugi raz;
+ * - `None` — wymóg sprawdzany, cena bez zniżki (podgląd „bez pozwolenia");
+ * - `Holder` — cena posiadacza, wymóg uznany za spełniony. W podglądzie to uproszczenie do „dowolne pozwolenie";
+ *   w zapisie rodzaj porównał już `PermitEntitlements`.
  */
 enum PermitHolding: string
 {

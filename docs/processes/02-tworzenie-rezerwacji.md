@@ -12,7 +12,8 @@ Trzy rodzaje odpowiedzi:
   łowisko bez ustawionej doby, brak wolnych egzemplarzy usługi (np. wszystkie łódki wypożyczone).
 - **Odmowa, którą obsługa może świadomie przekroczyć z powodem:** termin poza sezonem, blokada stanowiska,
   stanowisko wycofane, za krótki albo za długi pobyt, przerwany pakiet weekendowy, termin za daleko w przyszłości,
-  usługa nieoferowana na tym stanowisku. Powód zapisuje się z nazwiskiem i godziną.
+  usługa nieoferowana na tym stanowisku, stanowisko tylko dla posiadaczy pozwolenia, wyczerpany limit rezerwacji
+  pozwolenia, usługa wymagająca pozwolenia. Powód zapisuje się z nazwiskiem i godziną.
 - **Brak ceny** — termin bez stawki w cenniku: obsługa może wpisać **cenę uzgodnioną** (też z powodem).
 
 Wędkarz kupujący sam w portalu (etap 4) nie ma żadnych wyjątków — dostaje odmowę.
@@ -21,6 +22,19 @@ Wędkarz kupujący sam w portalu (etap 4) nie ma żadnych wyjątków — dostaje
 pokazuje przy nim nazwę jego łowiska i tylko dane kontaktowe. Wybór takiego wędkarza zakłada przy zapisie jego
 relację z tym łowiskiem. Jego notatki i historia z tamtego łowiska tam zostają. Jeśli w tym łowisku jego adres
 e-mail ma już ktoś inny, zapis kończy się odmową. Osoby nie są wtedy scalane.
+
+**Pozwolenie długookresowe** (zadanie 064). System sam sprawdza aktywne pozwolenia wędkarza obejmujące łowisko —
+także kupione w innym łowisku tego samego właściciela:
+
+- stanowisko „dla posiadaczy" przyjmuje tylko wymagany rodzaj pozwolenia, ważny przez cały pobyt;
+- na zwykłym stanowisku wystarczy pozwolenie ważne choć jedną dobę — cały pobyt kosztuje wtedy cenę posiadacza;
+- gdy pasuje kilka pozwoleń, system bierze pierwsze z wolnym limitem rezerwacji, a przy równych — kończące się
+  wcześniej. Formularz pokazuje, z którego pozwolenia skorzysta wędkarz i ile limitu zostanie;
+- wyczerpany limit na stanowisku „dla posiadaczy" to odmowa (obsługa może ją przekroczyć z powodem); na zwykłym
+  stanowisku rezerwacja idzie po prostu bez pozwolenia, po pełnej cenie.
+
+Rezerwacja zapamiętuje użyte pozwolenie. Anulacja pozwolenia nie zmienia rezerwacji na nim — obsługa dostaje
+ostrzeżenie z ich listą.
 
 Po zapisie rezerwacja ma **zamrożone warunki**: cenę z rozbiciem, politykę zwrotu, wersje dokumentów i dane
 kontaktowe z tej chwili. Późniejsza zmiana cennika czy regulaminu jej nie zmienia.
@@ -39,7 +53,11 @@ flowchart TD
     O -- "tak" --> R2["Odmowa: stanowisko zarezerwowane<br/>(bez wyjątków)"]
     O -- "nie" --> C{"3. Skład mieści się<br/>w pojemności stanowiska?"}
     C -- "nie" --> R3["Odmowa: za dużo osób"]
-    C -- "tak" --> OF["4. Oferta (sprzedawalność) — patrz niżej"]
+    C -- "tak" --> PM{"3a. Pozwolenie: wymóg stanowiska<br/>i limit spełnione? (blokada pozwoleń)"}
+    PM -- "nie" --> PMX{"Kanał obsługi<br/>i podany powód?"}
+    PMX -- "nie" --> R8["Odmowa: tylko dla posiadaczy /<br/>pozwolenie nie obejmuje pobytu / limit"]
+    PMX -- "tak" --> OF
+    PM -- "tak (cena posiadacza, gdy jest pozwolenie)" --> OF["4. Oferta (sprzedawalność) — patrz niżej"]
     OF --> OFQ{"Sprzedawalny?"}
     OFQ -- "tak" --> P{"5. Cena z cennika?"}
     OFQ -- "nie, reguła sprzedaży / blokada / wycofanie" --> EX{"Kanał obsługi<br/>i podany powód?"}
@@ -89,7 +107,9 @@ informacją.
 | Sprzedawalność doby i pobytu | `PositionAvailability`, `StaySellability` (przez `StayOffer`) | ADR-012, ADR-013, ADR-015 |
 | Wyjątki operatora | `Booking\BookingExceptions` (reguła), `ReservationTermsSnapshot::exception()` (zapis), `ReservationSource::allowsExceptions()` | ADR-026 pkt 8, ADR-027 pkt 7 |
 | Usługi i limit egzemplarzy | `StayOffer::services()`, `Booking\BookingServiceCheck`, `ServiceStock::remaining()` | zadanie 020, 047 |
-| Formularze | `ReservationFormSchema`, `ReservationFormSubmission` | zadanie 041, 047 |
+| Pozwolenie: status posiadacza, wymóg, dobór, limity (krok 3a) | `Permits\PermitEntitlements`, `Permits\PermitLimits`, `Booking\BookingPermit` | zadanie 064 |
+| Formularze | `ReservationFormSchema`, `ReservationFormSubmission`, `ReservationFormQuote` | zadanie 041, 047, 064 |
 | Wędkarz z innego łowiska organizacji (wybór, relacja z łowiskiem zapisu) | `OrganizationAnglers::selectable()` / `adopt()` przez `FisheryAnglerResolver` | zadanie 063, ADR-034 |
 
-Konwencje: [`dostepnosc.md`](../conventions/dostepnosc.md) §2–§6, [`rezerwacje.md`](../conventions/rezerwacje.md) §1.
+Konwencje: [`dostepnosc.md`](../conventions/dostepnosc.md) §2–§6, [`rezerwacje.md`](../conventions/rezerwacje.md) §1,
+[`pozwolenia-wedkarzy.md`](../conventions/pozwolenia-wedkarzy.md) §6.

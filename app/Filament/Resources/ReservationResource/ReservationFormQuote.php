@@ -7,6 +7,10 @@ use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\Reservation;
 use App\Services\AmountFormatter;
+use App\Services\AnglerDetails;
+use App\Services\FisheryAnglerResolver;
+use App\Services\Permits\PermitEntitlement;
+use App\Services\Permits\PermitEntitlements;
 use App\Services\StayOffer;
 use App\Services\StayOfferVerdict;
 use App\Services\StayPriceExplanation;
@@ -26,6 +30,10 @@ use Throwable;
  * - **Usługa niedostępna** (`needsServiceException()`) — nieoferowana albo bez cechy: wyjątek z powodem.
  *   Brak egzemplarzy (`stockProblem()`) wyjątku nie ma — tylko ostrzeżenie przed odmową zapisu.
  *
+ * - **Pozwolenie** (zadanie 064) — z którego pozwolenia skorzysta wędkarz i ile limitu zostanie (`permitHtml()`); odmowa
+ *   z wymogu pozwolenia stanowiska albo z limitu dołącza do listy naruszonych reguł i też jest wyjątkiem z powodem (R2).
+ *   Wędkarz: rezerwacji przy edycji, wybrany z listy albo znany łowisku po adresie e-mail (`FisheryAnglerResolver::known()`).
+ *
  * ⚠️ Przy edycji własne sloty rezerwacji nie są zajętością: podgląd pomija je tak samo, jak ścieżka zapisu
  * zwalnia je przed sprawdzeniem (`ReservationBooking::write()`).
  */
@@ -44,10 +52,12 @@ final readonly class ReservationFormQuote
         private bool $serviceException,
         private bool $stock,
         private ?string $currency,
+        public ?PermitEntitlement $permit = null,
     ) {}
 
     /**
-     * @param  array<string, mixed>  $state  `position_id`, `starts_on`, `nights`, `anglers`, `companions`, `services`
+     * @param  array<string, mixed>  $state  `position_id`, `starts_on`, `nights`, `anglers`, `companions`, `services`,
+     *                                       `fishery_angler_id`, `angler_email`
      * @param  Position|null  $loaded  stanowisko już wczytane przez wołającego (siatka kalendarza, ze slotami od początku okna) —
      *                                 użyte tylko, gdy to TO stanowisko i TO łowisko; inaczej odczyt z bazy jak zawsze
      */
@@ -74,32 +84,19 @@ final readonly class ReservationFormQuote
         }
 
         try {
-            $offer = new StayOffer($position);
+            // Pozwolenie — ta sama reguła co ścieżka zapisu (`PermitEntitlements`), bez blokad (podgląd).
+            $permit = PermitEntitlements::resolve(self::person($fishery, $state, $existing), $position, $startsOn, $nights, $existing?->getKey());
+            $offer = new StayOffer($position, holding: $permit->offerHolding(), heldPermitIds: $permit->heldPermitIds);
             $verdict = $offer->offer($startsOn, $nights, $anglers, $companions);
             $services = $offer->services($startsOn, $nights, ReservationFormSubmission::services((array) ($state['services'] ?? [])), $existing?->getKey());
             $breakdown = $verdict->available
                 ? $verdict->breakdown
-                : (new StayPricing($position))->breakdown($startsOn, $nights, $anglers, $companions);
+                : (new StayPricing($position, null, $permit->offerHolding()->isHolder()))->breakdown($startsOn, $nights, $anglers, $companions);
         } catch (Throwable) {
             return null;
         }
 
-        $refusal = [];
-
-        if (! $verdict->available) {
-            $reason = $verdict->reason ?? SaleUnavailabilityReason::NoPriceDefined;
-            // Operator dostaje wskazanie progu z ustawień — sama etykieta odmowy nie mówi, ile wolno.
-            $refusal[] = $reason === SaleUnavailabilityReason::StayTooLong && $fishery->max_nights !== null
-                ? trans_choice('The reservation is longer than :count day set as the maximum reservation length.|The reservation is longer than :count days set as the maximum reservation length.', (int) $fishery->max_nights, ['count' => (int) $fishery->max_nights])
-                : (string) $reason->label();
-
-            if ($verdict->sellability?->bundleFirstDay !== null && $verdict->sellability->bundleLastDay !== null) {
-                $refusal[] = __('The whole bundle runs :from–:to.', [
-                    'from' => $verdict->sellability->bundleFirstDay->format('d.m'),
-                    'to' => $verdict->sellability->bundleLastDay->format('d.m'),
-                ]);
-            }
-        }
+        $refusal = self::refusalLines($fishery, $permit, $verdict);
 
         $warnings = [];
         $serviceException = false;
@@ -120,14 +117,60 @@ final readonly class ReservationFormQuote
 
         return new self(
             $verdict,
-            $breakdown !== null && $breakdown->isPriced() ? StayPriceExplanation::of($breakdown, $services) : null,
+            $breakdown !== null && $breakdown->isPriced() ? StayPriceExplanation::of($breakdown, $services, $permit->usedPermit()?->permit_name) : null,
             $services,
             $refusal,
             $warnings,
             $serviceException,
             $stock,
             $fishery->currency?->name,
+            $permit,
         );
+    }
+
+    /**
+     * Naruszone reguły do pokazania operatorowi: odmowa z pozwolenia (zadanie 064), potem odmowa oferty.
+     *
+     * @return list<string>
+     */
+    private static function refusalLines(Fishery $fishery, PermitEntitlement $permit, StayOfferVerdict $verdict): array
+    {
+        $refusal = $permit->refusal === null ? [] : [(string) $permit->refusal->label()];
+
+        if ($verdict->available) {
+            return $refusal;
+        }
+
+        $reason = $verdict->reason ?? SaleUnavailabilityReason::NoPriceDefined;
+        // Operator dostaje wskazanie progu z ustawień — sama etykieta odmowy nie mówi, ile wolno.
+        $refusal[] = $reason === SaleUnavailabilityReason::StayTooLong && $fishery->max_nights !== null
+            ? trans_choice('The reservation is longer than :count day set as the maximum reservation length.|The reservation is longer than :count days set as the maximum reservation length.', (int) $fishery->max_nights, ['count' => (int) $fishery->max_nights])
+            : (string) $reason->label();
+
+        if ($verdict->sellability?->bundleFirstDay !== null && $verdict->sellability->bundleLastDay !== null) {
+            $refusal[] = __('The whole bundle runs :from–:to.', [
+                'from' => $verdict->sellability->bundleFirstDay->format('d.m'),
+                'to' => $verdict->sellability->bundleLastDay->format('d.m'),
+            ]);
+        }
+
+        return $refusal;
+    }
+
+    /**
+     * Osoba wędkarza (ADR-034), dla której liczą się pozwolenia — `null`, gdy łowisko jeszcze jej nie zna.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    private static function person(Fishery $fishery, array $state, ?Reservation $existing): ?int
+    {
+        $angler = $existing !== null
+            ? $existing->angler
+            : (filled($state['fishery_angler_id'] ?? null)
+                ? ReservationFormSubmission::findAngler($fishery, $state['fishery_angler_id'])
+                : FisheryAnglerResolver::known(new AnglerDetails('', is_string($state['angler_email'] ?? null) ? $state['angler_email'] : null), (int) $fishery->getKey()));
+
+        return $angler?->organization_angler_id;
     }
 
     /**
@@ -137,7 +180,8 @@ final readonly class ReservationFormQuote
      */
     public function refused(): bool
     {
-        return ! $this->verdict->available && $this->verdict->sellability !== null && ! $this->occupied();
+        return ($this->permit?->refusal !== null || (! $this->verdict->available && $this->verdict->sellability !== null))
+            && ! $this->occupied();
     }
 
     /** Termin zajęty przez inną rezerwację — twarda odmowa, bez wyjątku (ADR-025). */
@@ -192,6 +236,8 @@ final readonly class ReservationFormQuote
             $parts[] = '<div class="text-sm">'.e(__('The price list does not price this stay — set an agreed price.')).'</div>';
         }
 
+        $parts[] = $this->permitHtml();
+
         if ($this->occupied()) {
             $parts[] = '<div class="rounded-lg border border-red-500/50 bg-red-500/10 p-2 text-sm" data-quote-occupied><strong>'
                 .e(SaleUnavailabilityReason::Occupied->label()).'</strong> '.e(__('Pick other nights or another position.')).'</div>';
@@ -213,6 +259,35 @@ final readonly class ReservationFormQuote
         }
 
         return new HtmlString(implode('', $parts));
+    }
+
+    /**
+     * „Pozwolenie: Sezon 2027 nr 2027/0042 · po tej rezerwacji zostanie: 2 naraz · 07.2027: 5 dób" (zadanie 064, R5 —
+     * wynik reguły doboru, bez wyboru ręcznego). Pusto, gdy rezerwacja idzie bez pozwolenia.
+     */
+    private function permitHtml(): string
+    {
+        $used = $this->permit?->usedPermit();
+
+        if ($used === null) {
+            return '';
+        }
+
+        $limits = [];
+        $remaining = $this->permit->permit !== null ? $this->permit->remaining : null;
+
+        if ($remaining !== null && $remaining['active'] !== null) {
+            $limits[] = trans_choice(':count at a time|:count at a time', max(0, $remaining['active']), ['count' => max(0, $remaining['active'])]);
+        }
+
+        foreach ($remaining['months'] ?? [] as $month => $nights) {
+            $limits[] = CarbonImmutable::createFromFormat('Y-m', $month)?->format('m.Y').': '.trans_choice(':count night|:count nights', max(0, $nights), ['count' => max(0, $nights)]);
+        }
+
+        return '<div class="text-sm" data-quote-permit><strong>'.e(__('Permit')).':</strong> '
+            .e($used->permit_name.' · '.__('No. :number', ['number' => $used->number]))
+            .($limits === [] ? '' : '<br><span class="opacity-70">'.e(__('Left after this reservation')).': '.e(implode(' · ', $limits)).'</span>')
+            .'</div>';
     }
 
     private static function row(string $label, string $amount): string

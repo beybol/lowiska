@@ -102,11 +102,22 @@ enum SaleUnavailabilityReason: string
     /**
      * Stanowisko wymaga pozwolenia długookresowego (058), a pytający go nie ma (zadanie 060, R8).
      *
-     * ⚠️ Zgłasza go wyłącznie warstwa oferty pytana jawnie „bez pozwolenia" (`PermitHolding::None` —
-     * dziś kalendarz podglądowy panelu). Kanały, które jeszcze nie znają posiadacza, pytają `Unverified`
-     * i tej odmowy nie widzą — egzekwowanie przy rezerwacji należy do etapu 4.2.
+     * Zgłaszają go: warstwa oferty pytana jawnie „bez pozwolenia" (`PermitHolding::None` — kalendarz podglądowy
+     * panelu) i zapis rezerwacji, gdy wędkarz nie ma żadnego z wymaganych rodzajów (zadanie 064, `PermitEntitlements`).
      */
     case PermitHoldersOnly = 'permit_holders_only';
+
+    /**
+     * Wędkarz ma wymagany rodzaj pozwolenia, ale jego sezon nie obejmuje całego pobytu (zadanie 064, R1) —
+     * stanowisko z wymogiem przyjmuje wyłącznie pozwolenie ważne w każdej dobie.
+     */
+    case PermitNotCoveringStay = 'permit_not_covering_stay';
+
+    /**
+     * Każde pasujące pozwolenie wędkarza wyczerpało limit rezerwacji rodzaju — aktywnych naraz albo dób w miesiącu
+     * (zadanie 064, limity z 058). Dotyczy wyłącznie stanowiska z wymogiem; bez wymogu rezerwacja idzie bez pozwolenia.
+     */
+    case PermitLimitReached = 'permit_limit_reached';
 
     public function label(): string
     {
@@ -128,6 +139,8 @@ enum SaleUnavailabilityReason: string
             self::NoPriceDefined => __('This fishery has no price for that night'),
             self::NoCompanionPrice => __('The rate for that night has no price for a companion'),
             self::PermitHoldersOnly => __('This position is for long-term permit holders only'),
+            self::PermitNotCoveringStay => __('The permit of the angler does not cover the whole stay'),
+            self::PermitLimitReached => __('The permit of the angler has reached its reservation limit'),
         };
     }
 }

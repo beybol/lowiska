@@ -31,6 +31,7 @@ final readonly class BookingExceptions
         TermsExceptionKind::SaleBlocked,
         TermsExceptionKind::AgreedPrice,
         TermsExceptionKind::Service,
+        TermsExceptionKind::Permit,
     ];
 
     /**
@@ -90,6 +91,20 @@ final readonly class BookingExceptions
             'service' => $line->service->name,
             'causes' => $line->warnings(),
         ]);
+    }
+
+    /**
+     * Rezerwacja wbrew wymogowi pozwolenia stanowiska albo ponad limit pozwolenia (zadanie 064, R2). Dopasowanie
+     * po rodzaju i powodzie odmowy — ten sam wzorzec co reguła sprzedaży.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function forPermit(SaleUnavailabilityReason $reason, ?string $given, ?User $actor): ?array
+    {
+        $carried = $this->carried(fn (array $exception): bool => ($exception['kind'] ?? null) === TermsExceptionKind::Permit->value
+            && ($exception['rule'] ?? null) === $reason->value);
+
+        return $this->justify($carried, TermsExceptionKind::Permit, $given, $actor, ['rule' => $reason->value]);
     }
 
     /**

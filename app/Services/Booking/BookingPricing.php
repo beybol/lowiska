@@ -24,6 +24,8 @@ final readonly class BookingPricing
         private Position $position,
         private BookingExceptions $exceptions,
         private ?int $previousAgreedTotalCents = null,
+        // Cena posiadacza pozwolenia — rozstrzyga krok pozwolenia (`BookingPermit`, zadanie 064).
+        private bool $forHolder = false,
     ) {}
 
     public function resolve(BookingRequest $request, CarbonImmutable $first, StayOfferVerdict $verdict): BookingOutcome|BookingPricingResult
@@ -47,7 +49,7 @@ final readonly class BookingPricing
 
         // Pobyt niesprzedawalny warstwa oferty pomija przy wycenie — wyjątek operatora
         // potrzebuje ceny wyliczonej, więc pyta cennik wprost.
-        $breakdown = (new StayPricing($this->position))->breakdown($first, $request->nights, $request->anglers, $request->companions);
+        $breakdown = (new StayPricing($this->position, null, $this->forHolder))->breakdown($first, $request->nights, $request->anglers, $request->companions);
 
         return $breakdown->isPriced()
             ? $this->withAgreedPrice($request, $breakdown, $added)

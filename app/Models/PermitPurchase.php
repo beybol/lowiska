@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -159,6 +160,46 @@ class PermitPurchase extends Model
     public function coveredFisheries(): BelongsToMany
     {
         return $this->belongsToMany(Fishery::class, 'permit_purchase_fishery');
+    }
+
+    /**
+     * Rezerwacje zapisane na tym pozwoleniu (zadanie 064) — po nich liczą się limity rodzaju.
+     *
+     * @return HasMany<Reservation, $this>
+     */
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class);
+    }
+
+    /**
+     * Ostrzeżenie przy anulacji, zwrocie i na liście „Do kontaktu" (zadanie 064, R3): rezerwacje oczekujące
+     * i potwierdzone zapisane na tym pozwoleniu. Zostają z zamrożonymi warunkami — operator decyduje o nich sam.
+     * `null` = takich rezerwacji nie ma. Lista wierszy wczytuje je z góry (`withActiveReservations()`), bez N+1.
+     */
+    public function reservationsNotice(): ?string
+    {
+        $reservations = $this->relationLoaded('reservations')
+            ? $this->reservations
+            : $this->reservations()->active()->with('position')->orderBy('starts_at')->get();
+
+        if ($reservations->isEmpty()) {
+            return null;
+        }
+
+        return __('Reservations on this permit keep their terms: :list.', [
+            'list' => $reservations->map(fn (Reservation $reservation): string => ($reservation->position->name ?? '#'.$reservation->getKey()).' '.$reservation->stayLabel())->implode('; '),
+        ]);
+    }
+
+    /**
+     * Eager-load rezerwacji dla `reservationsNotice()` — wyłącznie oczekujące i potwierdzone.
+     *
+     * @return array<string, \Closure>
+     */
+    public static function withActiveReservations(): array
+    {
+        return ['reservations' => fn ($query) => $query->active()->with('position')->orderBy('starts_at')];
     }
 
     /** Pozwolenia zajmujące miejsce w limicie: oczekujące i aktywne. */

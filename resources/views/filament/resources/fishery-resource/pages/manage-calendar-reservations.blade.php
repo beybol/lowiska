@@ -335,6 +335,10 @@
                                                     @if ($exceptionLabels = $bar->exceptionLabels())
                                                         <span class="shrink-0" data-bar-exception title="{{ implode(' · ', $exceptionLabels) }}" aria-label="{{ implode(' · ', $exceptionLabels) }}"><x-filament::icon icon="heroicon-m-exclamation-triangle" class="h-3.5 w-3.5" /></span>
                                                     @endif
+                                                    {{-- Rezerwacja posiadacza pozwolenia (064). --}}
+                                                    @if ($permitLabel = $bar->permitLabel())
+                                                        <span class="shrink-0" data-bar-permit title="{{ __('Permit holder') }}: {{ $permitLabel }}" aria-label="{{ __('Permit holder') }}: {{ $permitLabel }}"><x-filament::icon icon="heroicon-m-identification" class="h-3.5 w-3.5" /></span>
+                                                    @endif
                                                     <span class="min-w-0 truncate">{{ $bar->label() }}</span>
                                                 </span>
                                                 <span class="truncate text-[10.5px] opacity-90" style="{{ $shape['meta'] }}">

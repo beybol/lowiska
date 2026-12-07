@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\DocumentType;
 use App\Enums\TermsExceptionKind;
+use App\Models\PermitPurchase;
 use App\Models\Position;
 use App\Models\PositionAttributeValue;
 use App\Models\ReservationTerms;
@@ -23,6 +24,7 @@ final class ReservationTermsSnapshot
      * @param  array<int, FishingDay>  $nights
      * @param  array<int, array<string, mixed>>  $exceptions
      * @param  array{name: ?string, email: ?string, phone: ?string}  $contact
+     * @param  PermitPurchase|null  $permit  pozwolenie użyte w rezerwacji (zadanie 064) — `null` = bez pozwolenia
      * @return array<string, mixed>
      */
     public static function build(
@@ -35,6 +37,7 @@ final class ReservationTermsSnapshot
         ?int $agreedTotalCents,
         array $exceptions,
         array $contact,
+        ?PermitPurchase $permit = null,
     ): array {
         $fishery = $position->fishery;
         $stayTotal = $breakdown?->totalInCents();
@@ -58,6 +61,25 @@ final class ReservationTermsSnapshot
             'documents' => self::documents($position),
             'exceptions' => $exceptions,
             'contact_snapshot' => $contact,
+            'permit' => self::permit($permit),
+        ];
+    }
+
+    /**
+     * Pozwolenie użyte w rezerwacji, z chwili rezerwacji (zadanie 064): nazwa, numer i sezon z zakupu — te są
+     * zamrożone w zakupie, ale rezerwacja ma je mieć także po zmianie numeru albo anulacji pozwolenia.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function permit(?PermitPurchase $permit): ?array
+    {
+        return $permit === null ? null : [
+            'purchase_id' => $permit->getKey(),
+            'permit_id' => $permit->long_term_permit_id,
+            'name' => $permit->permit_name,
+            'number' => $permit->number,
+            'valid_from' => $permit->valid_from->toDateString(),
+            'valid_to' => $permit->valid_to->toDateString(),
         ];
     }
 

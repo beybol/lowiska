@@ -91,3 +91,15 @@ ograniczona i jednorazowa.
 
 ## Decyzja
 Decyzja: A
+
+## Aktualizacja (2026-12-08) — status posiadacza przy zapisie rezerwacji (zadanie 064)
+
+Status posiadacza ustala przy zapisie i w formularzu rezerwacji `PermitEntitlements` — nadal wołający, nie wycena.
+Ustalenia:
+
+- cenę posiadacza daje wyłącznie pozwolenie `Active`, którego zamrożony zakres obejmuje łowisko;
+- na stanowisku bez wymogu wystarczy pozwolenie ważne choć jedną dobę pobytu — cena posiadacza obejmuje wtedy cały
+  pobyt (decyzja autora 07.12.2026, „na korzyść wędkarza”); znacznik pozostaje jeden na rezerwację;
+- rezerwacja ponad limit pozwolenia przyjęta wyjątkiem operatora zachowuje cenę posiadacza; rezerwacja przyjęta wbrew
+  wymogowi stanowiska — cenę bez zniżki;
+- rozbicie ceny podaje przy zniżce nazwę użytego pozwolenia.

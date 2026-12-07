@@ -375,9 +375,9 @@ Zadanie źródłowe: 020. Jednostka rozliczenia i cena usług: [`cennik.md`](cen
 - **Wymóg pozwolenia** (`additional_service_long_term_permit`, zadanie 059): usługa z wymogiem OBOWIĄZUJĄCYM jest
   niedostępna dla pytającego, który nie ma żadnego ze wskazanych pozwoleń — powód `PermitRequired`, opis
   „wymaga pozwolenia: Open RC”. Działa przy obu zasięgach. Posiadane pozwolenia podaje się w konstruktorze
-  `PositionServices` (`$heldPermitIds`); pusto = brak, czyli dziś zawsze — usługa z wymogiem jest niedostępna dla
-  każdego, a operator dobiera ją wyjątkiem z powodem (ADR-026), kanał wędkarza wcale. Kontekst posiadacza
-  dokłada 4.2 — **nie** jako warunek obok, tylko przez ten parametr.
+  `PositionServices` (`$heldPermitIds`) — rodzaje pozwoleń wędkarza ważnych w CAŁYM pobycie, z `PermitEntitlements`
+  przez `StayOffer` (zapis i formularz rezerwacji, zadanie 064); pusto = brak (portal, wędkarz nieznany). Bez pozwolenia
+  operator dobiera usługę wyjątkiem z powodem (ADR-026), kanał wędkarza wcale.
   - Odczyt pomija pozwolenia, które przestały obejmować łowisko usługi (warunek w relacji
     `AdditionalService::requiredPermits()`, wspólny ze stanowiskiem — `PermitRequirement`); wiersz zostaje.
     **Wymóg nieaktualny** (zapisany, ale pusty po tym filtrze) = usługa dla każdego, z ostrzeżeniem w formularzu
@@ -429,6 +429,10 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   obiekt wyniku, który niesie wyłącznie dane sukcesu (`BookingPricingResult`, `BookingServiceCheckResult`).
   Odmowę zamienia na wycofanie transakcji `ReservationBooking::write()`, więc każde wyjście z zapisu widać
   w jednej metodzie (zadanie 061).
+- **Krok 4a — pozwolenie (zadanie 064)**, po pojemności, przed ofertą: blokada wierszy pozwoleń-kandydatów, potem
+  `PermitEntitlements` (status posiadacza, wymóg stanowiska, limity) i decyzja `BookingPermit` (odmowa albo wyjątek
+  z powodem). Oferta dostaje wynik jako parametr — `Holder` albo `Unverified` i rodzaje dla wymogu usług — więc wymogu
+  nie sprawdza drugi raz. Reguły: [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §6.
 - **Konflikt jest odmową z powodem (`BookingOutcome`), nie błędem.** Odmowa wewnątrz transakcji wycofuje
   wszystko — także sloty zwolnione na początku `rebook()`.
 - **Zajętości nie omija nikt.** Kanał operatora i admina (`ReservationSource::allowsExceptions()`) może

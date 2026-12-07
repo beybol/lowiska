@@ -49,8 +49,8 @@ final class PositionServices
     private array $availability = [];
 
     /**
-     * @param  array<int, int>  $heldPermitIds  pozwolenia posiadane przez pytającego (zadanie 059, R1). Pusto = brak
-     *                                          posiadanych pozwoleń — dziś zawsze; kontekst posiadacza dokłada 4.2.
+     * @param  array<int, int>  $heldPermitIds  rodzaje pozwoleń posiadanych przez pytającego (zadanie 059, R1). Pusto =
+     *                                          brak; zapis i formularz rezerwacji podają je z `PermitEntitlements` (064).
      */
     public function __construct(
         private readonly Fishery $fishery,

@@ -99,3 +99,14 @@ Zakup nadal wskazuje relację łowiska sprzedaży. Za „osobę” uznaje się j
 - własne pozwolenie opiekuna przy pozwoleniu dla dziecka może pochodzić z innego łowiska organizacji, jeśli jego
   zamrożony zakres obejmuje łowisko sprzedaży;
 - status posiadacza w łowisku X wyznaczają żywe zakupy osoby z zamrożonym zakresem obejmującym X.
+
+## Aktualizacja (2026-12-08) — pozwolenie w rezerwacji (zadanie 064)
+
+- Status posiadacza dają wyłącznie pozwolenia `Active`; oczekujące (`Pending`) nie uprawniają, choć zajmują limit
+  sprzedaży (decyzja autora 07.12.2026, R4).
+- Pozwolenie dla dziecka nie daje statusu posiadacza opiekunowi, na którego zapisuje się rezerwacja — jego posiadaczem
+  jest dziecko.
+- Rezerwacja zapisuje użyte pozwolenie (`reservations.permit_purchase_id` i kopia w warunkach); limity rodzaju liczą się
+  po tych wskazaniach.
+- Anulacja albo zwrot pozwolenia z rezerwacjami na nim nie zmienia rezerwacji — operator dostaje ostrzeżenie z listą
+  (R3).

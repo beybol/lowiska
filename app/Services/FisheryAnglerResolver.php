@@ -63,6 +63,25 @@ final class FisheryAnglerResolver
         return $existing;
     }
 
+    /**
+     * Relacja, na którą zapis by poszedł, BEZ zakładania czegokolwiek — dla pytań poprzedzających zapis (osoba
+     * wędkarza dla pozwoleń, zadanie 064). Relacja wskazana wprost — ona sama (jej osoba jest osobą zapisu także
+     * przy wędkarzu z innego łowiska organizacji); dane od operatora — relacja tego łowiska o tym adresie, inaczej `null`.
+     */
+    public static function known(AnglerDetails|FisheryAngler $angler, int $fisheryId): ?FisheryAngler
+    {
+        if ($angler instanceof FisheryAngler) {
+            return $angler;
+        }
+
+        $email = FisheryAngler::normalizeEmail($angler->email);
+
+        return $email === null ? null : FisheryAngler::query()
+            ->where('fishery_id', $fisheryId)
+            ->where('given_email_normalized', $email)
+            ->first();
+    }
+
     private static function adopt(FisheryAngler $angler, int $fisheryId, ?Closure $emailTaken): FisheryAngler
     {
         try {

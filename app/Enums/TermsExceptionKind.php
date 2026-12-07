@@ -26,6 +26,12 @@ enum TermsExceptionKind: string
      */
     case Service = 'service';
 
+    /**
+     * Rezerwacja wbrew wymogowi pozwolenia stanowiska albo ponad limit pozwolenia (zadanie 064, R2) — `rule` niesie
+     * powód odmowy (`SaleUnavailabilityReason`).
+     */
+    case Permit = 'permit';
+
     public function label(): string
     {
         return match ($this) {
@@ -34,6 +40,7 @@ enum TermsExceptionKind: string
             self::SaleBlocked => __('Booked on a blocked position'),
             self::Refund => __('Refund other than the policy'),
             self::Service => __('Service added despite being unavailable'),
+            self::Permit => __('Booked against the permit rules'),
         };
     }
 }
