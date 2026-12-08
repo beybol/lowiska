@@ -124,6 +124,9 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
   - **078** — ekran potwierdzenia, maile, wyróżnienie sprzedaży online w panelu.
 - **R110 — „Zrezygnuj” z konta dla rezerwacji i pozwolenia opłaconych online zablokowane w demo** (decyzja autora):
   bez przycisku, serwer odmawia, tekst odsyła do łowiska; mail nadal pokazuje zasady zwrotu jako informację.
+- **R190 — tabela „Co musi unieść koszyk” w `ROADMAPA.md` wskazuje ekrany makiety 073** (kolumna „Ekran makiety 073”).
+  Katalog `docs/project/` jest w `.gitignore`, więc ta zmiana nie trafia do commita (decyzja implementacyjna — do
+  potwierdzenia).
 
 ## Powiązane ADR-y
 
