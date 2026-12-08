@@ -57,6 +57,18 @@ Wędkarz z kontem kupuje online **pobyt na stanowisku, pozwolenia albo jedno i d
   Wędkarz ma je w „Moich pozwoleniach”, łowisko na liście pozwoleń ze źródłem „online”. Konto wędkarza zostaje przy tym
   **połączone z łowiskiem**; jeśli łowisko miało już wędkarza zapisanego pod tym samym adresem e-mail, system łączy
   ten zapis z kontem zamiast tworzyć drugi.
+- **Po opłaceniu wędkarz widzi ekran potwierdzenia** — co kupił (rezerwacja z numerem i stanem, pozwolenie
+  z numerem), ile zapłacił i na jaki adres poszło potwierdzenie, z linkami do „Moich rezerwacji” i „Moich pozwoleń”.
+  Dopóki operator nie potwierdzi płatności, ta sama strona pokazuje „płatność w toku” i odświeża się sama.
+- **Wędkarz dostaje jeden mail na zamówienie** — w języku swojego konta: wszystkie pozycje z kwotami (bez rozbicia na
+  doby), zasady zwrotu w brzmieniu z chwili zakupu, zaakceptowane wersje dokumentów jako linki i dane łowiska.
+  **Łowisko dostaje krótki mail „Nowa sprzedaż online”** na adres z sekcji „Kontakt” (bez adresu — widzi zakup tylko
+  w panelu). Oba maile wychodzą raz, dopiero po powiadomieniu o płatności — nie po powrocie wędkarza; błąd wysyłki nie
+  cofa zakupu.
+- **W panelu sprzedaż online jest wyróżniona:** znacznik „🛒 online” z numerem zamówienia na listach rezerwacji
+  i pozwoleń, filtr „Źródło” i koszyk na pasku kalendarza. **Łowisko nie anuluje rezerwacji ani pozwolenia opłaconych
+  online i nie zmienia terminu, stanowiska, obsady ani usług** (wersja demonstracyjna — zmiana ruszyłaby zapłaconą
+  kwotę); zmienia tylko notatkę wewnętrzną. Zamiast ukrytych przycisków panel pokazuje wyjaśnienie.
 - **Płatność, która przyszła po czasie:** jeśli termin jest nadal wolny, zamówienie realizuje się normalnie. Jeśli
   ktoś go w międzyczasie zajął, zamówienie kończy jako nieudane (zwrot pieniędzy obsługuje etap rozliczeń).
 
@@ -110,6 +122,8 @@ flowchart TD
     M --> O{"Wszystkie pozycje<br/>zrealizowane?"}
     O -- "tak" --> P["Opłacone — łowisko widzi<br/>rezerwację, pozwolenie i wędkarza"]
     O -- "nie" --> N
+    P --> Q["Zdarzenie OrderPaid (raz):<br/>mail do wędkarza (język konta)<br/>+ mail do łowiska (adres z „Kontaktu”)"]
+    P --> R["Ekran potwierdzenia:<br/>co kupiono, kwota, linki do konta"]
 ```
 
 ## Dla zespołu
@@ -144,10 +158,13 @@ flowchart TD
 | Powiadomienie operatora (opłacenie) | `PaymentNotifications::handle()` → `OrderFulfilment::fulfil()` → zdarzenie `OrderPaid` | ADR-037, 075 R61 |
 | Powrót wędkarza, stan zamówienia | `OrderPaymentController::status()`, `AnglerOrders::stage()` | 075 R163, 073 R104 |
 | Status płatności rezerwacji online bez zmiany ręcznej | `Reservation::manualPaymentProblem()` → `ReservationBooking::setPaymentStatus()` | 075 R64 |
+| Ekran potwierdzenia | `OrderPaymentController::status()` → `OrderConfirmation::lines()` | 078 R156 |
+| Maile o opłaconym zamówieniu | słuchacz `OrderPaidMails` (zdarzenie `OrderPaid`) → `OrderPaidMail`, `OrderSoldMail` | 078 R67–R70, R151–R154 |
+| Sprzedaż online w panelu (znacznik, filtr, 🛒) | `ReservationResource::onlineMarker()`, filtr `source`, widok kalendarza | 078 R71, R155 |
+| Anulacja i zmiana warunków przez łowisko zablokowane | `Reservation::operatorChangeProblem()` → `ReservationBooking::cancel()`/`rebook()`; `PermitSale::cancel()` → `PermitSaleProblem::OnlineCancellation` | 078 R72, R73, R150 |
 
-Maile i pełny ekran potwierdzenia — zadanie 078. Odmowa płatności, porzucenie, ponowna
-płatność i zwroty dochodzą z prawdziwym operatorem; rezygnacja z rezerwacji i z pozwolenia opłaconych online — wyłącznie
-przez łowisko.
+Odmowa płatności, porzucenie, ponowna płatność i zwroty dochodzą z prawdziwym operatorem. Do tego czasu zakupu
+opłaconego online nie anuluje ani wędkarz, ani łowisko; pełna edycja ze zmianą ceny — TODO-10.
 
 Konwencje: [`zakup-online.md`](../conventions/zakup-online.md), [`dostepnosc.md`](../conventions/dostepnosc.md) §6;
 historia w kanale `orders` ([`dziennik-zmian.md`](../conventions/dziennik-zmian.md) §6).

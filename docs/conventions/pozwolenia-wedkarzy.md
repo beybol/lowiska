@@ -143,7 +143,8 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 
 - **„Pozwolenia wędkarzy" (`ManagePermitPurchases`) w sub-nawigacji zaraz za „Wędkarzami"** — lista pozwoleń sprzedanych
   w łowisku (numer, rodzaj z sezonem, posiadacz albo dziecko z opiekunem, status z „Do kontaktu", kwota, łowisko sprzedaży
-  z liczbą łowisk zakresu), filtry statusu i rodzaju. Tabela deleguje do `PermitPurchaseResource::table()`.
+  z liczbą łowisk zakresu), filtry statusu, rodzaju i „Źródło”. Tabela deleguje do `PermitPurchaseResource::table()`.
+  Sprzedaż online (078 R71): pod statusem znacznik „🛒 online” z numerem zamówienia (`statusDescription()`).
 - **„Dodaj pozwolenie" to PEŁNA strona** (`CreatePermitPurchase`, `?fishery=`), sekcja wędkarza wspólna z formularzem
   rezerwacji (`ReservationFormSchema::newAnglerSection()` — podpowiedź istniejącego wędkarza, zadanie 052). Lista rodzajów
   = aktywne rodzaje organizacji łowiska z zakresem obejmującym łowisko; rodzaj i relacja wędkarza od klienta są wyszukiwane
@@ -159,8 +160,12 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 - **Anulacja i zwrot pozwolenia z rezerwacjami zapisanymi na nim** (064, R3): okno akcji wymienia oczekujące
   i potwierdzone rezerwacje na pozwoleniu (`PermitPurchase::reservationsNotice()`), a wiersz pozwolenia na „Do kontaktu"
   (rezygnacja linkiem) — tę samą informację. Rezerwacje **zostają** z zamrożonymi warunkami i wskazaniem pozwolenia;
-  operator anuluje je sam, jeśli trzeba. ⚠️ Anulacja **przez operatora** nie ma blokady (blokuje się wyłącznie
-  rezygnacja wędkarza, §4) i nie koliduje z ADR-027 (anulacja pozwolenia nie jest zmianą konfiguracji).
+  operator anuluje je sam, jeśli trzeba. Anulacja przez operatora nie koliduje z ADR-027 (anulacja pozwolenia nie jest
+  zmianą konfiguracji).
+- ⚠️ **Pozwolenia opłaconego online łowisko nie anuluje ani nie zwraca** (078 R72, R150): `PermitSale::cancel()` odmawia
+  (`PermitSaleProblem::OnlineCancellation`), także gdy anulacja pozwolenia opiekuna pociągnęłaby kaskadą pozwolenie
+  dziecka opłacone online. „Anuluj…” i „Zwrot…” są ukryte, wyjaśnienie w podpowiedzi statusu (`onlineLockedHint()`).
+  Poza tym anulacja przez operatora nie ma blokad z §4 (rezerwacje na pozwoleniu niczego nie blokują).
 
 ## 6. Pozwolenie w rezerwacji (zadanie 064)
 

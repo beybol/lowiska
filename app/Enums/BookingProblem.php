@@ -39,6 +39,12 @@ enum BookingProblem: string
     /** Rezygnacja wędkarza z rezerwacji opłaconej online — zablokowana w wersji demonstracyjnej (076 R142). */
     case OnlineResignation = 'online_resignation';
 
+    /**
+     * Anulacja albo zmiana warunków (termin, stanowisko, obsada, usługi, cena) rezerwacji opłaconej online — zablokowane
+     * w wersji demonstracyjnej, bo zmieniłyby kwotę już zapłaconą (078 R72, R73, R150). Uwagi zmienia `updateContact()`.
+     */
+    case OnlinePurchaseLocked = 'online_purchase_locked';
+
     public function label(): string
     {
         return match ($this) {
@@ -52,6 +58,7 @@ enum BookingProblem: string
             self::NotActive => __('The reservation is no longer active'),
             self::PaidOnline => __('This reservation was paid online — its payment status is set by the payment'),
             self::OnlineResignation => __('The reservation was paid online. To cancel it, contact the fishery.'),
+            self::OnlinePurchaseLocked => __('This reservation was paid online — it can not be cancelled and its terms can not be changed yet. Only the internal note can be edited.'),
         };
     }
 }

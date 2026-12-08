@@ -13,6 +13,9 @@ use App\Enums\PermitPurchaseStatus;
 use App\Enums\PermitSaleProblem;
 use App\Enums\ReservationSource;
 use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
+use App\Mail\OrderPaidMail;
+use App\Mail\PermitNoticeMail;
+use App\Mail\PermitRequestMail;
 use App\Models\AnglerProfile;
 use App\Models\ConsentEvent;
 use App\Models\Document;
@@ -286,8 +289,10 @@ test('the angler buys a permit: order, summary, demo payment, active permit in t
         ->and($order->fishery_angler_id)->toBe($purchase->fishery_angler_id)
         ->and($order->items()->sole()->permit_purchase_id)->toBe($purchase->id);
 
-    // Wędkarz działa sam — bez maila z prośbą o potwierdzenie.
-    Mail::assertNothingOutgoing();
+    // Wędkarz działa sam — bez maila z prośbą o potwierdzenie; wychodzi wyłącznie potwierdzenie zakupu (078 R67).
+    Mail::assertNotSent(PermitRequestMail::class);
+    Mail::assertNotSent(PermitNoticeMail::class);
+    Mail::assertSent(OrderPaidMail::class, 1);
 
     $this->actingAs($angler)->get(PortalRoutes::accountUrl('permits', 'pl'))->assertOk()->assertSee('Roczne 2026');
 

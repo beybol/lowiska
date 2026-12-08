@@ -88,7 +88,18 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063, 067. Decyzje: 
   zamówienia; operator go nie zmienia:** serwis odmawia (`BookingProblem::PaidOnline`), akcje „Płatność"
   i „Oznacz jako opłaconą" są ukryte, akcja zbiorcza takie rezerwacje pomija. Regułę niesie
   `Reservation::manualPaymentProblem()`; szczegóły rezerwacji pokazują wtedy sekcję „Zakup online" (zamówienie,
-  płatność, status) — [`zakup-online.md`](zakup-online.md) §6. Odmowa serwisu (np. rezerwacja
+  płatność, status) — [`zakup-online.md`](zakup-online.md) §6.
+- **Rezerwacji z zakupu online łowisko nie anuluje i nie zmienia jej terminu, stanowiska, obsady ani usług**
+  (078 R72, R73 — zmiana ruszyłaby zapłaconą kwotę; pełna edycja z dopłatą albo zwrotem — TODO-10). Regułę niesie
+  `Reservation::operatorChangeProblem()` dla `ReservationBooking::cancel()` / `rebook()` (odmowa
+  `BookingProblem::OnlinePurchaseLocked`) i dla widoczności akcji: „Anuluj…” i „Pełna edycja” są ukryte, `EditReservation`
+  daje 404, a „Szybka edycja” zamienia się w „Notatka wewnętrzna” (`ReservationActions::updateNote()` → `updateContact()`
+  z kontaktem relacji bez zmian). Zamiast przycisków — wyjaśnienie w sekcji „Zakup online” szczegółów i w popoverze
+  kalendarza. Akcja zbiorcza anulacji takie rezerwacje pomija (odmowa serwisu). Na ekranie kolizji (§4) decyzja
+  „anuluj” zostawia rezerwację online jako wyjątek (`ConfigurationCollisionService::decisionFor()`).
+- **Sprzedaż online na liście** (078 R71, R155): znacznik „🛒 online” z numerem zamówienia pod płatnością w kolumnie
+  statusu (`ReservationResource::onlineMarker()` — bez nowej kolumny), filtr „Źródło” (`ReservationSource::options()`);
+  numer zamówienia z pozycji, `orderItem.order…` w `ReservationResource::eagerLoads()`. Odmowa serwisu (np. rezerwacja
   anulowana w międzyczasie) daje komunikat odmowy, nigdy „Zapisano".
 - **Anulacja pobytu w toku** wymaga zaznaczenia potwierdzenia w modalu (walidacja `accepted`); akcja
   zbiorcza takie pobyty pomija. Zwrot: z warunków albo wyjątek z powodem. Po anulacji mail do wędkarza
@@ -229,6 +240,8 @@ popover nad albo pod wierszem, oferta w pustych dobach), obowiązuje ten plik.
   własnej reguły kolizji): bez kolizji zapisuje blokadę jednego stanowiska (`AvailabilityBlockWriter`), przy
   kolizji przechodzi na ekran decyzji E (§4). Klik w pasek blokady: powód, okres, „Edytuj blokadę",
   „Usuń blokadę…" (polityka blokady).
+- **Rezerwacja z zakupu online ma 🛒 przed nazwiskiem na pasku** (078 R71, `data-bar-online`, wpis w legendzie),
+  a popover — wiersz „Źródło” z numerem zamówienia i wyjaśnienie zamiast akcji anulacji i pełnej edycji.
 - **Blokada zakupu online (zadanie 074) to osobny pasek** — `ReservationCalendarHold` w `ReservationCalendarRow::$holds`,
   z jednego zapytania na siatkę (`ReservationCalendar::holds()`): żółty, kreskowany, „Zakup online w toku · do gg:mm”
   i numer zamówienia; wpis w legendzie tylko wtedy, gdy taki pasek jest widoczny. Klik otwiera **natywny popover HTML**

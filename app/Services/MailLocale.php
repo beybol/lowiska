@@ -20,6 +20,15 @@ final class MailLocale
     {
         $user = $angler?->status === AnglerLinkStatus::Linked ? $angler->user : null;
 
-        return $user instanceof User ? ($user->preferredLocale() ?? PortalRoutes::DEFAULT_LOCALE) : PortalRoutes::DEFAULT_LOCALE;
+        return self::forUser($user);
+    }
+
+    /**
+     * Język konta odbiorcy — maile wysyłane wprost do KONTA (potwierdzenie zakupu online, zadanie 078, R153); konto bez
+     * wybranego języka albo brak konta → język domyślny portalu.
+     */
+    public static function forUser(?User $user): string
+    {
+        return $user?->preferredLocale() ?? PortalRoutes::DEFAULT_LOCALE;
     }
 }

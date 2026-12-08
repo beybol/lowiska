@@ -8,6 +8,7 @@ use App\Enums\PaymentStatus;
 use App\Filament\Resources\ReservationResource;
 use App\Models\Fishery;
 use App\Models\Reservation;
+use App\Services\AnglerDetails;
 use App\Services\Booking\BookingOutcome;
 use App\Services\Booking\CancellationRequest;
 use App\Services\Booking\ReservationBooking;
@@ -58,15 +59,20 @@ final class ReservationActions
     public static function quickEdit(): Action
     {
         return Action::make('quickEditReservation')
-            ->label(__('Quick edit'))
+            // Rezerwacja opłacona online: w wersji demonstracyjnej łowisko zmienia wyłącznie uwagi (078 R73, R150).
+            ->label(fn (Reservation $record): string => $record->isOnlinePurchase() ? __('Internal note') : __('Quick edit'))
             ->icon('heroicon-m-pencil')
             ->modalHeading(fn (Reservation $record): string => __('Edit reservation').' #'.$record->getKey())
             ->modalDescription(fn (Reservation $record): string => ($record->position->name ?? '').' · '.$record->stayLabel())
             ->modalWidth('lg')
             ->visible(fn (Reservation $record): bool => $record->isActive() && Gate::allows('update', $record))
-            ->fillForm(fn (Reservation $record): array => ReservationFormSchema::quickState($record))
-            ->schema(fn (Reservation $record): array => ReservationFormSchema::quick(fn (): ?Fishery => $record->fishery, $record))
-            ->extraModalFooterActions(fn (Reservation $record): array => [
+            ->fillForm(fn (Reservation $record): array => $record->isOnlinePurchase()
+                ? ['internal_note' => $record->internal_note]
+                : ReservationFormSchema::quickState($record))
+            ->schema(fn (Reservation $record): array => $record->isOnlinePurchase()
+                ? self::noteSchema()
+                : ReservationFormSchema::quick(fn (): ?Fishery => $record->fishery, $record))
+            ->extraModalFooterActions(fn (Reservation $record): array => $record->isOnlinePurchase() ? [] : [
                 Action::make('openFullEdit')
                     ->label(__('Full edit →'))
                     ->color('gray')
@@ -74,7 +80,9 @@ final class ReservationActions
             ])
             ->action(function (Reservation $record, array $data, Action $action): void {
                 Gate::authorize('update', $record);
-                $outcome = ReservationFormSubmission::update($record, $data);
+                $outcome = $record->isOnlinePurchase()
+                    ? self::updateNote($record, $data['internal_note'] ?? null)
+                    : ReservationFormSubmission::update($record, $data);
 
                 if (! $outcome->succeeded) {
                     Notification::make()->danger()->title(__('The reservation was not changed'))->body($outcome->message())->send();
@@ -91,8 +99,39 @@ final class ReservationActions
             ->label(__('Full edit'))
             ->icon('heroicon-m-pencil-square')
             ->color('gray')
-            ->visible(fn (Reservation $record): bool => $record->isActive() && Gate::allows('update', $record))
+            // Rezerwacja opłacona online — termin, stanowisko, obsada i usługi zablokowane (078 R73); `rebook()` i tak odmawia.
+            ->visible(fn (Reservation $record): bool => $record->operatorChangeProblem() === null && Gate::allows('update', $record))
             ->url(fn (Reservation $record): string => ReservationResource::getUrl('edit', ['record' => $record]));
+    }
+
+    /**
+     * Uwagi rezerwacji opłaconej online — jedyne, co łowisko w niej zmienia (078 R73). Zapis przez `updateContact()`
+     * z kontaktem relacji bez zmian: dane relacji połączonej z kontem i tak należą do wędkarza (ADR-024).
+     */
+    public static function updateNote(Reservation $record, ?string $note): BookingOutcome
+    {
+        $record->loadMissing('angler');
+        $angler = $record->angler;
+
+        return (new ReservationBooking)->updateContact($record, new AnglerDetails(
+            name: (string) ($angler->given_name ?? ''),
+            email: $angler?->given_email,
+            phone: $angler?->given_phone,
+        ), $note, auth()->user());
+    }
+
+    /**
+     * @return array<int, Textarea>
+     */
+    private static function noteSchema(): array
+    {
+        return [
+            Textarea::make('internal_note')
+                ->label(__('Internal note'))
+                ->helperText(__('Paid online — the term, position, party and services can not be changed yet.'))
+                ->rows(3)
+                ->maxLength(2000),
+        ];
     }
 
     public static function confirm(): Action
@@ -184,7 +223,8 @@ final class ReservationActions
             ->modalSubmitActionLabel(fn (Reservation $record): string => $record->isInProgress()
                 ? __('Yes, cancel the ongoing reservation')
                 : __('Cancel the reservation'))
-            ->visible(fn (Reservation $record): bool => $record->isActive() && Gate::allows('update', $record))
+            // Rezerwacji opłaconej online łowisko nie anuluje (078 R72) — wyjaśnienie w szczegółach; serwis i tak odmawia.
+            ->visible(fn (Reservation $record): bool => $record->operatorChangeProblem() === null && Gate::allows('update', $record))
             ->fillForm(['refund' => 'terms'])
             ->schema(fn (Reservation $record): array => self::cancelSchema($record))
             ->action(function (Reservation $record, array $data, Action $action): void {

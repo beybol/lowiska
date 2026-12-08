@@ -7,13 +7,13 @@ płatności (`app/Models/Payment.php`, `app/Models/PaymentEvent.php`, `app/Servi
 `OrderPaymentController`, `config/payments.php`, `resources/views/portal/order/**`), podsumowanie i zakup pozwolenia
 w portalu (`OrderCheckout`, `OrderSummary`, `OrderSummaryController`, `PermitPurchaseController`,
 `Orders/Fulfilment/**`), konfigurator rezerwacji (`StayPurchaseController`, `StayConfigurator`, `StayConfiguration`,
-`StayPurchaseState`)
+`StayPurchaseState`), potwierdzenie zakupu (`OrderConfirmation`, `OrderPaidMails`, `OrderPaidMail`, `OrderSoldMail`)
 oraz w każdym miejscu, które czyta zajętość stanowiska, stan usług albo limit sprzedaży pozwoleń.
 
 Zajętość i jedyna ścieżka zapisu rezerwacji — [`dostepnosc.md`](dostepnosc.md) §6. Sprzedaż pozwoleń —
 [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §2. Opis procesu — [`docs/processes/07-zakup-online.md`](../processes/07-zakup-online.md).
 
-Zadania źródłowe: 073 (makieta ścieżki zakupu), 074, 075 (płatność), 077 (podsumowanie, zakup pozwolenia), 076 (rezerwacja przez wędkarza). Decyzje:
+Zadania źródłowe: 073 (makieta ścieżki zakupu), 074, 075 (płatność), 077 (podsumowanie, zakup pozwolenia), 076 (rezerwacja przez wędkarza), 078 (potwierdzenie zakupu). Decyzje:
 [ADR-036](../adr/ADR-036-zamowienie-blokada-i-realizacja.md) (blokada w tabelach zajętości, opcja A + R1),
 [ADR-037](../adr/ADR-037-kontrakt-operatora-platnosci.md) (kontrakt operatora płatności, opcja A), ADR-025 (sloty),
 ADR-026 (zamrożenie warunków).
@@ -144,7 +144,8 @@ ADR-026 (zamrożenie warunków).
 - **Spóźniona płatność** (R117) — po terminie blokady albo dla zamówienia `expired`/`abandoned`: `StayHold::retake()`
   i `PermitSalesCount` sprawdzają pod blokadami, czy zasoby są nadal wolne; wolne → realizacja jak zwykle, zajęte →
   `failed` (`OrderProblem::ResourcesTaken`). Zwrot pieniędzy nie należy do tej warstwy.
-- **Maile i inne skutki poza bazą wysyła wołający po zatwierdzeniu transakcji**, nie realizator.
+- **Maile i inne skutki poza bazą wysyła wołający po zatwierdzeniu transakcji**, nie realizator — słuchacz zdarzenia
+  `OrderPaid` (§9).
 
 ## 5. Panele i dziennik
 
@@ -185,7 +186,7 @@ ADR-026 (zamrożenie warunków).
   wywołanie zwraca rozpoczętą płatność (klucz idempotencji `payments.idempotency_key`); ponownej płatności w wersji
   demonstracyjnej nie ma. Trasa: `POST /pl/zamowienie/{numer}/platnosc` (`OrderPaymentController::start`).
 - **Skutki poza bazą po opłaceniu — zdarzenie `App\Events\OrderPaid`**, rozgłaszane raz, po zatwierdzeniu realizacji,
-  nigdy przy powtórzonym powiadomieniu i nigdy dla zamówienia nieudanego. Maile o zakupie podpinają się tutaj.
+  nigdy przy powtórzonym powiadomieniu i nigdy dla zamówienia nieudanego. Maile o zakupie podpinają się tutaj (§9).
 - **Który sterownik działa — wyłącznie `PaymentDrivers`** (`config('payments.driver')`, zmienna `PAYMENTS_DRIVER`):
   pusta wartość poza produkcją = tryb demonstracyjny (atrapa `fake`), pusta wartość przy `APP_ENV=production` =
   płatności wyłączone (zakup online niedostępny). ⚠️ **Atrapa nigdy na produkcji — dwie warstwy naraz:** bramka startu
@@ -261,3 +262,25 @@ ADR-026 (zamrożenie warunków).
 - **Wejście i powroty:** przycisk „Rezerwuj" w kalendarzu daje `OnlineSale::stayUrl()` (bez zakupu online przycisku
   nie ma); „Zmień wybór" i „Sprawdź termin ponownie" dla zamówienia z rezerwacją wracają do konfiguratora ze stanem
   odtworzonym z pozycji (`OrderSummary::configuratorState()`). Adresy: [`strona-publiczna.md`](strona-publiczna.md) §12.
+
+## 9. Potwierdzenie zakupu (zadanie 078)
+
+- **Treść potwierdzenia ma jeden dom — `Orders\OrderConfirmation`** (ekran potwierdzenia, mail do wędkarza, mail do
+  łowiska): pozycje z `OrderSummary::lines()` bez rozbicia na doby (R70) plus numer i stan tego, co powstało przy
+  realizacji, zasady zwrotu z `OrderSummary::refundRules()` (brzmienie z chwili zakupu), wersje dokumentów z
+  `orders.documents` przez `PortalRoutes::documentUrl()` z datą wersji (R154). Wołający ładuje
+  `OrderConfirmation::RELATIONS` z góry (R155).
+- **Maile wysyła wyłącznie słuchacz `Orders\OrderPaidMails`** zdarzenia `OrderPaid`, rejestrowany jawnie w
+  `AppServiceProvider` (poza `app/Listeners`, żeby wykrywanie słuchaczy nie zarejestrowało go drugi raz). Wychodzą
+  **raz** — z przejścia zamówienia na `paid` (R151); powtórzone powiadomienie i powrót klienta ich nie wywołują, więc
+  nie ma znacznika wysłania. Synchronicznie (bez kolejki w demo); błąd wysyłki to `report()`, bez cofania realizacji.
+  ⚠️ Nie wysyłaj maili zakupu z realizatora, z kontrolera powrotu ani z `PaymentNotifications`.
+- **Do wędkarza — `OrderPaidMail`** (jeden na zamówienie, R67): adres i język KONTA (`MailLocale::forUser()`, R153),
+  wiadomość od łowiska (stopka z kontaktem), bez załączników i bez znacznika „symulowana” (075 R63).
+- **Do łowiska — `OrderSoldMail`** (R68, R69): adres z sekcji „Kontakt” (`fisheries.email`), brak adresu = tylko panel;
+  wiadomość OD portalu, język domyślny portalu; link do szczegółów rezerwacji albo do „Pozwoleń wędkarzy” w panelu.
+- **Maile zakupu nie podlegają limitom próśb** `AnglerLinking::recordSend()` i ich nie zużywają (R152).
+- **Łowisko nie anuluje zakupu online i nie zmienia jego warunków** (R72, R73, R150) — reguły w ścieżkach zapisu:
+  `Reservation::operatorChangeProblem()` (`ReservationBooking::cancel()` / `rebook()`, `BookingProblem::OnlinePurchaseLocked`)
+  i `PermitSale::cancel()` (`PermitSaleProblem::OnlineCancellation`, także kaskadą z pozwolenia opiekuna). Uwagi zmienia
+  `updateContact()`. Ekrany: [`rezerwacje.md`](rezerwacje.md) §1, [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §5.

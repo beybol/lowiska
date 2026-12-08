@@ -4,11 +4,15 @@ namespace App\Mail;
 
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\PermitPurchase;
 use App\Models\Position;
 use App\Models\Reservation;
 use App\Models\ReservationTerms;
+use App\Models\User;
 use Closure;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 /**
  * Rejestr podglądu wiadomości z danymi przykładowymi (zadanie 040) — trasa `/dev/mail-preview`.
@@ -62,7 +66,48 @@ final class MailPreviews
             ReservationCancelledMail::key() => fn (): PortalMailable => new ReservationCancelledMail(self::sampleReservation(
                 ['status' => 'cancelled', 'cancel_reason' => 'fishery_decision', 'cancel_message' => "Awaria pomostu na stanowisku.\nPrzepraszamy za kłopot."],
             )),
+            OrderPaidMail::key() => fn (): PortalMailable => new OrderPaidMail(self::sampleOrder()),
+            OrderSoldMail::key() => fn (): PortalMailable => new OrderSoldMail(self::sampleOrder(), url('/owner/fisheries/preview/reservations')),
         ];
+    }
+
+    /**
+     * Opłacone zamówienie przykładowe w pamięci (zadanie 078) — rezerwacja i pozwolenie, oba już zrealizowane.
+     */
+    public static function sampleOrder(): Order
+    {
+        $reservation = self::sampleReservation(['source' => 'online', 'payment_status' => 'paid'])->forceFill(['id' => 4182]);
+        $permit = self::samplePermit(['source' => 'online', 'number' => '2027/0241', 'permit_name' => '2 jeziora']);
+
+        $stay = new OrderItem([
+            'kind' => 'reservation',
+            'first_night_on' => '2026-07-10',
+            'nights' => 2,
+            'starts_at' => '2026-07-10 13:00:00',
+            'ends_at' => '2026-07-12 13:00:00',
+            'amount_cents' => 10000,
+            'snapshot' => ['terms' => [
+                'position_snapshot' => ['name' => 'Stanowisko 11'],
+                'anglers' => 1,
+                'refund_policy' => [['days' => 14, 'percent' => 100], ['days' => 7, 'percent' => 50]],
+            ]],
+        ]);
+        $stay->setRelation('reservation', $reservation);
+
+        $permitItem = new OrderItem([
+            'kind' => 'permit',
+            'amount_cents' => 45000,
+            'snapshot' => ['permit_name' => '2 jeziora', 'valid_from' => '2027-01-01', 'valid_to' => '2027-12-31'],
+        ]);
+        $permitItem->setRelation('permitPurchase', $permit);
+
+        $order = new Order(['number' => '2027/K7Q2XM', 'status' => 'paid', 'currency' => 'PLN', 'total_cents' => 55000, 'documents' => []]);
+        $order->setRelation('fishery', $reservation->fishery);
+        $order->setRelation('user', new User(['name' => 'Tomasz Nowak', 'email' => 'tomasz.nowak@example.com', 'phone' => '+48 601 222 333']));
+        $order->setRelation('angler', $reservation->angler);
+        $order->setRelation('items', new EloquentCollection([$stay, $permitItem]));
+
+        return $order;
     }
 
     /**

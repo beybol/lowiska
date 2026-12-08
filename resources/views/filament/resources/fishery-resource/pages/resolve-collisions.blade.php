@@ -47,12 +47,18 @@
                             </td>
                             <td class="px-2 py-2">{{ $reservation->stayLabel() }}</td>
                             <td class="px-2 py-2">{{ $reservation->position?->name }}</td>
-                            <td class="px-2 py-2">{{ $reservation->payment_status->label() }}</td>
+                            <td class="px-2 py-2">
+                                {{ $reservation->payment_status->label() }}
+                                @if ($reservation->isOnlinePurchase())
+                                    {{-- 078 R72: rezerwacji opłaconej online łowisko nie anuluje — zostaje jako wyjątek. --}}
+                                    <div class="text-xs opacity-70" data-collision-online>🛒 {{ __('Paid online — it can not be cancelled and will be kept.') }}</div>
+                                @endif
+                            </td>
                             @if ($change->kind->requiresDecision())
                                 <td class="px-2 py-2">
                                     @foreach ($decisions as $decision)
                                         <label class="flex items-center gap-1.5">
-                                            <input type="radio" wire:model.live="decisions.{{ $reservation->id }}" value="{{ $decision->value }}">
+                                            <input type="radio" wire:model.live="decisions.{{ $reservation->id }}" value="{{ $decision->value }}" @disabled($decision === \App\Enums\CollisionDecision::Cancel && $reservation->isOnlinePurchase())>
                                             {{ $decision->label() }}
                                         </label>
                                     @endforeach

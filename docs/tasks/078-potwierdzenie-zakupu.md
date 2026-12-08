@@ -91,6 +91,43 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
 - **R156 — ekran potwierdzenia** rozbudowuje minimalną stronę stanu zamówienia z 075; „płatność w toku” tylko tam
   (073 R104); brak tej pozycji w „Moich rezerwacjach” (073 R100).
 
+Decyzje implementacyjne (08.12.2026) — do potwierdzenia przez autora:
+
+- **R235 — znacznik „online” bez nowej kolumny (decyzja implementacyjna — do potwierdzenia):** na liście rezerwacji
+  „🛒 online · numer zamówienia” stoi pod płatnością w kolumnie statusu, na liście pozwoleń — pod statusem (konwencja
+  „nie dokładaj kolumn — łącz w komórki”, `rezerwacje.md` §1). Filtr „Źródło” ma wszystkie trzy źródła (łowisko, admin,
+  online). Wyjaśnienie braku „Anuluj”/„Zwrot” przy pozwoleniu — podpowiedź (tooltip) na statusie, bo pozwolenie nie ma
+  strony szczegółów.
+- **R236 — „tylko uwagi” w panelu (decyzja implementacyjna — do potwierdzenia):** dla rezerwacji online „Szybka edycja”
+  staje się „Notatka wewnętrzna” (sam modal z notatką, zapis przez `updateContact()` z kontaktem relacji bez zmian);
+  „Pełna edycja” i „Anuluj…” są ukryte, a `EditReservation` daje 404. Wyjaśnienie: sekcja „Zakup online” szczegółów
+  i popover kalendarza. Kalendarz nie dostał nowej akcji (`ManageCalendar` ponad progiem złożoności).
+- **R237 — kolizja konfiguracji a rezerwacja online (decyzja implementacyjna — do potwierdzenia):** decyzja „anuluj”
+  (także z „Zastosuj do wszystkich”) dla rezerwacji opłaconej online zapisuje się jako „zostaw” z jawnym wyjątkiem
+  w warunkach; na ekranie decyzji opcja „anuluj” jest dla niej wyłączona z dopiskiem. Bez tego odmowa `cancel()`
+  zostawiłaby rezerwację na zablokowanym terminie bez wpisu wyjątku.
+- **R238 — kaskada z pozwolenia opiekuna (decyzja implementacyjna — do potwierdzenia):** anulacja albo zwrot (także
+  rezygnacja wędkarza) pozwolenia opiekuna, która pociągnęłaby pozwolenie dziecka opłacone online, jest odmową
+  `PermitSaleProblem::OnlineCancellation` — inaczej kaskada obchodziłaby R72.
+- **R239 — słuchacz i adresat (decyzja implementacyjna — do potwierdzenia):** słuchacz `Orders\OrderPaidMails` jest
+  rejestrowany jawnie w `AppServiceProvider` (poza `app/Listeners` — automatyczne wykrywanie nie zarejestruje go drugi
+  raz). Mail do wędkarza idzie na adres KONTA, które złożyło zamówienie, jako wiadomość od łowiska (stopka z kontaktem
+  łowiska). Mail do łowiska prowadzi do szczegółów rezerwacji w panelu, a dla zamówienia z samymi pozwoleniami — do
+  „Pozwoleń wędkarzy”.
+- **R240 — link do wersji dokumentu (decyzja implementacyjna — do potwierdzenia):** `PortalRoutes::documentUrl()`
+  prowadzi do zakładki „Dokumenty” łowiska (albo strony dokumentu Fisherya), nie do konkretnej wersji — mail podaje więc
+  link i datę wersji z zamówienia („wersja z 01.01.2027”), jak szczegóły rezerwacji w koncie. Adres trwały konkretnej
+  wersji to osobna zmiana portalu.
+- **R241 — ekran potwierdzenia (decyzja implementacyjna — do potwierdzenia):** nagłówek „{Stanowisko} jest Twoje” dla
+  zamówienia z rezerwacją, „Dziękujemy — zamówienie opłacone” dla samych pozwoleń; pod nim „Opłacone {kwota}.
+  Potwierdzenie wysłaliśmy na {adres konta}.”; oba linki („Moje rezerwacje”, „Moje pozwolenia”) zawsze, jak w makiecie.
+- **R242 — zasada zwrotu pozwolenia w mailu (decyzja implementacyjna — do potwierdzenia):** mail powtarza brzmienie
+  z podsumowania (077: „pozwolenie opłacone online może anulować wyłącznie łowisko, przed rozpoczęciem ważności”), choć
+  w demo panel łowiska tej anulacji nie wykona (R72) — to zasada umowy, nie funkcja panelu; zmiana brzmienia to decyzja
+  autora.
+- **R243 — dwa nowe komponenty maili (decyzja implementacyjna — do potwierdzenia):** `x-mail.lines` (pozycje z kwotami
+  i sumą) i `x-mail.link` (odnośnik w treści) — style tylko w komponentach (`integracje.md` §2).
+
 ## Powiązane ADR-y
 
 - [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)

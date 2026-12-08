@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w `app/Services/CSOService.php`, `app/Rules/IbanValidation.php`, `app/Services/AnglerPhotos.php`,
 `app/Services/SharedFormComponents.php`, `app/Mail/**`, `resources/views/emails/**` i `resources/views/components/mail/**`.
 
-Zadania źródłowe: 001, 012, 013, 040, 066, 072.
+Zadania źródłowe: 001, 012, 013, 040, 066, 072, 078.
 
 ⚠️ **Granica między integracją a formularzem.** `CSOService` odpytuje rejestr GUS i **nie zna
 Filamenta**. `SharedFormComponents::fetchDataFromCSO()` jest klejem formularza: przyjmuje
@@ -87,11 +87,15 @@ class ReservationCancelledMail extends PortalMailable
 </x-mail.layout>
 ```
 
-- **Wiadomość OD portalu DO łowiska** (dziś jedna: „To nie moje” — `AnglerLinkRejectedMail`, zadanie 067) nie przekazuje
+- **Wiadomość OD portalu DO łowiska** („To nie moje” — `AnglerLinkRejectedMail`, zadanie 067; „Nowa sprzedaż online” —
+  `OrderSoldMail`, zadanie 078) nie przekazuje
   łowiska do layoutu (`parent::__construct(null, …)`): ramka „Wiadomość od łowiska” i stopka „kontakt do łowiska” są dla
   wędkarza. Nazwa łowiska idzie w treści i temacie. Adresat — e-mail z sekcji „Kontakt” łowiska (`fisheries.email`);
   brak adresu = brak maila (stan i tak widać w panelu), błąd wysyłki tylko `report()`, bez cofania zapisu. Język —
   domyślny portalu (adresat nie ma konta z językiem). Link do panelu — `FisheryResource::getUrl(…, panel: 'owner')`.
+
+- **Pozycje zamówienia z kwotami** — komponent `x-mail.lines`; odnośnik w treści — `x-mail.link` (kolor z `MailTheme`).
+  Maile zakupu online (`OrderPaidMail`, `OrderSoldMail`) — [`zakup-online.md`](zakup-online.md) §9.
 
 ⚠️ **Nie nazywaj danych widoku maila `$message`.** Laravel wstrzykuje pod tą nazwą obiekt
 `Illuminate\Mail\Message` i nadpisuje nią zmienną z `viewData()` — widok dostaje obiekt zamiast tekstu
@@ -110,6 +114,8 @@ Zadanie źródłowe: 066 (R4).
   → język domyślny portalu, bo języka takiego odbiorcy nie znamy, a dane wpisuje operator pracujący we własnym
   języku. Ten sam język mają linki w wiadomości (strony pod tokenem). Nie przekazuj `PortalRoutes::DEFAULT_LOCALE`
   wprost w nowym miejscu wysyłki do wędkarza.
+- **Mail wysyłany wprost do KONTA** (potwierdzenie zakupu online, zadanie 078) bierze język z
+  `MailLocale::forUser()` — ta sama reguła: język konta, bez wyboru → domyślny portalu.
 - Język konta zmienia wyłącznie profil (portal albo panel). Język interfejsu paneli to osobny przełącznik.
 
 ## 4. Zdjęcia wędkarzy — prywatny magazyn (zadanie 072)

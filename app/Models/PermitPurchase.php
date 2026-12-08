@@ -261,6 +261,12 @@ class PermitPurchase extends Model
         return $this->status->isLive();
     }
 
+    /** Pozwolenie z zakupu online (zadanie 077) — anulacji i zwrotu w wersji demonstracyjnej nie ma (078 R72). */
+    public function isOnlinePurchase(): bool
+    {
+        return $this->source === ReservationSource::Online;
+    }
+
     public function needsContact(): bool
     {
         return $this->needs_contact_at !== null && $this->contacted_at === null;

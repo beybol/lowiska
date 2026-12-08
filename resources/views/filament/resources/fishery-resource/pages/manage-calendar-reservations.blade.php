@@ -332,6 +332,8 @@
                                             >
                                                 <span class="flex min-w-0 items-center gap-1 overflow-hidden font-semibold" style="{{ $shape['name'] }}">
                                                     @if ($bar->startsBefore)<span class="shrink-0" aria-label="{{ __('started earlier') }}">◀</span>@endif
+                                                    {{-- Sprzedaż online (078 R71): koszyk przed nazwiskiem. --}}
+                                                    @if ($reservation->isOnlinePurchase())<span class="shrink-0" data-bar-online title="{{ __('Bought online') }}" aria-label="{{ __('Bought online') }}">🛒</span>@endif
                                                     @if ($reservation->needsContact())<span class="shrink-0 rounded bg-white px-1 text-[10px] font-bold text-red-600" aria-label="{{ __('To contact') }}">☎</span>@endif
                                                     @if ($bar->kind === 'pending')<x-filament::icon icon="heroicon-m-clock" class="h-3.5 w-3.5 shrink-0" />@endif
                                                     {{-- Wyjątek od dzisiejszej konfiguracji (044: „zostaw" przy blokadzie/wycofaniu, reguły sprzedaży). --}}
@@ -524,7 +526,15 @@
                                 @if (blank($contact['email'] ?? null))
                                     <dt class="text-gray-500">{{ __('Contact') }}</dt><dd>{{ __('phone only') }}</dd>
                                 @endif
+                                @if ($selected->isOnlinePurchase())
+                                    {{-- 078 R71, R155: numer zamówienia z pozycji (popover ładuje `orderItem.order` z rekordem). --}}
+                                    <dt class="text-gray-500">{{ __('Source') }}</dt><dd data-popover-online>{{ \App\Filament\Resources\ReservationResource::onlineMarker($selected) }}</dd>
+                                @endif
                             </dl>
+                            @if ($selected->isActive() && $selected->isOnlinePurchase())
+                                {{-- 078 R72, R73: zamiast ukrytych „Anuluj" i „Pełna edycja". --}}
+                                <p class="mt-2 rounded-md bg-gray-50 px-2 py-1.5 text-xs text-gray-500 dark:bg-white/5" data-popover-online-locked>{{ __('Paid online — it can not be cancelled or moved yet. Only the internal note can be edited.') }}</p>
+                            @endif
                             <div class="mt-3 flex flex-wrap gap-2">
                                 <x-filament::button size="sm" color="gray" tag="a" :href="\App\Filament\Resources\ReservationResource::getUrl('view', ['record' => $selected])">{{ __('View') }}</x-filament::button>
                                 {{ ($this->quickEditReservationAction)(['reservation' => $selected->id]) }}
@@ -563,6 +573,7 @@
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded bg-amber-100 dark:bg-amber-500/20"></span>{{ __('Weekend') }}</span>
                 <span>{{ __('Grey figures — price of a stay starting that night') }}</span>
                 <span>☎ {{ __('To contact') }}</span>
+                <span>🛒 {{ __('Bought online') }}</span>
                 <span>◀ {{ __('started earlier') }}</span>
             </div>
         </div>

@@ -86,8 +86,9 @@ final class ReservationBooking
             $this->lockPositions([(int) $request->position->getKey(), (int) $current->position_id]);
             $locked = Reservation::query()->with(['terms', 'angler'])->whereKey($reservation->getKey())->lockForUpdate()->firstOrFail();
 
-            if (! $locked->isActive() || (int) $locked->position_id !== (int) $current->position_id) {
-                $this->refuseWith(BookingOutcome::problem(BookingProblem::NotActive));
+            // Rezerwacja opłacona online — termin, stanowisko, obsada i usługi zablokowane (078 R73, R150).
+            if ($locked->operatorChangeProblem() !== null || (int) $locked->position_id !== (int) $current->position_id) {
+                $this->refuseWith(BookingOutcome::problem($locked->operatorChangeProblem() ?? BookingProblem::NotActive));
             }
 
             if ((int) $request->position->fishery_id !== (int) $locked->fishery_id) {
@@ -170,8 +171,11 @@ final class ReservationBooking
         return $this->attempt(function () use ($reservation, $request): Reservation {
             $locked = Reservation::query()->whereKey($reservation->getKey())->lockForUpdate()->firstOrFail();
 
-            if (! $locked->isActive()) {
-                $this->refuseWith(BookingOutcome::problem(BookingProblem::NotActive));
+            // Rezerwacji opłaconej online w wersji demonstracyjnej nie anuluje nikt — także łowisko (078 R72, R150).
+            $problem = $locked->operatorChangeProblem();
+
+            if ($problem !== null) {
+                $this->refuseWith(BookingOutcome::problem($problem));
             }
 
             $now = CarbonImmutable::now();

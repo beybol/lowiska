@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\AnglerLinkStatus;
+use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Filament\Resources\ReservationResource\Pages\CreateReservation;
 use App\Filament\Resources\ReservationResource\Pages\EditReservation;
@@ -10,6 +11,7 @@ use App\Filament\Resources\ReservationResource\Pages\ListReservations;
 use App\Filament\Resources\ReservationResource\Pages\ViewReservation;
 use App\Filament\Resources\ReservationResource\ReservationActions;
 use App\Models\FisheryAngler;
+use App\Models\PermitPurchase;
 use App\Models\Reservation;
 use App\Services\AmountFormatter;
 use App\Services\FisheryAccess;
@@ -95,7 +97,11 @@ class ReservationResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn (ReservationStatus $state, Reservation $record): string => self::statusLabel($record))
                     ->color(fn (ReservationStatus $state): string => self::statusColor($state))
-                    ->description(fn (Reservation $record): string => __('Payment').': '.$record->payment_status->label()),
+                    // Sprzedaż online (078 R71, R155): znacznik i numer zamówienia pod płatnością — bez nowej kolumny (§1).
+                    ->description(fn (Reservation $record): string => implode(' · ', array_filter([
+                        __('Payment').': '.$record->payment_status->label(),
+                        self::onlineMarker($record),
+                    ]))),
                 TextColumn::make('terms.total_cents')
                     ->label(__('Amount'))
                     ->formatStateUsing(fn (?int $state, Reservation $record): ?string => $state === null
@@ -115,6 +121,10 @@ class ReservationResource extends Resource
                     ->label(__('Permit holder'))
                     ->toggle()
                     ->query(fn (Builder $query): Builder => $query->whereNotNull('permit_purchase_id')),
+                // Sprzedaż online (078 R71).
+                SelectFilter::make('source')
+                    ->label(__('Source'))
+                    ->options(ReservationSource::options()),
             ])
             ->recordActions([RowActions::menu([
                 Action::make('view')
@@ -140,6 +150,19 @@ class ReservationResource extends Resource
         }
 
         return $record->status->label();
+    }
+
+    /**
+     * „🛒 online · 2027/K7Q2XM" — znacznik sprzedaży online na listach rezerwacji i pozwoleń (078 R71) z numerem
+     * zamówienia z pozycji (R155; listy ładują `orderItem.order` z góry). `null` — wpis łowiska albo admina.
+     */
+    public static function onlineMarker(Reservation|PermitPurchase $record): ?string
+    {
+        if (! $record->isOnlinePurchase()) {
+            return null;
+        }
+
+        return implode(' ', array_filter(['🛒 '.mb_strtolower(ReservationSource::Online->label()), $record->orderItem?->order?->number]));
     }
 
     public static function statusColor(ReservationStatus $status): string
@@ -182,6 +205,7 @@ class ReservationResource extends Resource
      */
     public static function eagerLoads(): array
     {
-        return ['fishery', 'position', 'angler.user', 'terms', 'creator'];
+        // `orderItem.order…` — znacznik i sekcja „Zakup online" (078 R155, 075 R205).
+        return ['fishery', 'position', 'angler.user', 'terms', 'creator', 'orderItem.order.payments', 'orderItem.order.fishery'];
     }
 }

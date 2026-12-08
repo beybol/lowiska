@@ -68,7 +68,8 @@ final class PermitPurchaseActions
             ->modalHeading(__('Cancel the permit'))
             ->modalDescription(fn (PermitPurchase $record): string => self::withReservations(__('Use it when the angler has not paid. If the payment was returned, use "Refund" instead.'), $record))
             ->modalSubmitActionLabel(__('Cancel the permit'))
-            ->visible(fn (PermitPurchase $record): bool => $record->isLive() && $record->beforeValidity() && Gate::allows('update', $record))
+            // Pozwolenia opłaconego online łowisko nie anuluje (078 R72) — wyjaśnienie w podpowiedzi statusu; serwis i tak odmawia.
+            ->visible(fn (PermitPurchase $record): bool => $record->isLive() && $record->beforeValidity() && ! $record->isOnlinePurchase() && Gate::allows('update', $record))
             ->schema([self::messageField()])
             ->action(fn (PermitPurchase $record, array $data) => self::withdraw($record, PermitPurchaseStatus::Cancelled, $data));
     }
@@ -87,6 +88,7 @@ final class PermitPurchaseActions
             ->modalDescription(fn (PermitPurchase $record): string => self::withReservations(__('The payment is returned outside the system. The permit stops being valid.'), $record))
             ->modalSubmitActionLabel(__('Mark as refunded'))
             ->visible(fn (PermitPurchase $record): bool => (($record->isLive() && $record->beforeValidity()) || $record->status === PermitPurchaseStatus::Cancelled)
+                && ! $record->isOnlinePurchase()
                 && Gate::allows('update', $record))
             ->schema([self::messageField()])
             ->action(fn (PermitPurchase $record, array $data) => self::withdraw($record, PermitPurchaseStatus::Refunded, $data));

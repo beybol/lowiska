@@ -32,8 +32,9 @@ class EditReservation extends EditRecord
     {
         parent::mount($record);
 
-        // Rezerwacja anulowana albo wygasła jest historią — nie ma czego edytować.
-        abort_unless($this->reservation()->isActive(), 404);
+        // Rezerwacja anulowana albo wygasła jest historią — nie ma czego edytować. Rezerwacja opłacona online ma w
+        // wersji demonstracyjnej tylko uwagi (078 R73) — zmienia je „Uwagi" na szczegółach, nie pełny formularz.
+        abort_unless($this->reservation()->operatorChangeProblem() === null, 404);
     }
 
     public function form(Schema $schema): Schema

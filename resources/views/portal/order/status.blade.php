@@ -1,8 +1,10 @@
 {{--
     Strona stanu zamówienia (zadanie 075, R163; 073 R104) — adres powrotu z płatności. TYLKO ODCZYT: pokazuje stan
     zapisany przez obsługę powiadomienia operatora, sama niczego nie zmienia. „Płatność w toku" odświeża się bez
-    skryptu (meta refresh). Bez znacznika trybu demonstracyjnego (R63, R66). Pełną treść potwierdzenia zakupu
-    (co kupiono, dalsze kroki) dokłada zadanie 078.
+    skryptu (meta refresh). Bez znacznika trybu demonstracyjnego (R63, R66).
+    Zadanie 078 (R156): opłacone zamówienie to ekran POTWIERDZENIA zakupu — co kupiono (numer i stan rezerwacji albo
+    pozwolenia), kwota, adres, na który poszedł mail, linki do „Moich rezerwacji" i „Moich pozwoleń". Pozycje z migawek
+    (`OrderConfirmation::lines()`), bez rozbicia na doby. „Płatność w toku" istnieje tylko tutaj (073 R100, R104).
 --}}
 @extends('portal.layout', ['noCanonical' => true])
 
@@ -35,7 +37,8 @@
 @section('content')
     <section class="mx-auto max-w-2xl px-4 py-10 sm:px-6" data-order-stage="{{ $stage }}">
         <p class="text-[11px] font-semibold uppercase tracking-[.14em] text-b600">{{ __('Order :number', ['number' => $order->number]) }}</p>
-        <h1 class="mt-1 font-display text-[28px] font-semibold leading-tight tracking-tight">{{ $headings[$stage] }}</h1>
+        @php($positionName = $stage === $stages::STAGE_PAID ? \App\Services\Orders\OrderConfirmation::positionName($order) : null)
+        <h1 class="mt-1 font-display text-[28px] font-semibold leading-tight tracking-tight">{{ $positionName !== null ? __(':position is yours', ['position' => $positionName]) : $headings[$stage] }}</h1>
         <p class="mt-1 text-ink2">{{ $order->fishery?->name }}</p>
 
         @if (session('order_notice'))
@@ -43,9 +46,12 @@
         @endif
 
         @if ($stage === $stages::STAGE_PAID)
-            <p class="mt-5 rounded-md bg-ok-bg px-4 py-3 text-[14.5px] text-ok" role="status">{{ __('The payment was received and your purchase is ready in your account.') }}</p>
+            <p class="mt-5 rounded-md bg-ok-bg px-4 py-3 text-[14.5px] text-ok" role="status" data-order-paid>
+                {{ __('Paid :amount.', ['amount' => \App\Services\AmountFormatter::forVisitor((int) $order->total_cents, $order->currency)]) }}
+                {{ __('We sent the confirmation to :email.', ['email' => $email]) }}
+            </p>
         @elseif ($stage === $stages::STAGE_PROCESSING)
-            <p class="mt-5 rounded-md border border-line bg-surface px-4 py-3 text-[14.5px] text-ink" role="status">{{ __('We are waiting for the payment confirmation. This page refreshes by itself.') }}</p>
+            <p class="mt-5 rounded-md border border-line bg-surface px-4 py-3 text-[14.5px] text-ink" role="status">{{ __('We are waiting for the payment confirmation. This page refreshes by itself.') }} {{ __('Your choice stays held for you.') }}</p>
         @elseif ($stage === $stages::STAGE_AWAITING)
             <p class="mt-5 rounded-md border border-line bg-surface px-4 py-3 text-[14.5px] text-ink" role="status">{{ __('The term is held until :time.', ['time' => $deadline]) }}</p>
         @elseif ($stage === $stages::STAGE_FAILED)
@@ -55,10 +61,16 @@
         @endif
 
         <dl class="mt-6 flex flex-col gap-2 rounded-md border border-line bg-white p-5 text-[14.5px]">
-            @foreach ($order->items as $item)
-                <div class="flex justify-between gap-3">
-                    <dt>{{ $item->title() }} <span class="text-muted">· {{ $item->kind->label() }}</span></dt>
-                    <dd class="whitespace-nowrap">{{ \App\Services\AmountFormatter::forVisitor((int) $item->amount_cents, $order->currency) }}</dd>
+            @foreach ($lines as $line)
+                <div class="flex justify-between gap-3" data-order-line="{{ $line['kind'] }}">
+                    <dt>
+                        <span class="font-semibold">{{ $line['title'] }}</span>
+                        @if ($line['status'] !== null)
+                            <span class="ms-1 rounded-full bg-ok-bg px-2 py-0.5 text-[12px] font-semibold text-ok" data-order-line-status>{{ $line['status'] }}</span>
+                        @endif
+                        <span class="block text-[13.5px] text-muted">{{ collect([$line['subtitle'], $line['reference']])->filter()->implode(' · ') }}</span>
+                    </dt>
+                    <dd class="whitespace-nowrap">{{ \App\Services\AmountFormatter::forVisitor($line['amount_cents'], $order->currency) }}</dd>
                 </div>
             @endforeach
             <div class="flex justify-between gap-3 border-t border-line pt-2 font-semibold">
@@ -69,8 +81,8 @@
 
         <div class="mt-6 flex flex-wrap gap-3">
             @if ($stage === $stages::STAGE_PAID)
-                <a href="{{ \App\Services\PortalRoutes::accountUrl('reservations') }}" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ __('My reservations') }}</a>
-                <a href="{{ \App\Services\PortalRoutes::accountUrl('permits') }}" class="rounded-md border border-line bg-white px-5 py-2.5 font-semibold text-ink">{{ __('My permits') }}</a>
+                <a href="{{ \App\Services\PortalRoutes::accountUrl('reservations') }}" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700" data-order-my-reservations>{{ __('My reservations') }}</a>
+                <a href="{{ \App\Services\PortalRoutes::accountUrl('permits') }}" class="rounded-md border border-line bg-white px-5 py-2.5 font-semibold text-ink" data-order-my-permits>{{ __('My permits') }}</a>
             @elseif ($stage === $stages::STAGE_PROCESSING && $payment?->status === \App\Enums\PaymentState::Started && filled($payment->redirect_url))
                 <a href="{{ $payment->redirect_url }}" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700" data-order-continue>{{ __('Continue to payment') }}</a>
             @elseif ($stage === $stages::STAGE_AWAITING)

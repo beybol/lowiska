@@ -52,6 +52,12 @@ enum PermitSaleProblem: string
     /** Pozwolenie dla dziecka nie ma kopii danych posiadacza — tylko imię i nazwisko dziecka (zadanie 072, R24). */
     case ChildWithoutHolderData = 'child_without_holder_data';
 
+    /**
+     * Anulacja albo zwrot przez łowisko pozwolenia opłaconego online — także kaskadą z pozwolenia opiekuna — zablokowane
+     * w wersji demonstracyjnej (078 R72, R150).
+     */
+    case OnlineCancellation = 'online_cancellation';
+
     public function label(): string
     {
         return match ($this) {
@@ -70,6 +76,7 @@ enum PermitSaleProblem: string
             self::HasReservations => __('There are reservations on this permit — cancel them first'),
             self::PaidOnline => __('The permit was paid online — contact the fishery to cancel it'),
             self::ChildWithoutHolderData => __('A permit for a child has no fishing card number'),
+            self::OnlineCancellation => __('This permit (or a child permit depending on it) was paid online — online purchases can not be cancelled or refunded yet'),
         };
     }
 }

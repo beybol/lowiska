@@ -445,6 +445,9 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   [`zakup-online.md`](zakup-online.md) §7. Termin blokady bez skryptu: godzina w strefie łowiska i `meta refresh`.
 - ⚠️ **GET niczego nie zmienia — także powrót z płatności.** Strona stanu pokazuje to, co zapisała obsługa
   powiadomienia operatora ([`zakup-online.md`](zakup-online.md) §6); „płatność w toku” odświeża się bez skryptu
-  (`meta refresh` przez stos `head` układu portalu).
+  (`meta refresh` przez stos `head` układu portalu). Opłacone zamówienie to na tej samej stronie **ekran potwierdzenia
+  zakupu** (078 R156): pozycje z `OrderConfirmation::lines()` (numer i stan tego, co powstało, bez rozbicia na doby),
+  kwota, adres maila z potwierdzeniem, linki do „Moich rezerwacji” i „Moich pozwoleń”. „Płatność w toku” istnieje
+  wyłącznie tutaj — nie ma jej w „Moich rezerwacjach” (073 R100).
 - **Oznaczenie trybu demonstracyjnego** — wyłącznie strona atrapy (ramka w kolorze akcentu, napis „Tryb
   demonstracyjny — płatność symulowana”) i podsumowanie zakupu. Strona stanu, konto wędkarza i maile go nie niosą.

@@ -209,7 +209,9 @@ test('"Pay" sends the notification at once: the payment is paid, the order fulfi
     $this->actingAs($angler)->get(orderUrl('status', $order))
         ->assertOk()
         ->assertSeeHtml('data-order-stage="paid"')
-        ->assertSee('Dziękujemy — zamówienie opłacone')
+        // Ekran potwierdzenia (078 R156): stanowisko „jest Twoje", kwota i adres maila z potwierdzeniem.
+        ->assertSee('jest Twoje')
+        ->assertSee('Potwierdzenie wysłaliśmy na '.$angler->email, false)
         ->assertSee($order->number)
         ->assertDontSee('symulowana')
         ->assertDontSee('demonstracyjny')

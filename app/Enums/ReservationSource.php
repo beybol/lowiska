@@ -27,6 +27,16 @@ enum ReservationSource: string
         };
     }
 
+    /**
+     * Opcje filtra „Źródło" na listach rezerwacji i pozwoleń (078 R71).
+     *
+     * @return array<string, string>
+     */
+    public static function options(): array
+    {
+        return array_column(array_map(fn (self $source): array => [$source->value, $source->label()], self::cases()), 1, 0);
+    }
+
     public function allowsExceptions(): bool
     {
         return $this !== self::Online;

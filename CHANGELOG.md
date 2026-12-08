@@ -107,8 +107,19 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Formularz „Dodaj pozwolenie” miał pole numeru karty wędkarskiej z podpowiedzią z konta wędkarza; numer i zdjęcie
   z konta zapisywały się przy pozwoleniu jako kopia z chwili wpisu, którą operator mógł przejrzeć („Dane posiadacza”)
   i poprawić numer z wpisem w historii pozwolenia.
+- Potwierdzenie zakupu online: po opłaceniu wędkarz widział ekran z tym, co kupił (rezerwacja i pozwolenie z numerem
+  i stanem), zapłaconą kwotą i adresem, na który poszło potwierdzenie, oraz linkami do „Moich rezerwacji” i „Moich
+  pozwoleń”; do czasu potwierdzenia płatności strona pokazywała „płatność w toku” i odświeżała się sama.
+- Wędkarz dostawał jeden mail na zamówienie, w języku swojego konta — z pozycjami i kwotami, zasadami zwrotu
+  z chwili zakupu, zaakceptowanymi wersjami dokumentów jako linkami i danymi łowiska. Łowisko dostawało mail „Nowa
+  sprzedaż online” na adres z sekcji „Kontakt”. Oba maile wychodziły raz, dopiero po potwierdzeniu płatności.
+- Panel łowiska wyróżniał sprzedaż online: znacznik „🛒 online” z numerem zamówienia na listach rezerwacji i pozwoleń,
+  filtr „Źródło” i koszyk na pasku rezerwacji w kalendarzu.
 
 ### Zmienione
+- Rezerwacji i pozwolenia opłaconych online łowisko nie mogło anulować ani zwrócić, a w rezerwacji online mogło zmienić
+  tylko notatkę wewnętrzną — bez zmiany terminu, stanowiska, obsady i usług; panel wyjaśniał dlaczego. Na ekranie
+  decyzji o kolizji ze zmianą konfiguracji taka rezerwacja zostawała jako wyjątek.
 - Z rezerwacji opłaconej online wędkarz nie mógł zrezygnować sam — w koncie zamiast przycisku „Zrezygnuj” widział
   informację, żeby skontaktować się z łowiskiem.
 - „Zmień wybór” na podsumowaniu zamówienia z rezerwacją wracało na stronę wyboru pobytu z zachowanymi ustawieniami.

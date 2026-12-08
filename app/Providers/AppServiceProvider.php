@@ -3,11 +3,13 @@
 namespace App\Providers;
 
 use App\Enums\OrderItemKind;
+use App\Events\OrderPaid;
 use App\Mail\VerifyEmailMail;
 use App\Services\FisheryReadCache;
 use App\Services\Orders\Fulfilment\OrderItemFulfillers;
 use App\Services\Orders\Fulfilment\PermitItemFulfiller;
 use App\Services\Orders\Fulfilment\ReservationItemFulfiller;
+use App\Services\Orders\OrderPaidMails;
 use App\Services\Payments\FakePaymentDriver;
 use App\Services\Payments\PaymentDrivers;
 use App\Support\FisheryMediaActivity;
@@ -57,6 +59,10 @@ class AppServiceProvider extends ServiceProvider
         // Zdjęcia łowiska nie są już polami `Fishery`, więc dziennik zmian zapisuje je jawnie (`dziennik-zmian.md` §5).
         Event::listen(MediaHasBeenAddedEvent::class, fn (MediaHasBeenAddedEvent $event) => FisheryMediaActivity::added($event->media));
         Media::deleted(fn (Media $media) => FisheryMediaActivity::removed($media));
+
+        // Maile o opłaconym zamówieniu — raz, po zatwierdzeniu realizacji (zadanie 078, R151). Słuchacz żyje poza
+        // `app/Listeners`, żeby automatyczne wykrywanie słuchaczy nie zarejestrowało go drugi raz.
+        Event::listen(OrderPaid::class, [OrderPaidMails::class, 'handle']);
 
         // Każdy dysk, na który trafiają pliki: domyślny, uploady Filamenta, oryginały i warianty zdjęć oraz pliki
         // tymczasowe Livewire. Brak zmiennej w jednym z nich spadałby po cichu na dysk instancji (038).

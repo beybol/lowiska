@@ -39,7 +39,8 @@ final class AnglerOrders
         $number = OrderNumber::fromRoute($routeNumber);
 
         $order = $number === null ? null : Order::query()
-            ->with(['fishery.state', 'items', 'payments'])
+            // Pozycje z tym, co z nich powstało — ekran potwierdzenia pokazuje numer i stan (078, R155).
+            ->with(['fishery.state', 'items.reservation', 'items.permitPurchase', 'payments'])
             ->where('user_id', $user->getKey())
             ->where('number', $number)
             ->first();

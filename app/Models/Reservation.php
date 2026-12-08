@@ -214,6 +214,21 @@ class Reservation extends Model
         };
     }
 
+    /**
+     * Dlaczego łowisko nie może anulować rezerwacji ani zmienić jej warunków (termin, stanowisko, obsada, usługi, cena) —
+     * `null`, gdy może. Jedna reguła dla `ReservationBooking::cancel()` / `rebook()` i dla widoczności akcji w panelu:
+     * rezerwacja opłacona online jest w wersji demonstracyjnej zablokowana, bo zmiana ruszyłaby zapłaconą kwotę
+     * (078 R72, R73, R150). Uwagi i kontakt zmienia nadal `ReservationBooking::updateContact()`.
+     */
+    public function operatorChangeProblem(): ?BookingProblem
+    {
+        return match (true) {
+            ! $this->isActive() => BookingProblem::NotActive,
+            $this->isOnlinePurchase() => BookingProblem::OnlinePurchaseLocked,
+            default => null,
+        };
+    }
+
     /** Pobyt już się rozpoczął, a jeszcze nie skończył — wyliczenie, nie stan (zadanie 039). */
     public function isInProgress(?CarbonInterface $now = null): bool
     {

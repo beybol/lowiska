@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\PermitPurchaseStatus;
+use App\Enums\ReservationSource;
 use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
 use App\Filament\Resources\PermitPurchaseResource\Pages\CreatePermitPurchase;
 use App\Filament\Resources\PermitPurchaseResource\Pages\ListPermitPurchases;
@@ -85,7 +86,9 @@ class PermitPurchaseResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn (PermitPurchaseStatus $state): string => $state->label())
                     ->color(fn (PermitPurchaseStatus $state): string => $state->color())
-                    ->description(fn (PermitPurchase $record): ?string => $record->needsContact() ? __('To contact') : null),
+                    // Sprzedaż online (078 R71, R155): znacznik i numer zamówienia; anulacji i zwrotu w demo nie ma (R72).
+                    ->description(fn (PermitPurchase $record): ?string => self::statusDescription($record))
+                    ->tooltip(fn (PermitPurchase $record): ?string => self::onlineLockedHint($record)),
                 TextColumn::make('price_cents')
                     ->label(__('Amount'))
                     ->state(fn (PermitPurchase $record): string => $record->totalLabel())
@@ -118,10 +121,33 @@ class PermitPurchaseResource extends Resource
                     ->options(fn (mixed $livewire): array => self::permitTypeOptions(
                         $livewire instanceof ManagePermitPurchases ? (int) $livewire->getOwnerRecord()->getKey() : null,
                     )),
+                // Sprzedaż online (078 R71).
+                SelectFilter::make('source')
+                    ->label(__('Source'))
+                    ->options(ReservationSource::options()),
             ])
             ->recordActions([RowActions::menu(PermitPurchaseActions::all())])
             ->emptyStateHeading(__('No angler permits yet'))
             ->emptyStateDescription(__('Enter a permit sold outside the system with "Add permit".'));
+    }
+
+    /** Pod statusem: „Do kontaktu" i znacznik sprzedaży online z numerem zamówienia (078 R71, R155). */
+    public static function statusDescription(PermitPurchase $record): ?string
+    {
+        $parts = array_filter([
+            $record->needsContact() ? __('To contact') : null,
+            ReservationResource::onlineMarker($record),
+        ]);
+
+        return $parts === [] ? null : implode(' · ', $parts);
+    }
+
+    /** Wyjaśnienie, dlaczego nie ma „Anuluj" i „Zwrot" (078 R72). */
+    public static function onlineLockedHint(PermitPurchase $record): ?string
+    {
+        return $record->isOnlinePurchase() && $record->isLive()
+            ? __('Paid online — cancelling and refunding the permit is not available yet.')
+            : null;
     }
 
     /**

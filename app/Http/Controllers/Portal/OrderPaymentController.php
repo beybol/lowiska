@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Services\Orders\AnglerOrders;
 use App\Services\Orders\OrderCheckout;
+use App\Services\Orders\OrderConfirmation;
 use App\Services\Payments\FakePaymentDriver;
 use App\Services\Payments\PaymentDrivers;
 use App\Services\Payments\PaymentNotifications;
@@ -58,15 +59,21 @@ class OrderPaymentController extends Controller
         return redirect()->away($outcome->payment->redirectUrl);
     }
 
-    /** Strona stanu zamówienia i adres powrotu z płatności — tylko odczyt (R163; treść uzupełnia zadanie 078). */
+    /**
+     * Strona stanu zamówienia, adres powrotu z płatności i ekran potwierdzenia zakupu (075 R163, 078 R156) — tylko
+     * odczyt: „opłacone" dopiero po powiadomieniu operatora, do tego czasu „płatność w toku" (073 R104).
+     */
     public function status(Request $request, string $order): View
     {
-        $found = $this->orders->find($this->user($request), $order);
+        $user = $this->user($request);
+        $found = $this->orders->find($user, $order);
 
         return view('portal.order.status', [
             'order' => $found,
             'stage' => AnglerOrders::stage($found),
             'payment' => $found->shownPayment(),
+            'lines' => OrderConfirmation::lines($found),
+            'email' => $user->email,
         ]);
     }
 

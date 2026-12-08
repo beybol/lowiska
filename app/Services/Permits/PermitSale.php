@@ -94,6 +94,11 @@ final class PermitSale
         return $this->attempt(function () use ($purchase, $to, $reason, $actor, $message, $needsContact): PermitPurchase {
             $locked = $this->locked($purchase);
 
+            // Pozwolenia opłaconego online łowisko w wersji demonstracyjnej nie anuluje ani nie zwraca (078 R72, R150).
+            if ($locked->isOnlinePurchase()) {
+                throw new PermitSaleRefused(PermitSaleProblem::OnlineCancellation);
+            }
+
             if ($to === PermitPurchaseStatus::Refunded && $locked->status === PermitPurchaseStatus::Cancelled) {
                 $locked->update(['status' => PermitPurchaseStatus::Refunded]);
 
@@ -135,6 +140,12 @@ final class PermitSale
         $now = CarbonImmutable::now();
         // Zależne pozwolenia dzieci ustalone PRZED zmianą opiekuna — po niej opiekun nie jest już żywy.
         $children = PermitGuardians::dependentChildren($locked, lock: true);
+
+        // Kaskada nie obchodzi blokady anulacji zakupu online (078 R72): pozwolenie dziecka opłacone online zostaje,
+        // więc pozwolenie opiekuna, od którego zależy, też.
+        if ($children->contains(fn (PermitPurchase $child): bool => $child->isOnlinePurchase())) {
+            throw new PermitSaleRefused(PermitSaleProblem::OnlineCancellation);
+        }
 
         $this->withdraw($locked, $to, $reason, $actor, filled($message) ? $message : null, $needsContact, $now);
 

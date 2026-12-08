@@ -113,6 +113,11 @@ class ViewReservation extends ViewRecord
                         TextEntry::make('order_payment_status')->label(__('Payment status'))
                             ->state(fn (Reservation $record): string => $record->payment_status->label())
                             ->helperText(__('Set by the online payment — it can not be changed manually.')),
+                        // 078 R72, R73: wyjaśnienie zamiast ukrytych akcji „Anuluj" i „Pełna edycja".
+                        TextEntry::make('online_locked')->label(__('Changes'))
+                            ->visible(fn (Reservation $record): bool => $record->isActive() && $record->isOnlinePurchase())
+                            ->state(__('Paid online — cancelling the reservation and changing its term, position, party or services is not available yet (it would change the amount paid). Only the internal note can be edited.'))
+                            ->columnSpanFull(),
                     ])->columns(3),
                 Section::make(__('Terms at booking'))
                     ->description(__('Frozen when the reservation was made — later configuration changes do not affect them.'))

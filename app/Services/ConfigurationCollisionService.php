@@ -115,7 +115,7 @@ final class ConfigurationCollisionService
             $savedBlockId = $persist();
 
             foreach ($affected as $reservation) {
-                $decision = CollisionDecision::tryFrom((string) $decisions[$reservation->getKey()]);
+                $decision = self::decisionFor($reservation, $decisions[$reservation->getKey()]);
 
                 if ($decision === null || ! in_array($decision, $change->kind->decisions(), true)) {
                     throw new InvalidArgumentException("Decision for reservation {$reservation->getKey()} is not allowed.");
@@ -160,5 +160,17 @@ final class ConfigurationCollisionService
         }
 
         return new CollisionResult(count($cancelled), count($kept), $mailed, count($cancelled) - $mailed);
+    }
+
+    /**
+     * Decyzja operatora dla jednej rezerwacji. Rezerwacji opłaconej online łowisko w wersji demonstracyjnej nie anuluje
+     * (078 R72) — „anuluj" (np. z „Zastosuj do wszystkich") zostawia ją jako jawny wyjątek, zamiast zostawić ją po cichu
+     * bez wpisu w warunkach.
+     */
+    private static function decisionFor(Reservation $reservation, mixed $chosen): ?CollisionDecision
+    {
+        $decision = CollisionDecision::tryFrom((string) $chosen);
+
+        return $decision === CollisionDecision::Cancel && $reservation->isOnlinePurchase() ? CollisionDecision::Keep : $decision;
     }
 }

@@ -301,4 +301,5 @@ Przeniesione do [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §10 (numer
 Reguły ekranów rezerwacji (pozycja w sub-nawigacji, formularz, modale, plakietka) żyją w
 [`rezerwacje.md`](rezerwacje.md) — wydzielone przy zadaniu 041, żeby ten plik nie przekraczał limitu.
 ⚠️ Najważniejsze dla tego panelu: „Rezerwacje" stoją zaraz za „Kalendarzem", a krótkie akcje na
-rezerwacji są modalami — świadome, opisane tam odstępstwo od §2.
+rezerwacji są modalami — świadome, opisane tam odstępstwo od §2. Sprzedaż online (zadanie 078) nie dokłada kolumn:
+znacznik „🛒 online” siedzi pod statusem na listach rezerwacji i pozwoleń, obok filtr „Źródło”.
