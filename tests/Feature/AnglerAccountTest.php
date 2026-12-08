@@ -16,6 +16,7 @@ use App\Mail\PasswordChangedMail;
 use App\Mail\ReservationCancelledMail;
 use App\Mail\ReservationRequestMail;
 use App\Models\ConsentEvent;
+use App\Models\PriceRule;
 use App\Models\Reservation;
 use App\Models\ReservationTerms;
 use App\Models\User;
@@ -28,6 +29,8 @@ use App\Services\OrganizationProvisioner;
 use App\Services\PortalRoutes;
 use App\Services\ReservationConfirmation;
 use App\Services\ReservationMailer;
+use App\Services\ReservationTermsSnapshot;
+use App\Services\StayPriceExplanation;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Date;
@@ -36,6 +39,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\Support\ReservationFixtures;
+use Tests\Support\StayFixtures;
 
 /**
  * Konto wędkarza w portalu — „Moje rezerwacje", rezygnacja i potwierdzenie z konta, profil (zadanie 066).
@@ -207,19 +211,22 @@ test('resigning and confirming from the account re-check under the lock that the
 
 test('the price lines list the reservation fee, the rates, the holder discount and the discount of every night', function () {
     $terms = (new ReservationTerms)->forceFill([
-        'price_breakdown' => ['nights' => [
+        'price_breakdown' => ['holder_price_mode' => 'percent', 'nights' => [
             [
                 'night' => '2026-05-13',
-                'total_cents' => 9500,
+                'total_cents' => 10500,
                 'reservation_fee_cents' => 1000,
+                // Etykieta stawki z cennika nie jest nazwą składnika dla wędkarza — nazwa idzie z roli (R290).
                 'items' => [
-                    ['label' => 'Wędkarz', 'people' => 2, 'amount_cents' => 14000],
-                    ['label' => 'Osoba towarzysząca', 'people' => 1, 'amount_cents' => 2000],
+                    ['role' => 'angler', 'kind' => 'rate', 'label' => 'Stawka majowa', 'people' => 2, 'amount_cents' => 14000],
+                    ['role' => 'companion', 'kind' => 'rate', 'label' => 'Stawka majowa', 'people' => 1, 'amount_cents' => 2000],
+                    ['role' => 'angler', 'kind' => 'surcharge', 'label' => 'Weekend', 'people' => 2, 'amount_cents' => 1000],
+                    ['role' => 'angler', 'kind' => 'surcharge', 'label' => null, 'people' => 1, 'amount_cents' => 0],
                 ],
                 'holder_discount_cents' => 7000,
                 'discount_cents' => -500,
             ],
-            // Doba bez opłaty i bez zniżek — pozycje zerowe znikają.
+            // Doba bez opłaty i bez zniżek — pozycje zerowe znikają; pozycja bez roli i rodzaju zostaje przy swojej etykiecie.
             ['night' => '2026-05-14', 'total_cents' => 7000, 'items' => [['label' => 'Wędkarz', 'amount_cents' => 7000]], 'holder_discount_cents' => 0],
         ]],
         'services' => [['name' => 'Łódka', 'quantity' => 2, 'amount_cents' => 6000]],
@@ -231,13 +238,15 @@ test('the price lines list the reservation fee, the rates, the holder discount a
     $price = AnglerReservationView::priceLines($terms);
 
     expect($price['nights'])->toHaveCount(2)
-        ->and($price['nights'][0]['total_cents'])->toBe(9500)
+        ->and($price['nights'][0]['total_cents'])->toBe(10500)
         ->and($price['nights'][0]['lines'])->toBe([
-            ['label' => __('Reservation fee'), 'amount_cents' => 1000],
-            ['label' => 'Wędkarz × 2', 'amount_cents' => 14000],
+            ['label' => 'Opłata rezerwacyjna', 'amount_cents' => 1000],
+            ['label' => 'Łowiący × 2', 'amount_cents' => 14000],
             ['label' => 'Osoba towarzysząca', 'amount_cents' => 2000],
-            ['label' => __('Permit holder'), 'amount_cents' => -7000],
-            ['label' => __('Discount'), 'amount_cents' => -500],
+            ['label' => 'Weekend × 2', 'amount_cents' => 1000],
+            ['label' => 'Dopłata', 'amount_cents' => 0],
+            ['label' => 'Posiadacz pozwolenia — opłata stanowiskowa obniżona', 'amount_cents' => -7000],
+            ['label' => 'Obniżka przedsprzedażowa', 'amount_cents' => -500],
         ])
         ->and($price['nights'][1]['lines'])->toBe([['label' => 'Wędkarz', 'amount_cents' => 7000]])
         ->and($price['services'])->toBe([['label' => 'Łódka × 2', 'amount_cents' => 6000]])
@@ -245,6 +254,39 @@ test('the price lines list the reservation fee, the rates, the holder discount a
         ->and($price['agreed'])->toBeFalse()
         ->and(AnglerReservationView::priceLines($terms->forceFill(['agreed_total_cents' => 20000]))['agreed'])->toBeTrue()
         ->and(AnglerReservationView::priceLines(new ReservationTerms))->toBe(['nights' => [], 'services' => [], 'total_cents' => 0, 'agreed' => false]);
+
+    // Opłata stanowiskowa zniesiona nazywa się inaczej niż obniżona — z trybu zapisanego w rozbiciu.
+    $waived = AnglerReservationView::priceLines($terms->forceFill(['price_breakdown' => ['holder_price_mode' => 'waived'] + $terms->price_breakdown]));
+
+    expect(array_column($waived['nights'][0]['lines'], 'label'))->toContain('Posiadacz pozwolenia — opłata stanowiskowa zniesiona');
+});
+
+/*
+ * Jedno brzmienie składnika ceny (zadanie 080, R290): panel zaznaczenia w kalendarzu składa linie pobytu
+ * (`StayPriceExplanation`), konfigurator, podsumowanie i „Moje rezerwacje" — linie doby (`priceLines()`). Układ jest
+ * inny, nazwa składnika ta sama: każda nazwa z doby otwiera którąś linię pobytu.
+ */
+test('a price component is named the same in the selection panel and in the per-night breakdown', function () {
+    [$fishery, $position] = ReservationFixtures::bookableFishery(['reservation_fee' => '10.00']);
+    $position->update(['max_anglers' => 2, 'max_people' => 3]);
+    PriceRule::query()->where('fishery_id', $fishery->id)->update(['label' => 'Stawka z cennika', 'amount_companion' => '15.00']);
+    StayFixtures::surcharge($fishery, 20.00, 'Weekend majowy');
+
+    App::setLocale('pl');
+    $breakdown = StayFixtures::offer($position)->offer(CarbonImmutable::parse('2026-05-13', 'Europe/Warsaw'), 2, 2, 1)->breakdown;
+
+    $perStay = array_column(StayPriceExplanation::of($breakdown)->stayLines, 'label');
+    $perNight = AnglerReservationView::priceLines((new ReservationTerms)->forceFill([
+        'price_breakdown' => ReservationTermsSnapshot::breakdown($breakdown),
+    ]))['nights'];
+
+    $names = collect($perNight)->flatMap(fn (array $night): array => array_column($night['lines'], 'label'))
+        ->map(fn (string $label): string => preg_replace('/ × \\d+$/u', '', $label))
+        ->unique()->values()->all();
+
+    expect($names)->toBe(['Opłata rezerwacyjna', 'Łowiący', 'Osoba towarzysząca', 'Weekend majowy'])
+        ->and($perStay)->toBe(['Opłata rezerwacyjna × 2 doby', 'Łowiący × 2 × 2 doby', 'Osoba towarzysząca × 2 doby', 'Weekend majowy × 2 × 2 doby'])
+        ->and(implode(' ', [...$names, ...$perStay]))->not->toContain('Stawka z cennika');
 });
 
 test('the position features read as words: option, yes/no, value with unit, list — and nothing for an empty one', function () {

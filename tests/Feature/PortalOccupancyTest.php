@@ -81,12 +81,16 @@ test('with public availability off, the calendar behaves as before — the booke
         ->assertSee(__('The fishery will confirm free dates by phone.'));
 });
 
-test('the page and the calendar fragment never reveal who booked', function () {
-    [$fishery] = occupancyFishery(true);
+/**
+ * Drugi adres to zaznaczony pobyt przechodzący przez zajętą dobę (080): panel zaznaczenia odmawia, ale mówi
+ * wyłącznie „zajęta" i którą dobę.
+ */
+test('the page never reveals who booked — with or without a selected stay over the booked night', function () {
+    [$fishery, $position] = occupancyFishery(true);
     $reservationId = Reservation::query()->value('id');
 
-    foreach ([[], ['X-Portal-Fragment' => 'calendar']] as $headers) {
-        $html = $this->withHeaders($headers)->get(weekUrl($fishery))->assertOk()->getContent();
+    foreach (['', '&st='.$position->id.'&od=2026-05-12&doby=3'] as $selection) {
+        $html = $this->get(weekUrl($fishery).$selection)->assertOk()->getContent();
 
         expect($html)->toContain('data-occupied')
             ->not->toContain('Tajemniczy')

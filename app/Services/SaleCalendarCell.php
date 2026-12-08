@@ -84,4 +84,13 @@ final readonly class SaleCalendarCell
     {
         return $this->startEarlierOn instanceof CarbonImmutable;
     }
+
+    /**
+     * Od tej komórki da się zacząć zaznaczanie pobytu (zadanie 080, R283): komórka sprzedawalna (jej najkrótszy pobyt)
+     * albo „zacznij wcześniej" (pakiet od `startEarlierOn`). Przeszłość ocenia wołający.
+     */
+    public function canStartStay(): bool
+    {
+        return $this->sellable || $this->startsEarlierElsewhere();
+    }
 }

@@ -741,9 +741,23 @@ maila.
 
 ### Sprzedaż online
 
-Wędkarz z kontem w portalu może sam kupić **rezerwację stanowiska** (przycisk **„Rezerwuj”** w podpowiedzi z ceną
-w kalendarzu strony łowiska) i **pozwolenie** (zakładka **„Pozwolenia”** na stronie łowiska; w „Cenniku” jest do niej
-odsyłacz). W jednym zamówieniu jest najwyżej jedna rezerwacja i dowolne pozwolenia — własne i dzieci. Wędkarz bez
+Wędkarz z kontem w portalu może sam kupić **rezerwację stanowiska** i **pozwolenie** (zakładka **„Pozwolenia”** na
+stronie łowiska; w „Cenniku” jest do niej odsyłacz).
+
+**Jak wędkarz rezerwuje stanowisko.** W kalendarzu strony łowiska zaznacza pobyt tak samo, jak Ty w swoim
+kalendarzu: klika dzień przyjazdu, potem dzień wyjazdu w tym samym wierszu — także w kolejnym tygodniu. Pierwsze
+kliknięcie zaznacza od razu najkrótszy pobyt, jaki sprzedajesz od tego dnia (np. cały pakiet weekendowy); kliknięcie
+dnia wyjazdu dokłada dobę, a zaznaczenie nie przejdzie przez termin zajęty, zablokowany ani poza sezonem. Przy
+zaznaczeniu wędkarz widzi **przyjazd i wyjazd z godzinami Twojej doby**, cenę całego pobytu z rozbiciem i przycisk
+**„Rezerwuj”** (na telefonie — w pasku u dołu ekranu). Po najechaniu na pojedynczy dzień nie ma już osobnej
+podpowiedzi z ceną. Na następnej stronie może jeszcze zmienić daty przyjazdu i wyjazdu, liczbę osób i usługi — cena
+przelicza się od razu.
+
+Na podsumowaniu, w potwierdzeniu, w obu mailach i w „Moich rezerwacjach” pobyt jest opisany z godzinami, np.
+„śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby”. To godziny **z chwili zakupu** — jeśli później zmienisz
+godziny doby, kupione pobyty zostają przy swoich.
+
+W jednym zamówieniu jest najwyżej jedna rezerwacja i dowolne pozwolenia — własne i dzieci. Wędkarz bez
 pozwolenia może je kupić razem z rezerwacją i od razu dostaje cenę posiadacza. Zakup online działa w łowisku, które
 jest **opublikowane**, ma włączoną publiczną dostępność i przypisaną firmę; osobnego przełącznika nie ma. Rodzaj
 pozwolenia bez ceny nie jest sprzedawany online — wpisujesz go tylko sam.

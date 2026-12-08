@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Fishery;
 use App\Services\Permits\PermitOffer;
 use App\Services\PlatformDocuments;
-use App\Services\PortalCalendar;
 use App\Services\PortalFisheries;
 use App\Services\PortalFisheryPage;
 use App\Services\PortalLocale;
@@ -113,30 +112,15 @@ class PortalController extends Controller
         }
 
         $loaded = PortalFisheryPage::load($record);
-        $page = new PortalFisheryPage($loaded);
-        // Kalendarz dostaje wyciąg zasad strony — ta sama instancja w kalendarzu i w Cenniku (038).
-        $calendar = new PortalCalendar($loaded, $request->query(), $locale, $page->rules());
 
-        // Stopniowe ulepszenie (ADR-022): `portal.js` pobiera TEN SAM adres i podmienia sam fragment
-        // kalendarza. Stan i werdykty są identyczne jak w pełnej stronie — to tylko inny kawałek widoku.
-        // ⚠️ `Vary: X-Portal-Fragment` na OBU odpowiedziach: ten sam adres niesie dwie różne treści, a bez
-        // tego nagłówka przeglądarka przy „wstecz" potrafi podać z cache sam fragment jako całą stronę.
-        if ($request->header('X-Portal-Fragment') === 'calendar') {
-            return response()
-                ->view('portal.partials.calendar', ['calendar' => $calendar, 'fishery' => $loaded])
-                ->header('Vary', 'X-Portal-Fragment')
-                ->header('Cache-Control', 'no-store');
-        }
-
-        return response()
-            ->view('portal.fishery', [
-                'fishery' => $loaded,
-                'page' => $page,
-                'calendar' => $calendar,
-                // Oferta pozwoleń (zadanie 077) — pusta tam, gdzie nie działa zakup online: zakładki wtedy nie ma.
-                'permitOffer' => PermitOffer::for($loaded, $request->user()),
-            ])
-            ->header('Vary', 'X-Portal-Fragment');
+        // Kalendarz to komponent Livewire (`Livewire\Portal\FisheryCalendar`, ADR-038): stan czyta z adresu sam,
+        // a od strony dostaje wczytane łowisko i wyciąg zasad — ta sama instancja w kalendarzu i w Cenniku (038).
+        return response()->view('portal.fishery', [
+            'fishery' => $loaded,
+            'page' => new PortalFisheryPage($loaded),
+            // Oferta pozwoleń (zadanie 077) — pusta tam, gdzie nie działa zakup online: zakładki wtedy nie ma.
+            'permitOffer' => PermitOffer::for($loaded, $request->user()),
+        ]);
     }
 
     /**
@@ -187,6 +171,6 @@ class PortalController extends Controller
 
     private function publishedFishery(string $slug): ?Fishery
     {
-        return Fishery::query()->published()->with('state')->where('slug', $slug)->first();
+        return PortalFisheries::published()->where('slug', $slug)->first();
     }
 }

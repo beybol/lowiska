@@ -483,10 +483,15 @@
                         <button type="button" wire:click="clearSelection" class="absolute top-2.5 right-3 text-gray-400 hover:text-gray-700" aria-label="{{ __('Close') }}">✕</button>
 
                         @if ($selection !== null)
-                            <h5 class="me-6 font-semibold">{{ $selection['position']->name }} · {{ \Carbon\CarbonImmutable::parse($selection['from'])->locale($locale)->isoFormat('dd DD.MM') }} → {{ $selection['departure']?->setTimezone($timezone)->locale($locale)->isoFormat('dd DD.MM') }}</h5>
-                            <p class="mt-1 text-gray-600 dark:text-gray-300">
-                                {{ $nightsLabel($selection['nights']) }}
-                                · {{ __('arrival from :time, departure until :time2', ['time' => $selection['arrival']?->setTimezone($timezone)->format('H:i'), 'time2' => $selection['departure']?->setTimezone($timezone)->format('H:i')]) }}
+                            {{-- Opis pobytu z godzinami doby ma jeden dom — `StayDescription` (zadanie 080, R280), wspólny z portalem. --}}
+                            <h5 class="me-6 font-semibold">{{ $selection['position']->name }}</h5>
+                            <p class="mt-1 text-gray-600 dark:text-gray-300" data-selection-stay>
+                                @if ($selection['stay'] !== null)
+                                    {{ $selection['stay']->range($locale) }}
+                                    <span class="whitespace-nowrap">· {{ $selection['stay']->nightsLabel() }}</span>
+                                @else
+                                    {{ \Carbon\CarbonImmutable::parse($selection['from'])->locale($locale)->isoFormat('dd D.MM.YYYY') }} · {{ $nightsLabel($selection['nights']) }}
+                                @endif
                             </p>
                             @if ($selection['price'] !== null)
                                 <p class="mt-1">{{ __('from the offer about') }} <strong data-selection-price>{{ $selection['price'] }}</strong></p>

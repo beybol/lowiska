@@ -79,9 +79,10 @@
 
                 </div>
 
-                {{-- Kalendarz — zadanie 033: płaska siatka stanowisk z warstwy oferty (ADR-015, ADR-022). --}}
+                {{-- Kalendarz — płaska siatka stanowisk z warstwy oferty (033, ADR-015); komponent Livewire (080, ADR-038).
+                     Dostaje wczytane łowisko i wyciąg zasad strony — ta sama instancja co w Cenniku. --}}
                 <div class="min-w-0 lg:col-span-2 lg:row-start-2">
-                    @include('portal.partials.calendar')
+                    <livewire:portal.fishery-calendar :fishery="$fishery" :rules="$page->rules()" />
                 </div>
 
                 <aside class="lg:col-start-2 lg:row-start-1">

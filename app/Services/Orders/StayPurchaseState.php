@@ -3,9 +3,11 @@
 namespace App\Services\Orders;
 
 use App\Services\PortalRoutes;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /**
- * Stan konfiguratora rezerwacji w ADRESIE (zadanie 076, ADR-022, 073 R36): stanowisko, pierwsza doba, liczba dób,
+ * Stan konfiguratora rezerwacji w ADRESIE (zadanie 076, ADR-038, 073 R36): stanowisko, pierwsza doba, liczba dób,
  * obsada, usługi dodatkowe i pozwolenie dokładane do zamówienia. Bez sesyjnego koszyka — powrót po logowaniu
  * i przełącznik języka odtwarzają wybór z adresu.
  *
@@ -16,6 +18,10 @@ use App\Services\PortalRoutes;
  *
  * Nazwy parametrów w adresie zależą od języka — `PortalRoutes::STAY_PURCHASE_PARAMS`; formularz POST używa kluczy
  * technicznych (`fromInput()`).
+ *
+ * ⚠️ Pobyt to ZAWSZE pierwsza doba + liczba dób (zamówienie, migawka i blokada mówią tak samo). Dzień wyjazdu
+ * (`to`) jest wyłącznie parametrem WEJŚCIOWYM — pole „Wyjazd" formularza bez skryptu (zadanie 080, R279): przelicza
+ * się na liczbę dób, a `toQuery()` nigdy go nie emituje.
  */
 final readonly class StayPurchaseState
 {
@@ -60,10 +66,14 @@ final readonly class StayPurchaseState
      */
     public static function fromInput(array $input): self
     {
+        $from = self::date($input['from'] ?? null);
+
         return new self(
             position: self::id($input['position'] ?? null),
-            from: self::date($input['from'] ?? null),
-            nights: self::number($input['nights'] ?? null, 1, self::MAX_NIGHTS, 1),
+            from: $from,
+            // Poprawny dzień wyjazdu ma pierwszeństwo przed liczbą dób — wysyła go formularz, w którym wędkarz
+            // właśnie zmienił datę; liczba dób jest wtedy tylko wartością zapasową (wyjazd nie po przyjeździe).
+            nights: self::nightsUntil($from, $input['to'] ?? null) ?? self::number($input['nights'] ?? null, 1, self::MAX_NIGHTS, 1),
             anglers: self::number($input['anglers'] ?? null, 1, self::MAX_PEOPLE, 1),
             companions: self::number($input['companions'] ?? null, 0, self::MAX_PEOPLE, 0),
             services: self::services($input['services'] ?? null),
@@ -90,6 +100,32 @@ final readonly class StayPurchaseState
             $names['services'][$locale] => $this->services === [] ? null : $this->services,
             $names['permit'][$locale] => $this->permit,
         ], fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * Liczba dób od pierwszej doby do dnia wyjazdu — `null`, gdy któraś data jest nieczytelna albo wyjazd nie wypada
+     * po przyjeździe. Ponad granicę kształtu (`MAX_NIGHTS`) zwraca granicę, jak przy liczbie dób z adresu: czy tak
+     * długi pobyt jest w sprzedaży, rozstrzyga warstwa oferty (R291).
+     */
+    public static function nightsUntil(mixed $from, mixed $to): ?int
+    {
+        $first = self::date($from);
+        $departure = self::date($to);
+
+        if ($first === null || $departure === null || $departure <= $first) {
+            return null;
+        }
+
+        // Dni kalendarzowe liczone w UTC — zmiana czasu nie może skrócić ani wydłużyć pobytu o dobę.
+        $utc = new DateTimeZone('UTC');
+
+        return min(self::MAX_NIGHTS, (int) (new DateTimeImmutable($first, $utc))->diff(new DateTimeImmutable($departure, $utc))->days);
+    }
+
+    /** Stan z innym terminem (pierwsza doba i liczba dób); obsada, usługi i pozwolenie bez zmian. */
+    public function withStay(string $from, int $nights): self
+    {
+        return new self($this->position, $from, $nights, $this->anglers, $this->companions, $this->services, $this->permit);
     }
 
     /** Stan z wybranym (albo zdjętym — `null`) pozwoleniem; reszta bez zmian. */

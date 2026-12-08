@@ -1,19 +1,13 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Class cognitive complexity is 135, keep it under 80$#'
+			message: '#^Class cognitive complexity is 118, keep it under 80$#'
 			identifier: complexity.classLike
 			count: 1
 			path: app/Filament/Resources/FisheryResource/Pages/ManageCalendar.php
 
 		-
 			message: '#^Cognitive complexity for "App\\Filament\\Resources\\FisheryResource\\Pages\\ManageCalendar\:\:restoreWindow\(\)" is 16, keep it under 15$#'
-			identifier: complexity.functionLike
-			count: 1
-			path: app/Filament/Resources/FisheryResource/Pages/ManageCalendar.php
-
-		-
-			message: '#^Cognitive complexity for "App\\Filament\\Resources\\FisheryResource\\Pages\\ManageCalendar\:\:selectCell\(\)" is 23, keep it under 15$#'
 			identifier: complexity.functionLike
 			count: 1
 			path: app/Filament/Resources/FisheryResource/Pages/ManageCalendar.php
@@ -55,7 +49,7 @@ parameters:
 			path: app/Services/ConfigurationCollisionService.php
 
 		-
-			message: '#^Class cognitive complexity is 150, keep it under 80$#'
+			message: '#^Class cognitive complexity is 123, keep it under 80$#'
 			identifier: complexity.classLike
 			count: 1
 			path: app/Services/PortalCalendar.php
@@ -89,12 +83,6 @@ parameters:
 			identifier: complexity.functionLike
 			count: 1
 			path: app/Services/SharedFormComponents.php
-
-		-
-			message: '#^Cognitive complexity for "App\\Services\\StayPriceExplanation\:\:of\(\)" is 16, keep it under 15$#'
-			identifier: complexity.functionLike
-			count: 1
-			path: app/Services/StayPriceExplanation.php
 
 		-
 			message: '#^Cognitive complexity for "App\\Services\\StayPricing\:\:breakdown\(\)" is 30, keep it under 15$#'

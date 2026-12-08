@@ -1,11 +1,14 @@
 {{--
-    Kalendarz portalu — zadanie 033 (portal-v3 §3), wygląd wg makiety — zadanie 038. Dane: `PortalCalendar`
-    (werdykty z `SaleCalendar` → warstwa oferty, ADR-015); widok NICZEGO nie liczy.
+    Kalendarz portalu — komponent Livewire `App\Livewire\Portal\FisheryCalendar` (zadanie 080, ADR-038); wygląd wg makiety
+    (038). Dane: `PortalCalendar` (werdykty z `SaleCalendar` → warstwa oferty, ADR-015); widok NICZEGO nie liczy.
 
-    ⚠️ Fragment jest renderowany i w pełnej stronie, i osobno — na żądanie `portal.js` z nagłówkiem
-    `X-Portal-Fragment: calendar` (ADR-022). Linki przełączników to zwykłe adresy z parametrami:
-    bez skryptu działają przeładowaniem, ze skryptem podmieniają wyłącznie ten fragment.
-    Linki przełączników mają `rel="nofollow"` — robot nie mnoży wariantów strony.
+    ⚠️ Przełączniki i klikalne komórki to PRAWDZIWE linki: `href` niesie stan po kliknięciu (bez skryptu i dla robota
+    działają przeładowaniem), a `wire:click.prevent` woła akcję, która prowadzi do tego samego stanu. Wszystkie mają
+    `rel="nofollow"` — robot nie mnoży wariantów strony; canonical jest bez parametrów.
+    Klik z klawiszem modyfikującym (nowa karta) omija Livewire — patrz `x-on:click.capture` na korzeniu.
+
+    ⚠️ Model połówek jak w kalendarzu panelu (`rezerwacje.md` §2): kolumna to dzień kalendarzowy, a zajętość
+    i zaznaczony pobyt biegną od połowy dnia przyjazdu do połowy dnia wyjazdu (`CalendarBarShape`).
 
     ⚠️ Weekend (sobota, niedziela) jest wyróżniony WYŁĄCZNIE w nagłówku dni (038, R3) — komórki z cenami
     zostają białe, bo kreskowanie `a100/a200` (pasek blokady łowiska) znaczy „niedostępne — powód od łowiska".
@@ -19,7 +22,14 @@
     $groups = $calendar->groupOptions();
     $features = $calendar->featureOptions();
     $selectedIndex = $calendar->selectedDayIndex();
-    $selectedPosition = $calendar->selectedPosition();
+    $selection = $calendar->selection();
+    $selected = $selection->current();
+    $panel = $selection->panel();
+    $viewedPosition = $selection->positionId();
+    $anchorColumn = $selection->anchorColumn();
+    $clearUrl = $calendar->url(\App\Services\PortalCalendar::NO_SELECTION);
+    $previousWeek = $calendar->previousWeek();
+    $nextWeek = $calendar->nextWeek();
     $isWeekend = fn ($day): bool => $day->isoWeekday() >= 6;
     $chip = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-semibold transition';
     $chipOn = 'border-b800 bg-b800 text-white';
@@ -30,8 +40,22 @@
     $hasBundle = $packages !== [] || $cells->contains(fn ($cell) => $cell['state'] === 'bundle');
     $hasFromFishery = $cells->contains(fn ($cell) => ! in_array($cell['state'], ['sellable', 'bundle'], true) && ($cell['from_fishery'] ?? false));
     $hasOccupied = $cells->contains(fn ($cell) => $cell['state'] === 'occupied');
+    // Klik w komórkę: `href` stanu po kliknięciu i akcja komponentu — z jednego wyniku (`PortalCalendarSelection::click()`).
+    $cellLink = function (array $row, array $cell) use ($calendar, $selection): ?array {
+        $click = $selection->click((int) $row['position']->id, $calendar->parseDay($cell['date']));
+
+        return $click === null ? null : [
+            'href' => $calendar->url($click['state']),
+            'action' => 'selectCell('.(int) $row['position']->id.", '".$cell['date']."')",
+            'pending' => $click['pending'],
+            'label' => __('Pos. :label', ['label' => $row['header']['label']]).' · '.$calendar->dayLabel($calendar->parseDay($cell['date'])),
+        ];
+    };
 @endphp
-<section id="{{ \App\Services\PortalRoutes::CALENDAR_ANCHOR[app()->getLocale()] }}" data-calendar class="scroll-mt-4">
+<section id="{{ \App\Services\PortalRoutes::CALENDAR_ANCHOR[app()->getLocale()] }}" data-calendar
+         class="group/cal scroll-mt-4 {{ $panel !== null ? 'max-lg:pb-56' : '' }}"
+         x-data
+         x-on:click.capture="if ($event.target.closest('a[data-calendar-link]') && ($event.metaKey || $event.ctrlKey || $event.shiftKey || $event.button !== 0)) $event.stopPropagation()">
     {{-- Nagłówek: tytuł po lewej; „Łowiących" i nawigacja tygodnia po prawej — na telefonie zawijają się pod tytuł. --}}
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -47,21 +71,21 @@
                 <span class="text-[12px] text-muted">{{ __('Anglers') }}</span>
                 <span class="inline-flex rounded-sm border border-line bg-white p-0.5" role="group" aria-label="{{ __('Anglers') }}">
                     @foreach ($calendar->anglerOptions() as $option)
-                        <a href="{{ $option['url'] }}" rel="nofollow" data-calendar-link
-                           class="rounded-[5px] px-2.5 py-0.5 text-[12.5px] font-semibold {{ $option['active'] ? 'bg-b800 text-white' : 'text-ink2 hover:text-b700' }}"
+                        <a href="{{ $option['url'] }}" rel="nofollow" data-calendar-link wire:click.prevent="setAnglers({{ $option['count'] }})"
+                           class="rounded-[5px] px-2.5 py-0.5 text-[12.5px] font-semibold data-loading:opacity-60 {{ $option['active'] ? 'bg-b800 text-white' : 'text-ink2 hover:text-b700' }}"
                            @if ($option['active']) aria-current="true" @endif>{{ $option['count'] }}</a>
                     @endforeach
                 </span>
             </div>
             <div class="flex items-center gap-2 text-[13px]">
-                @if ($prev = $calendar->previousWeekUrl())
-                    <a href="{{ $prev }}" rel="nofollow" data-calendar-link class="{{ $navButton }}" aria-label="{{ __('Previous week') }}">‹</a>
+                @if ($previousWeek !== null)
+                    <a href="{{ $calendar->url($calendar->weekState($previousWeek)) }}" rel="nofollow" data-calendar-link wire:click.prevent="showWeek('{{ $previousWeek->toDateString() }}')" class="{{ $navButton }} data-loading:opacity-60" aria-label="{{ __('Previous week') }}">‹</a>
                 @else
                     <span class="{{ $navButton }} cursor-default text-faint hover:border-line" aria-hidden="true">‹</span>
                 @endif
                 <b class="whitespace-nowrap">{{ $days[0]->locale(app()->getLocale())->isoFormat('D MMMM') }} – {{ $days[6]->locale(app()->getLocale())->isoFormat('D MMMM YYYY') }}</b>
-                @if ($next = $calendar->nextWeekUrl())
-                    <a href="{{ $next }}" rel="nofollow" data-calendar-link class="{{ $navButton }}" aria-label="{{ __('Next week') }}">›</a>
+                @if ($nextWeek !== null)
+                    <a href="{{ $calendar->url($calendar->weekState($nextWeek)) }}" rel="nofollow" data-calendar-link wire:click.prevent="showWeek('{{ $nextWeek->toDateString() }}')" class="{{ $navButton }} data-loading:opacity-60" aria-label="{{ __('Next week') }}">›</a>
                 @else
                     <span class="{{ $navButton }} cursor-default text-faint hover:border-line" aria-hidden="true">›</span>
                 @endif
@@ -89,14 +113,18 @@
     @if ($groups !== [] || $features !== [])
         <div class="mt-3 -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             @foreach ($groups as $option)
-                <a href="{{ $option['url'] }}" rel="nofollow" data-calendar-link class="{{ $chip }} {{ $option['active'] ? $chipOn : $chipOff }}"
+                <a href="{{ $option['url'] }}" rel="nofollow" data-calendar-link
+                   wire:click.prevent="{{ $option['key'] === null ? 'resetFilters' : 'toggleGroup('.\Illuminate\Support\Js::from($option['key']).')' }}"
+                   class="{{ $chip }} data-loading:opacity-60 {{ $option['active'] ? $chipOn : $chipOff }}"
                    @if ($option['active']) aria-current="true" @endif>{{ $option['label'] }}<span class="opacity-70">{{ $option['count'] }}</span></a>
             @endforeach
             @if ($groups !== [] && $features !== [])
                 <span class="mx-1 w-px shrink-0 self-stretch bg-line" aria-hidden="true"></span>
             @endif
             @foreach ($features as $option)
-                <a href="{{ $option['url'] }}" rel="nofollow" data-calendar-link class="{{ $chip }} {{ $option['active'] ? $chipOn : $chipOff }}"
+                <a href="{{ $option['url'] }}" rel="nofollow" data-calendar-link
+                   wire:click.prevent="toggleFeature({{ \Illuminate\Support\Js::from($option['key']) }})"
+                   class="{{ $chip }} data-loading:opacity-60 {{ $option['active'] ? $chipOn : $chipOff }}"
                    @if ($option['active']) aria-pressed="true" @endif>{{ $option['label'] }}<span class="opacity-70">{{ $option['count'] }}</span></a>
             @endforeach
         </div>
@@ -155,9 +183,20 @@
                 </thead>
                 <tbody>
                     @foreach ($rows as $row)
-                        <tr>
-                            <th scope="row" class="border-r border-b border-line border-b-line2 bg-white px-3 py-2 text-left align-top font-normal">
+                        @php
+                            $positionId = (int) $row['position']->id;
+                            $selectionBar = $selection->bar($positionId);
+                            $ownsPanel = $panel !== null && $selected->positionId === $positionId;
+                        @endphp
+                        <tr wire:key="row-{{ $positionId }}">
+                            <th scope="row" class="relative border-r border-b border-line border-b-line2 bg-white px-3 py-2 text-left align-top font-normal">
                                 @include('portal.partials.calendar-row-header', ['header' => $row['header']])
+                                {{-- Zaznaczenie poza widocznym tygodniem: dymek zaczepia się o etykietę wiersza (R285). --}}
+                                @if ($ownsPanel && $anchorColumn === null)
+                                    <div class="absolute top-full left-2 z-40 mt-1 w-80 rounded-md border border-line bg-white p-3 text-left shadow-3" role="dialog" aria-label="{{ __('Selected stay') }}" data-selection-panel>
+                                        @include('portal.partials.calendar-selection', ['panel' => $panel, 'clearUrl' => $clearUrl])
+                                    </div>
+                                @endif
                             </th>
                             @if ($row['message'] !== null)
                                 <td colspan="7" class="border-b border-line2 bg-a100/60 px-3 py-2 text-[12.5px] font-semibold text-a700">{{ $row['message'] }}</td>
@@ -167,12 +206,13 @@
                                          pierwszego dnia do połowy dnia po ostatniej dobie; dzień z zajętym rankiem ma cenę w prawym rogu. --}}
                                     @php
                                         $underBar = $cell['state'] === 'occupied' || ($cell['state'] === 'refused' && ($cell['from_fishery'] ?? false));
+                                        $link = $cellLink($row, $cell);
                                     @endphp
-                                    <td class="relative border-b border-l border-line2 p-1 align-middle {{ ($cell['morning_taken'] ?? false) ? 'text-right' : 'text-center' }}">
+                                    <td class="relative border-b border-l border-line2 p-1 align-middle {{ ($cell['morning_taken'] ?? false) ? 'text-right' : 'text-center' }} {{ $cell['past'] ? 'bg-surface' : '' }}">
                                         @if ($underBar)
                                             <span class="block h-9" aria-hidden="true"></span>
                                         @else
-                                            @include('portal.partials.calendar-cell', ['cell' => $cell, 'tooltip' => true])
+                                            @include('portal.partials.calendar-cell', ['cell' => $cell])
                                         @endif
                                         @foreach ($row['bars'] as $bar)
                                             @if ($bar['column'] === $index)
@@ -194,6 +234,23 @@
                                                 </span>
                                             @endif
                                         @endforeach
+                                        {{-- Zaznaczony pobyt: od połowy dnia przyjazdu do połowy dnia wyjazdu. Na czas żądania znika,
+                                             a kliknięta komórka pokazuje kształt przyszłego zaznaczenia (`data-loading`, jak w panelu). --}}
+                                        @if ($selectionBar !== null && $selectionBar['column'] === $index)
+                                            @php
+                                                $selectionShape = \App\Support\CalendarBarShape::css($selectionBar['span'], ! $selectionBar['starts_before'], ! $selectionBar['ends_after']);
+                                            @endphp
+                                            <span data-selection-bar style="z-index:6;{{ $selectionShape['style'] }}"
+                                                  class="pointer-events-none absolute top-1 bottom-1 left-0 bg-b500/30 group-has-[[data-loading]]/cal:hidden" aria-hidden="true"></span>
+                                        @endif
+                                        @if ($link !== null)
+                                            @include('portal.partials.calendar-cell-link', ['link' => $link, 'index' => $index])
+                                        @endif
+                                        @if ($ownsPanel && $anchorColumn === $index)
+                                            <div class="absolute top-full z-40 mt-1 w-80 rounded-md border border-line bg-white p-3 text-left shadow-3 {{ $index <= 3 ? 'left-0' : 'right-0' }}" role="dialog" aria-label="{{ __('Selected stay') }}" data-selection-panel>
+                                                @include('portal.partials.calendar-selection', ['panel' => $panel, 'clearUrl' => $clearUrl])
+                                            </div>
+                                        @endif
                                     </td>
                                 @endforeach
                             @endif
@@ -203,7 +260,7 @@
             </table>
         </div>
 
-        {{-- ============ TELEFON: pasek dób, lista stanowisk dla doby, karta (§3.5) ============ --}}
+        {{-- ============ TELEFON: pasek dób, lista stanowisk dla doby, karta z wierszem tygodnia (R286) ============ --}}
         <div class="mt-3 lg:hidden">
             <div class="grid grid-cols-7 gap-1" role="tablist" aria-label="{{ __('Nights') }}">
                 @foreach ($days as $index => $day)
@@ -215,8 +272,8 @@
                             default => 'border-line bg-white text-ink',
                         };
                     @endphp
-                    <a href="{{ $calendar->dayUrl($day) }}" rel="nofollow" data-calendar-link role="tab" aria-selected="{{ $index === $selectedIndex ? 'true' : 'false' }}"
-                       class="rounded-sm border px-1 py-1.5 text-center text-[13px] font-bold {{ $dayClass }} {{ $inBundle ? 'border-b-4 border-b-b400' : '' }}">
+                    <a href="{{ $calendar->dayUrl($day) }}" rel="nofollow" data-calendar-link wire:click.prevent="showDay('{{ $day->toDateString() }}')" role="tab" aria-selected="{{ $index === $selectedIndex ? 'true' : 'false' }}"
+                       class="rounded-sm border px-1 py-1.5 text-center text-[13px] font-bold data-loading:opacity-60 {{ $dayClass }} {{ $inBundle ? 'border-b-4 border-b-b400' : '' }}">
                         <span class="block text-[10.5px] font-semibold uppercase opacity-75">{{ $day->locale(app()->getLocale())->isoFormat('dd') }}</span>{{ $day->format('j') }}
                     </a>
                 @endforeach
@@ -230,38 +287,58 @@
                 <li class="bg-surface px-3 py-1.5 text-[11.5px] font-semibold text-muted">{{ __('Positions') }} · {{ $calendar->dayLabel($days[$selectedIndex]) }}</li>
                 @foreach ($rows as $row)
                     @php
+                        $positionId = (int) $row['position']->id;
                         $cell = $row['cells'][$selectedIndex] ?? null;
+                        $active = $viewedPosition === $positionId;
+                        // Dotknięcie stanowiska = pierwszy klik w wybraną dobę; gdy od niej nie da się zacząć — sama karta.
+                        $tap = $selection->tap($positionId);
                     @endphp
-                    @php
-                        $active = $selectedPosition === $row['header']['label'];
-                    @endphp
-                    <li>
-                        <a href="{{ $calendar->positionUrl($row['position']) }}" rel="nofollow" data-calendar-link
-                           class="flex items-start justify-between gap-3 px-3 py-2.5 {{ $active ? 'bg-b50' : '' }}">
+                    <li wire:key="position-{{ $positionId }}">
+                        <{{ $tap === null ? 'div' : 'a' }}
+                            @if ($tap !== null) href="{{ $calendar->url($tap) }}" rel="nofollow" data-calendar-link wire:click.prevent="openPosition({{ $positionId }})" @endif
+                            class="flex items-start justify-between gap-3 px-3 py-2.5 data-loading:opacity-60 {{ $active ? 'bg-b50' : '' }}">
                             <span class="min-w-0">@include('portal.partials.calendar-row-header', ['header' => $row['header']])</span>
                             <span class="shrink-0 text-right text-[12.5px]">
                                 @if ($row['message'] !== null)
                                     <span class="font-semibold text-a700">{{ $row['message'] }}</span>
                                 @elseif ($cell !== null)
-                                    @include('portal.partials.calendar-cell', ['cell' => $cell, 'tooltip' => false])
+                                    @include('portal.partials.calendar-cell', ['cell' => $cell])
                                 @endif
                             </span>
-                        </a>
-                        @if ($active && $cell !== null && $cell['state'] === 'sellable')
-                            <div class="mx-3 mb-3 rounded-md border border-b200 bg-b50 px-3 py-2.5">
-                                @include('portal.partials.calendar-breakdown', ['tip' => $cell['tooltip']])
+                        </{{ $tap === null ? 'div' : 'a' }}>
+                        @if ($active && $row['cells'] !== [])
+                            {{-- Karta stanowiska: wiersz tygodnia w modelu połówek — ten sam widok częściowy co w konfiguratorze. --}}
+                            <div class="mx-3 mb-3 rounded-md border border-b200 bg-b50 px-2.5 py-2.5" data-position-card>
+                                @include('portal.partials.calendar-week-row', [
+                                    'days' => $days,
+                                    'cells' => $row['cells'],
+                                    'bars' => $row['bars'],
+                                    'selectionBar' => $selection->bar($positionId),
+                                    'links' => array_map(fn (array $weekCell) => $cellLink($row, $weekCell), $row['cells']),
+                                    'previous' => $previousWeek === null ? null : ['href' => $calendar->url($calendar->weekState($previousWeek)), 'action' => "showWeek('".$previousWeek->toDateString()."')"],
+                                    'next' => $nextWeek === null ? null : ['href' => $calendar->url($calendar->weekState($nextWeek)), 'action' => "showWeek('".$nextWeek->toDateString()."')"],
+                                ])
+                                @if ($cell !== null && $cell['state'] === 'bundle' && $selected === null)
+                                    <p class="mt-2 text-[12.5px] font-semibold text-b700">{{ $cell['title'] }}</p>
+                                @endif
                             </div>
-                        @elseif ($active && $cell !== null && $cell['state'] === 'bundle')
-                            <p class="mx-3 mb-3 text-[12.5px] font-semibold text-b700">{{ $cell['title'] }}</p>
                         @endif
                     </li>
                 @endforeach
             </ul>
         </div>
 
+        {{-- Panel zaznaczenia na telefonie — pas przyklejony do dołu (nad pasem „Zadzwoń"); treść ta sama co w dymku. --}}
+        @if ($panel !== null)
+            <div class="fixed inset-x-0 bottom-0 z-40 max-h-[70vh] overflow-y-auto border-t border-line bg-white px-4 py-3 shadow-3 lg:hidden" role="dialog" aria-label="{{ __('Selected stay') }}" data-selection-panel>
+                @include('portal.partials.calendar-selection', ['panel' => $panel, 'clearUrl' => $clearUrl])
+            </div>
+        @endif
+
         {{-- Legenda (U7) — wyłącznie pozycje, które występują w widocznym tygodniu. --}}
         <div class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted">
             <span><i class="mr-1 inline-block size-3 rounded-sm border border-line bg-white align-[-2px]"></i>{{ __('Price of a stay from this night') }}</span>
+            <span><i class="mr-1 inline-block size-3 rounded-sm bg-b500/30 align-[-2px]"></i>{{ __('Your stay — click the arrival day, then the departure day') }}</span>
             @if ($hasBundle)
                 <span><i class="mr-1 inline-block size-3 rounded-sm bg-b50 align-[-2px]"></i>{{ __('Inside a bundle — start earlier') }}</span>
             @endif
@@ -272,5 +349,12 @@
                 <span><i class="mr-1 inline-block size-3 rounded-sm bg-[repeating-linear-gradient(-45deg,var(--color-a100),var(--color-a100)_3px,var(--color-a200)_3px,var(--color-a200)_6px)] align-[-2px]"></i>{{ __('Unavailable — reason from the fishery') }}</span>
             @endif
         </div>
+        {{-- Definicja doby wprost przy siatce — ta sama wartość co pozycja „Doba" wyciągu zasad (`FisheryRulesSummary`). --}}
+        @if (($fishingDay = $rules->items(['day'])['day'] ?? null) !== null)
+            <p class="mt-1 text-[11.5px] text-muted" data-fishing-day>
+                {{ __('A column is a calendar day: a stay runs from the middle of the arrival day to the middle of the departure day.') }}
+                <b class="font-semibold text-ink2">{{ $fishingDay }}</b>
+            </p>
+        @endif
     @endif
 </section>

@@ -1,12 +1,13 @@
 {{--
     Karta rezerwacji w „Moich rezerwacjach" (zadanie 066, makieta ekran 2). Kwota z zamrożonych warunków (uzgodniona,
     jeśli operator ją ustalił). „Potwierdź" (M2) dla rezerwacji czekającej na potwierdzenie wędkarza.
-    Parametr: `$reservation`.
+    Pobyt opisuje `StayDescription` z ZAPISANEGO przedziału rezerwacji — z godzinami przyjazdu i wyjazdu (zadanie 080,
+    R281). Parametr: `$reservation`.
 --}}
 @php
     $terms = $reservation->terms;
     $start = $reservation->local($reservation->starts_at)?->locale(app()->getLocale());
-    $end = $reservation->local($reservation->ends_at)?->locale(app()->getLocale());
+    $stay = \App\Services\StayDescription::ofReservation($reservation);
     $payment = \App\Services\AnglerReservationView::paymentLabel($reservation);
     $refundPercent = \App\Services\AnglerReservationView::refundPercentAfterCancellation($reservation);
     $details = \App\Services\PortalRoutes::accountUrl('reservation', null, $reservation->getKey());
@@ -22,8 +23,7 @@
             {{ $reservation->fishery?->name }} · {{ $terms?->position_snapshot['name'] ?? $reservation->position?->name }}
         </h3>
         <p class="text-[13.5px] text-muted">
-            {{ $start?->isoFormat('D MMM YYYY') }} – {{ $end?->isoFormat('D MMM YYYY') }}
-            · {{ trans_choice(':count night|:count nights', $reservation->nights, ['count' => $reservation->nights]) }}
+            <span data-account-stay>{{ $stay?->line() ?? trans_choice(':count night|:count nights', $reservation->nights, ['count' => $reservation->nights]) }}</span>
             @if ($terms)
                 · {{ trans_choice(':count angler|:count anglers', $terms->anglers, ['count' => $terms->anglers]) }}
                 @if ($terms->companions > 0)

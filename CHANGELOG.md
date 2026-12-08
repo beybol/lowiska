@@ -15,6 +15,32 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
+### Dodane
+- Zaznaczanie pobytu w kalendarzu na stronie łowiska: wędkarz klikał dzień przyjazdu, potem dzień wyjazdu — także
+  w kolejnym tygodniu — i przy zaznaczeniu widział przyjazd i wyjazd z godzinami doby łowiska, cenę całego pobytu
+  z rozbiciem oraz przycisk „Rezerwuj”. Pierwsze kliknięcie zaznaczało od razu najkrótszy sprzedawany pobyt (np. cały
+  pakiet), kliknięcie dnia wyjazdu dokładało dobę, a zaznaczenie nie przechodziło przez termin zajęty, zablokowany
+  ani poza sezonem.
+- Na telefonie dotknięcie stanowiska w kalendarzu portalu otwierało kartę z wierszem tygodnia tego stanowiska,
+  w którym dało się wydłużyć i skrócić pobyt; cena i „Rezerwuj” stały w pasku u dołu ekranu.
+- Pod kalendarzem portalu pojawiło się wyjaśnienie doby łowiska: kolumna to dzień kalendarzowy, a pobyt trwa od
+  połowy dnia przyjazdu do połowy dnia wyjazdu, w godzinach ustawionych przez łowisko.
+
+### Zmienione
+- Strona rezerwacji stanowiska: zamiast liczby dób wędkarz podawał daty przyjazdu i wyjazdu (z godzinami doby) albo
+  zmieniał termin kliknięciem w wierszu kalendarza stanowiska. Cena przeliczała się od razu po każdej zmianie terminu,
+  liczby osób, usług i pozwolenia — bez przycisku „Przelicz cenę”. „Zmień termin” wracał do kalendarza z zaznaczonym
+  pobytem.
+- Podsumowanie zamówienia, potwierdzenie zakupu, maile do wędkarza i do łowiska oraz „Moje rezerwacje” pokazywały
+  pobyt z godzinami przyjazdu i wyjazdu, np. „śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby” — z chwili
+  zakupu, także po późniejszej zmianie godzin doby łowiska.
+- Składniki ceny pobytu nazywały się tak samo w kalendarzu, na stronie rezerwacji, w podsumowaniu i w „Moich
+  rezerwacjach”: „Łowiący”, „Osoba towarzysząca”, nazwa dopłaty, „Opłata rezerwacyjna”, zniżka posiadacza pozwolenia
+  i „Obniżka przedsprzedażowa”.
+
+### Usunięte
+- Podpowiedź z ceną po najechaniu na dzień w kalendarzu portalu — rozbicie ceny było widoczne po zaznaczeniu pobytu.
+
 ## [0.0.4] - 2026-12-08
 
 ### Dodane

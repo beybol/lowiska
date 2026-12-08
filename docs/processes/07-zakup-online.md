@@ -8,9 +8,12 @@ Wędkarz z kontem kupuje online **pobyt na stanowisku, pozwolenia albo jedno i d
 - **Zamówienie powstaje, gdy wędkarz przechodzi do podsumowania.** W tej samej chwili system **blokuje** to, co
   wędkarz kupuje: stanowisko na wybrane doby, egzemplarze usług dodatkowych i miejsce w limicie sprzedaży pozwolenia.
   Blokada trwa **15 minut**.
-- **Pobyt rezerwuje się z kalendarza na stronie łowiska.** Przy cenie terminu jest przycisk „Rezerwuj” — prowadzi do
-  strony, na której wędkarz ustawia liczbę dób, liczbę osób i usługi dodatkowe i widzi cenę rozbitą na doby. Stronę
-  można obejrzeć bez logowania; żeby przejść dalej, trzeba się zalogować — po zalogowaniu wędkarz wraca do swojego wyboru.
+- **Pobyt rezerwuje się z kalendarza na stronie łowiska.** Wędkarz zaznacza w kalendarzu pobyt — klika dzień
+  przyjazdu, potem dzień wyjazdu (także w kolejnym tygodniu) — i widzi obok przyjazd i wyjazd z godzinami, cenę całego
+  pobytu z rozbiciem oraz przycisk „Rezerwuj”. Przycisk prowadzi do strony, na której wędkarz może jeszcze zmienić
+  daty przyjazdu i wyjazdu, ustawia liczbę osób i usługi dodatkowe i widzi cenę rozbitą na doby — cena przelicza się
+  od razu po każdej zmianie. Stronę można obejrzeć bez logowania; żeby przejść dalej, trzeba się zalogować — po
+  zalogowaniu wędkarz wraca do swojego wyboru.
   - **Stanowisko tylko dla posiadaczy pozwolenia:** wędkarz, który pozwolenie już ma, nie wybiera niczego — system
     sam dobiera pozwolenie i pokazuje które. Wędkarz bez pozwolenia dostaje listę pozwoleń, które pasują do stanowiska
     i terminu; wybrane pozwolenie kupuje **w tym samym zamówieniu** i od razu płaci za pobyt cenę posiadacza.
@@ -97,7 +100,7 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
-    A0["Kalendarz: „Rezerwuj” → konfigurator<br/>(doby, osoby, usługi, pozwolenie)"] --> A
+    A0["Kalendarz: zaznaczenie pobytu → „Rezerwuj” → konfigurator<br/>(przyjazd i wyjazd, osoby, usługi, pozwolenie)"] --> A
     A["Wędkarz: Dalej → podsumowanie"] --> B{"Zakup online dostępny<br/>w tym łowisku?"}
     B -- "nie" --> X1["Odmowa"]
     B -- "tak" --> C["Zamknięcie poprzedniego zamówienia konta<br/>(zwolnienie jego blokady)"]
@@ -149,8 +152,10 @@ flowchart TD
 | „Przejdź do płatności” | `OrderPaymentController::start()` → `OrderCheckout::pay()` → `PaymentCheckout::begin()` → `PaymentDriver::start()` | ADR-037, 075 |
 | Realizacja pozwolenia, relacja wędkarza z łowiskiem | `PermitItemFulfiller` → `PurchaseRelation::for()`, `PermitSale::issue()` | ADR-036, 077 R130, R131, R137, R138 |
 | Dobór pozwoleń do stanowiska (dla konfiguratora) | `PermitsForStay` | 077, 073 R38 |
-| Przycisk „Rezerwuj” w kalendarzu | `PortalCalendar::breakdown()` → `OnlineSale::stayUrl()` | 073 R49, 076 R233 |
+| Zaznaczenie pobytu w kalendarzu i przycisk „Rezerwuj” | `Livewire\Portal\FisheryCalendar` → `PortalCalendarSelection` (reguła kliku: `StayRangeSelection`) → `PortalSelectionPanel` → `OnlineSale::stayUrl()` | 073 R49, 076 R233, 080, ADR-038 |
 | Konfigurator rezerwacji (podgląd, logowanie w trakcie, „Dalej”) | `StayPurchaseController`, `StayConfigurator` → `StayConfiguration`, stan w `StayPurchaseState` | 073 R36–R41, 076 R141, R146 |
+| Konfigurator: daty przyjazdu i wyjazdu, wiersz tygodnia stanowiska, przeliczanie na żywo | `Livewire\Portal\StayPurchase`, `Orders\StayPurchaseCalendar`, `StayPurchaseState::nightsUntil()` | 080, ADR-038 |
+| Pobyt z godzinami na podsumowaniu, potwierdzeniu i w mailach | `StayDescription::ofOrderItem()` przez `OrderSummary::lines()` | 080 R281 |
 | Pozwolenie z tego samego zamówienia liczone jak posiadane | `PermitEntitlements::resolve(purchasing:)`, `ReservationBooking::hold()` | 076 R145, R224 |
 | Realizacja rezerwacji z migawki | `ReservationItemFulfiller` → `PurchaseRelation::for()`, `ReservationBooking::fulfil()`, `StayHold::takeOver()` | ADR-036 R1, 076 R143, R144 |
 | Rezygnacja z rezerwacji online zablokowana | `AnglerReservationView::canResign()`, `AnglerLinking::resign()` → `BookingProblem::OnlineResignation` | 076 R142 |

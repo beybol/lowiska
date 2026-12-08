@@ -23,7 +23,6 @@ use App\Models\SalePeriod;
 use App\Services\AmountFormatter;
 use App\Services\AvailabilityBlockWriter;
 use App\Services\FisheryNavigation;
-use App\Services\FishingDayCalendar;
 use App\Services\PositionServiceProblem;
 use App\Services\ReservationCalendar;
 use App\Services\ReservationCalendarGrid;
@@ -31,6 +30,8 @@ use App\Services\SaleCalendar;
 use App\Services\SaleCalendarCell;
 use App\Services\SaleCalendarGrid;
 use App\Services\SaleCalendarRow;
+use App\Services\StayDescription;
+use App\Services\StayRangeSelection;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -777,8 +778,7 @@ class ManageCalendar extends Page
     public function selectCell(int $positionId, string $date): void
     {
         $this->selReservation = $this->selBlock = null;
-        $grid = $this->getReservationGrid();
-        $row = $grid?->row($positionId);
+        $row = $this->getReservationGrid()?->row($positionId);
         $day = $this->parseDay($date);
         $cell = $day === null ? null : $row?->cellOn($day);
 
@@ -786,60 +786,33 @@ class ManageCalendar extends Page
             return;
         }
 
-        $start = $this->parseDay($this->selStart);
-        $end = $this->parseDay($this->selEnd);
-        $sameRow = $this->selPosition === $positionId && $start !== null && $end !== null;
+        $selection = StayRangeSelection::click(
+            $this->selectedRange(),
+            $positionId,
+            $day,
+            fn (CarbonImmutable $night): bool => $row->cellOn($night)?->isSelectable() ?? false,
+        );
 
-        if ($sameRow && $day->equalTo($start)) {
+        if ($selection === null) {
             $this->clearSelection();
 
             return;
         }
 
-        if ($sameRow && $day > $start) {
-            // Klik w BIEŻĄCY dzień wyjazdu przedłuża pobyt o dobę (działa jak klik w dzień następny) —
-            // inaczej nie dawałby żadnego efektu. Po pierwszym kliku wyjazdem jest dzień tuż po przyjeździe.
-            if ($day->equalTo($end->addDay())) {
-                $day = $day->addDay();
-            }
+        $this->selPosition = $selection->positionId;
+        $this->selStart = $selection->first->toDateString();
+        $this->selEnd = $selection->last->toDateString();
+    }
 
-            $last = $start;
+    /** Zaznaczenie ze stanu komponentu — `null`, gdy niepełne albo nieczytelne (dane od klienta). */
+    private function selectedRange(): ?StayRangeSelection
+    {
+        $start = $this->parseDay($this->selStart);
+        $end = $this->parseDay($this->selEnd);
 
-            for ($night = $start->addDay(); $night < $day; $night = $night->addDay()) {
-                if (! ($row->cellOn($night)?->isSelectable() ?? false)) {
-                    break;
-                }
-
-                $last = $night;
-            }
-
-            $this->selEnd = $last->toDateString();
-
-            return;
-        }
-
-        if (! $cell->isSelectable()) {
-            return;
-        }
-
-        if ($sameRow && $day < $start) {
-            $first = $start;
-
-            for ($night = $start->subDay(); $night >= $day; $night = $night->subDay()) {
-                if (! ($row->cellOn($night)?->isSelectable() ?? false)) {
-                    break;
-                }
-
-                $first = $night;
-            }
-
-            $this->selStart = $first->toDateString();
-
-            return;
-        }
-
-        $this->selPosition = $positionId;
-        $this->selStart = $this->selEnd = $day->toDateString();
+        return $this->selPosition === null || $start === null || $end === null
+            ? null
+            : new StayRangeSelection($this->selPosition, $start, $end);
     }
 
     /**
@@ -879,10 +852,10 @@ class ManageCalendar extends Page
     }
 
     /**
-     * Zaznaczony zakres: stanowisko, przyjazd, wyjazd, liczba dób, odpowiedź warstwy oferty i ile dób
-     * da się wydłużyć.
+     * Zaznaczony zakres: stanowisko, pierwsza i ostatnia doba, liczba dób, opis pobytu z godzinami doby,
+     * odpowiedź warstwy oferty i ile dób da się wydłużyć.
      *
-     * @return array{position: Position, from: string, to: string, nights: int, arrival: ?CarbonImmutable, departure: ?CarbonImmutable, price: ?string, refusal: ?string, max_nights: int}|null
+     * @return array{position: Position, from: string, to: string, nights: int, stay: ?StayDescription, price: ?string, refusal: ?string, max_nights: int}|null
      */
     public function selection(): ?array
     {
@@ -898,34 +871,31 @@ class ManageCalendar extends Page
     }
 
     /**
-     * @return array{position: Position, from: string, to: string, nights: int, arrival: ?CarbonImmutable, departure: ?CarbonImmutable, price: ?string, refusal: ?string, max_nights: int}|null
+     * @return array{position: Position, from: string, to: string, nights: int, stay: ?StayDescription, price: ?string, refusal: ?string, max_nights: int}|null
      */
     private function resolveSelection(): ?array
     {
-        $start = $this->parseDay($this->selStart);
-        $end = $this->parseDay($this->selEnd);
+        $range = $this->selectedRange();
         // Stanowisko z siatki (ta sama instancja i wczytane sloty co w wierszu); poza siatką — z tego łowiska.
-        $position = $this->selPosition === null ? null
-            : ($this->getReservationGrid()?->row($this->selPosition)->position ?? $this->fishery()->positions()->whereKey($this->selPosition)->first());
+        $position = $range === null ? null
+            : ($this->getReservationGrid()?->row($range->positionId)->position ?? $this->fishery()->positions()->whereKey($range->positionId)->first());
 
-        if ($start === null || $end === null || $position === null || $end < $start) {
+        if ($range === null || $position === null || $range->last < $range->first) {
             return null;
         }
 
         $position->setRelation('fishery', $this->fishery());
-        $nights = (int) $start->diffInDays($end) + 1;
-        $quote = $this->quoteFor($position, $start, $nights);
+        $quote = $this->quoteFor($position, $range->first, $range->nights());
 
         return [
             'position' => $position,
-            'from' => $start->toDateString(),
-            'to' => $end->toDateString(),
-            'nights' => $nights,
-            'arrival' => $quote['arrival'],
-            'departure' => $quote['departure'],
+            'from' => $range->first->toDateString(),
+            'to' => $range->last->toDateString(),
+            'nights' => $range->nights(),
+            'stay' => $quote['stay'],
             'price' => $quote['price'],
             'refusal' => $quote['refusal'],
-            'max_nights' => $this->reservationCalendar()->freeNightsFrom($position, $start),
+            'max_nights' => $this->reservationCalendar()->freeNightsFrom($position, $range->first),
         ];
     }
 
@@ -946,22 +916,22 @@ class ManageCalendar extends Page
 
         $position->setRelation('fishery', $this->fishery());
         $quote = $this->quoteFor($position, $day, $this->clamp($nights, 1, ReservationCalendar::MAX_FREE_NIGHTS));
-        $timezone = $this->fishery()->timezoneName();
 
         return [
             'price' => $quote['price'],
             'refusal' => $quote['refusal'],
-            'arrival' => $quote['arrival']?->setTimezone($timezone)->format('d.m H:i'),
-            'departure' => $quote['departure']?->setTimezone($timezone)->format('d.m H:i'),
+            'arrival' => $quote['stay']?->arrival->format('d.m H:i'),
+            'departure' => $quote['stay']?->departure->format('d.m H:i'),
         ];
     }
 
     /**
-     * @return array{price: ?string, refusal: ?string, arrival: ?CarbonImmutable, departure: ?CarbonImmutable}
+     * Opis pobytu (godziny doby w strefie łowiska — `StayDescription`) i odpowiedź warstwy oferty dla zakresu.
+     *
+     * @return array{stay: ?StayDescription, price: ?string, refusal: ?string}
      */
     private function quoteFor(Position $position, CarbonImmutable $start, int $nights): array
     {
-        $calendar = new FishingDayCalendar($this->fishery());
         $form = ReservationFormQuote::for($this->fishery(), [
             'position_id' => $position->getKey(),
             'starts_on' => $start->toDateString(),
@@ -971,8 +941,7 @@ class ManageCalendar extends Page
         ], loaded: $position);
 
         return [
-            'arrival' => $calendar->dayStartingOn($start)?->startsAt,
-            'departure' => $calendar->dayStartingOn($start->addDays($nights - 1))?->endsAt,
+            'stay' => StayDescription::forNights($this->fishery(), $start, $nights),
             'price' => $form?->totalLabel(),
             'refusal' => $form !== null && $form->refused() ? implode(' ', $form->refusalLines) : null,
         ];

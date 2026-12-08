@@ -250,7 +250,7 @@ Route::middleware(SetPortalLocale::class)->group(function () {
     }
 
     // Zakup samego pozwolenia (zadanie 077) — PRZED regionem i stroną łowiska (ten sam kształt adresu). Strona wyboru
-    // jest publiczna i niczego nie zapisuje (stan w adresie, ADR-022); zamówienie tworzy wyłącznie POST zalogowanego
+    // jest publiczna i niczego nie zapisuje (stan w adresie, ADR-038); zamówienie tworzy wyłącznie POST zalogowanego
     // konta z potwierdzonym adresem. `…/zaloguj` zapisuje adres powrotu i odsyła do logowania albo rejestracji.
     foreach (PortalRoutes::PERMIT_PURCHASE_PAGE as $locale => $slug) {
         $name = PortalRoutes::permitPurchaseRouteName($locale);
@@ -273,7 +273,7 @@ Route::middleware(SetPortalLocale::class)->group(function () {
     }
 
     // Konfigurator rezerwacji (zadanie 076) — PRZED regionem i stroną łowiska (ten sam kształt adresu). Jak zakup
-    // pozwolenia: GET publiczny i bez zapisu (stan w adresie, ADR-022, 073 R36), zamówienie tworzy wyłącznie POST
+    // pozwolenia: GET publiczny i bez zapisu (stan w adresie, ADR-038, 073 R36), zamówienie tworzy wyłącznie POST
     // zalogowanego konta z potwierdzonym adresem, `…/zaloguj` zapisuje adres powrotu.
     foreach (PortalRoutes::STAY_PURCHASE_PAGE as $locale => $slug) {
         $name = PortalRoutes::stayPurchaseRouteName($locale);

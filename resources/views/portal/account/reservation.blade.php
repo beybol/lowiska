@@ -8,8 +8,8 @@
 @php
     $terms = $reservation->terms;
     $positionName = $terms?->position_snapshot['name'] ?? $reservation->position?->name;
-    $start = $reservation->local($reservation->starts_at)?->locale(app()->getLocale());
-    $end = $reservation->local($reservation->ends_at)?->locale(app()->getLocale());
+    // Przyjazd i wyjazd z godzinami — z ZAPISANEGO przedziału rezerwacji, nie z bieżących godzin doby (zadanie 080, R281).
+    $stay = \App\Services\StayDescription::ofReservation($reservation);
     $payment = \App\Services\AnglerReservationView::paymentLabel($reservation);
     $price = $terms ? \App\Services\AnglerReservationView::priceLines($terms) : null;
     $features = $terms ? \App\Services\AnglerReservationView::positionFeatures($terms) : [];
@@ -48,8 +48,8 @@
                 <div class="rounded-md border border-line bg-white p-5">
                     <h3 class="font-semibold text-ink">{{ __('Stay') }}</h3>
                     <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[14.5px]">
-                        <dt class="text-muted">{{ __('Arrival') }}</dt><dd>{{ $start?->isoFormat('dd DD.MM.YYYY, HH:mm') }}</dd>
-                        <dt class="text-muted">{{ __('Departure') }}</dt><dd>{{ $end?->isoFormat('dd DD.MM.YYYY, HH:mm') }}</dd>
+                        <dt class="text-muted">{{ __('Arrival') }}</dt><dd data-account-arrival>{{ $stay?->arrivalLabel() }}</dd>
+                        <dt class="text-muted">{{ __('Departure') }}</dt><dd data-account-departure>{{ $stay?->departureLabel() }}</dd>
                         <dt class="text-muted">{{ __('Nights') }}</dt><dd>{{ $reservation->nights }}</dd>
                         @if ($terms)
                             <dt class="text-muted">{{ __('People') }}</dt>

@@ -79,6 +79,9 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 - **Układ portalu to `portal.layout`** — ładuje wyłącznie wejście `resources/css/portal.css` (tokeny
   „Głębia", fonty hostowane u nas), nigdy stylów Filamenta ani Breeze (ADR-020). Nowy katalog widoków
   portalu → `@source` w `portal.css`, inaczej klasy nie dostaną CSS-u.
+  ⚠️ **Nowa klasa w widoku wymaga przebudowania zasobów** (`docker compose exec app npm run build`) — środowisko
+  domyślnie serwuje `public/build` (`docs/operations/docker.md` §5), więc bez przebudowy strona traci wygląd przy
+  zielonych testach.
 - **Portal stoi na BIAŁYM tle (`bg-white` na `<body>`), ramki informacyjne na `bg-surface`** — wyciąg
   zasad, box z ceną, nagłówek i wiersz „Pakiety" kalendarza, nagłówek listy na telefonie, opisy grup
   (makieta: `.browser{background:#fff}`, ramki na `--surface`). Ramki-karty (`.card`) zostają białe
@@ -96,6 +99,21 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   tych dyrektyw ze znakiem `@` — Blade wyłapuje bloki PHP przed usunięciem komentarzy.
 - ⚠️ **Widoki portalu żyją w `resources/views/portal/`, nie w `resources/views/components/`** — tamten
   katalog jest źródłem klas arkusza Breeze (`app.css`), więc komponent portalu wniósłby tam swoje klasy.
+- **Interakcję ze stanem obsługuje Livewire — i tylko na stronach, które mają komponent**
+  ([ADR-038](../adr/ADR-038-livewire-w-portalu.md)). Komponenty żyją w `app/Livewire/Portal/`, ich widoki
+  w `resources/views/livewire/portal/` (katalog ma `@source` w `portal.css`). Zasobów Livewire nie wpisuje się do
+  układu — wstrzykują się same na stronie z komponentem; strona bez komponentu nie ładuje `livewire.js` (pilnuje
+  `PortalRoutingTest`). `portal.js` nie zna komponentów: zostają w nim zakładki, galeria i nasłuch
+  `portal-language-urls` — układ strony renderuje się raz, więc komponent po każdej zmianie podaje przełącznikowi
+  języka aktualne adresy. Reguły wiążące każdy komponent portalu: §6.
+- ⚠️ **Żądanie aktualizacji komponentu NIE przechodzi przez middleware trasy strony** — idzie własną trasą Livewire.
+  To, co ma obowiązywać także na nim, jest trwałym middleware Livewire w `AppServiceProvider`: `SetPortalLocale`
+  (inaczej strona `/en/…` po pierwszym kliknięciu odpowiada po polsku) i `TwoFactorMiddleware` (konfigurator
+  rezerwacji pokazuje dane konta). **Nowe middleware chroniące stronę z komponentem → dopisz je tam.**
+  `Livewire::test()` nie uruchamia middleware trasy, więc język i bramki na żądaniu aktualizacji testuje się
+  PRAWDZIWYM żądaniem POST na adres aktualizacji, z migawką wyjętą ze strony (wzór: `PortalCalendarComponentTest`).
+- **Strona z komponentem odpowiada bez cache** — Livewire dokłada `Cache-Control: no-cache, must-revalidate,
+  no-store, private`. Test nagłówka sprawdza obecność `no-store`, nie dokładny ciąg.
 - **Umami wyłącznie w układzie portalu** i wyłącznie przy komplecie `services.umami` — panele i widoki
   Breeze go nie ładują. Wartości podaje tylko wdrożenie produkcyjne (`deploy.yml`); staging nie liczy
   własnego ruchu.
@@ -195,16 +213,23 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 
 ## 6. Kalendarz strony łowiska
 
-- **Mechanizm: GET z parametrami + stopniowe ulepszenie** ([ADR-022](../adr/ADR-022-mechanizm-interakcji-portalu.md)).
-  Każdy przełącznik to zwykły link (`rel="nofollow"`, `data-calendar-link`); bez skryptu działa
-  przeładowaniem, a `portal.js` pobiera ten sam adres z nagłówkiem `X-Portal-Fragment: calendar`
-  i podmienia wyłącznie `[data-calendar]` (`portal.partials.calendar`). ⚠️ Nie dokładaj Livewire
-  do stron publicznych i nie trzymaj stanu kalendarza poza adresem.
-  ⚠️ **Obie odpowiedzi tej trasy mają `Vary: X-Portal-Fragment`** (fragment dodatkowo `Cache-Control: no-store`)
-  — ten sam adres niesie dwie treści, a bez nagłówka przeglądarka przy „wstecz" potrafi podać z cache sam
-  fragment jako całą stronę, bez układu i stylów.
+- **Mechanizm: komponent Livewire `Livewire\Portal\FisheryCalendar`**
+  ([ADR-038](../adr/ADR-038-livewire-w-portalu.md)). Komponent niczego nie rozstrzyga: stan rozpoznaje
+  `PortalCalendar` (te same reguły dla adresu i dla akcji), zaznaczenie — `PortalCalendarSelection`, cenę — warstwa
+  oferty. Trzy reguły wiążą **każdy** komponent portalu:
+  - **przełącznik i klikalna komórka to prawdziwy link** — `href` ze stanem PO kliknięciu (`PortalCalendar::url()`),
+    `rel="nofollow"`, `data-calendar-link`, a `wire:click.prevent` woła akcję prowadzącą do tego samego stanu. Bez
+    skryptu i dla robota działa przeładowaniem. ⚠️ Nie rób przełącznika z przycisku bez `href` ani akcji, której
+    wyniku nie da się otworzyć adresem;
+  - **stan żyje w adresie** przez `queryString()` komponentu (nazwy z `PortalRoutes`, wartość domyślna nie trafia do
+    adresu). Po każdym żądaniu właściwości niosą stan ROZPOZNANY (`fillState()` w `render()`), nigdy wartość
+    przepisaną od klienta — błędna spada do domyślnej. ⚠️ Właściwość powiązana z adresem nie może być `#[Locked]`:
+    ustawia ją przycisk „wstecz";
+  - **żadnych modeli we właściwościach publicznych** — łowisko to `#[Locked]` identyfikator, a rekord pobiera się
+    przy KAŻDYM żądaniu z zakresu widoczności (`PortalFisheries::published()`); wycofane z publikacji między
+    żądaniami kończy się 404. Publiczne są wyłącznie akcje użytkownika, a ich argumenty to dane od klienta.
 - **Stan w adresie, nazwy parametrów zależne od języka** — jeden dom: `PortalRoutes::CALENDAR_PARAMS`
-  (PL `tydzien`/`lowiacych`/`grupa`/`cecha`/`doba`/`st`, EN `week`/`anglers`/`group`/`feature`/`night`/`pos`).
+  (PL `tydzien`/`lowiacych`/`grupa`/`cecha`/`doba`/`st`/`od`/`doby`, EN `week`/`anglers`/`group`/`feature`/`night`/`pos`/`from`/`nights`).
   Wartości grup i cech to slugi z nazw (`slug-cechy:slug-opcji` dla wyboru); nieznane i błędne
   wartości spadają do domyślnych — także tydzień spoza okna, do którego prowadzą linki (przed bieżącym
   tygodniem albo po końcu ostatniego okresu sprzedaży). Canonical i `hreflang` — bez parametrów (`PortalRoutes::alternates()`);
@@ -224,15 +249,32 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   niż wybrana liczba łowiących to komunikat na cały wiersz i nie jest pytane o werdykty.
   ⚠️ Filtrowanie idzie PRZED siatką — `SaleCalendar::grid(..., $onlyPositionIds)` — portal nie liczy
   werdyktów dla wierszy, których nie pokaże.
-- **Komórka i podpowiedź:** „cena · długość", „z dopłatą", „zacznij pt 12.06", krótki powód dla
-  wędkarza (pełny ze słownika w `title`). Podpowiedź z rozbiciem otwiera się: myszą na najechanie,
-  klawiaturą na `:focus-visible`, dotykiem na fokus wyłącznie przy `hover: none`. ⚠️ Nie wracaj do
-  zwykłego `:focus-within` — kliknięcie myszą zostawiało dymek otwarty. `portal.js` przypina dymek
-  do okna (`position: fixed`), żeby nic go nie przycinało.
-  **Linie rozbicia w dymku składa `StayPriceExplanation`** — to samo miejsce co w formularzach rezerwacji panelu
-  (zadanie 047, `cennik.md` §5); `PortalCalendar` tylko formatuje kwoty dla wędkarza i dokłada usługi obowiązkowe
-  pod sumą.
-  Na telefonie — pasek dób, lista stanowisk dla doby (`doba`) i karta stanowiska (`st`).
+- **Komórka:** „cena · długość", „z dopłatą", „zacznij pt 12.06", krótki powód dla wędkarza (pełny ze słownika
+  w `title`). **Komórka nie ma dymka ceny po najechaniu** — rozbicie widać po kliknięciu, w panelu zaznaczenia.
+- **Zaznaczanie pobytu — reguła kliku z `StayRangeSelection`**, wspólna z kalendarzem panelu (`rezerwacje.md` §2);
+  po stronie portalu (`PortalCalendarSelection`) zostaje źródło „doby wybieralnej" i pierwszy klik. Wybieralna jest
+  doba, której wędkarz nie widzi jako niedostępnej: sprzedawalna, „zacznij wcześniej" i z odmową dotyczącą POBYTU
+  (`SaleUnavailabilityReason::concernsStay()` — długość, pakiet, przedsprzedaż, pozwolenie). Niewybieralna: miniona,
+  „Zajęte", blokada łowiska, poza sezonem, bez ceny. Pierwszy klik: komórka sprzedawalna → jej najkrótszy pobyt,
+  „zacznij wcześniej" → cały pakiet od jego początku (także z poprzedniego tygodnia). Dalej: późniejszy dzień wiersza
+  = wyjazd (zakres staje przed pierwszą dobą niewybieralną), bieżący dzień wyjazdu = jeszcze jedna doba, wcześniejszy
+  = przyjazd, dzień przyjazdu = zdjęcie zaznaczenia, inny wiersz = nowe zaznaczenie. Stan to `st` + `od` + `doby`
+  (pierwszy klik bez `doby` — długość dobiera warstwa oferty; najwyżej `StayPurchaseState::MAX_NIGHTS`); zaznaczenie
+  przeżywa zmianę tygodnia, liczby łowiących i filtrów, dopóki wiersz stanowiska jest widoczny.
+  ⚠️ O to, czy doba może DOŁĄCZYĆ do pobytu, pyta się warstwę oferty (`StayOffer::nightCanJoinStay()`), nie komórkę —
+  komórka odpowiada wyłącznie na „czy pobyt może się tu ZACZĄĆ". Obcięcie zaznaczenia to wygoda; ostateczną odpowiedź
+  o zakresie daje `StayOffer`.
+- **Model połówek, jak w panelu:** kolumna to dzień kalendarzowy, a pasek zaznaczenia (i „Zajęte", §9) biegnie od
+  połowy dnia przyjazdu do połowy dnia wyjazdu (`CalendarBarShape`), przycięty do widocznego tygodnia. Pod siatką
+  stoi jednozdaniowe wyjaśnienie z godzinami doby — tą samą pozycją „Doba" co w wyciągu zasad.
+- **Panel zaznaczenia — `PortalSelectionPanel`, jeden widok częściowy** (`calendar-selection`): na komputerze dymek
+  przy zaznaczeniu, na telefonie pas przyklejony do dołu. Przyjazd i wyjazd z godzinami (`StayDescription`,
+  `dostepnosc.md` §1), rozbicie ceny CAŁEGO zakresu z `StayPriceExplanation` (`cennik.md` §5) albo odmowa ze słownika
+  powodów, usługi obowiązkowe pod sumą i „Rezerwuj" (`data-calendar-book`) do konfiguratora z dokładnie tym zakresem —
+  tylko gdy `OnlineSale::stayUrl()` zwraca adres. `PortalCalendar` i panel tylko formatują kwoty dla wędkarza.
+- **Telefon:** pasek dób i lista stanowisk dla doby (`doba`); dotknięcie stanowiska to pierwszy klik i otwiera kartę
+  z **wierszem tygodnia tego stanowiska** — ten sam widok częściowy (`calendar-week-row`) i ta sama reguła kliku co
+  siatka i konfigurator rezerwacji (§12). ⚠️ Nie pisz dla telefonu drugiej implementacji zaznaczania.
 - **Strona łowiska liczy rzeczy wspólne RAZ:** „cenę od" i wyciąg zasad trzyma `PortalFisheryPage`
   (`priceFrom()`, `rules()`), a kalendarz i Cennik dostają tę samą instancję wyciągu; pozycje wyciągu liczą
   się leniwie i raz (`items($klucze)`). Każdy link siatki woła `PortalCalendar::url()`, więc domyślny tydzień
@@ -328,10 +370,13 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   `blocked`, niezależnie od `showsOccupancy()`). Inne odmowy zostają w komórkach. Legenda „Zajęte" tylko, gdy taka doba jest w widocznym tygodniu;
   lista dnia na telefonie pokazuje stan doby („Zajęte"). Niepotwierdzona rezerwacja też jest zajęta (W10 — ryzyko przyjęte).
 - ⚠️ **Prywatność: komórka „Zajęte" nie niesie ŻADNYCH danych rezerwacji** — ani wędkarza, ani numeru, ani statusu.
-  Stan pochodzi z powodu `Occupied` warstwy oferty; widok nie liczy go sam. Pilnuje tego `PortalOccupancyTest`
-  (pełna strona i fragment `X-Portal-Fragment`).
-- Kalendarz portalu nie ma pamięci podręcznej fragmentów (fragment ma `Cache-Control: no-store`, §6) — zmiana
-  rezerwacji jest widoczna od razu, bez unieważniania.
+  Stan pochodzi z powodu `Occupied` warstwy oferty; widok nie liczy go sam. To samo dotyczy zaznaczonego pobytu:
+  odmowa w panelu zaznaczenia mówi „doba jest już zajęta", nigdy czyja. Pilnuje tego `PortalOccupancyTest`
+  (strona bez zaznaczenia i z zaznaczeniem przez zajętą dobę).
+- ⚠️ **Zaznaczenie i wycena zakresu idą w tym samym trybie zajętości co siatka.** Przy wyłączonej publicznej
+  dostępności zajęta doba jest wybieralna, a panel zaznaczenia pokazuje cenę, nie odmowę — inaczej klikanie po
+  siatce ujawniałoby zajętość, której łowisko nie publikuje. Zamówienie i tak sprawdza zajętość przy „Dalej".
+- Kalendarz portalu nie ma pamięci podręcznej — zmiana rezerwacji jest widoczna od razu, bez unieważniania.
 
 
 ## 10. Portal dla wędkarzy, rejestracja łowiska z landingu (zadanie 065)
@@ -440,7 +485,7 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   i POST płatności wymagają dodatkowo `verified` (zakup wymaga potwierdzonego adresu); strona stanu — nie.
 - **Strona zakupu pozwolenia — `PortalRoutes::PERMIT_PURCHASE_PAGE`** (`/pl/zakup-pozwolenia/{slug}?pozwolenie=ID&opiekun=ID`,
   `/en/buy-permit/{slug}?permit=…&guardian=…`; `permitPurchaseUrl()`, nazwy parametrów w `PERMIT_PURCHASE_PARAMS`).
-  GET jest publiczny, bez cache, i **niczego nie zapisuje** — stan wyboru żyje w adresie (ADR-022), więc przełącznik
+  GET jest publiczny, bez cache, i **niczego nie zapisuje** — stan wyboru żyje w adresie, więc przełącznik
   języka i powrót po logowaniu go zachowują. Zamówienie tworzy POST pod tym samym adresem (`auth`, `verified`,
   `two_factor`). Gość dostaje `…/zaloguj` (`?register=1` — rejestracja): adres powrotu składa się z ROZPOZNANEGO stanu
   (`permitPurchaseStateFrom()`), nigdy z surowego żądania. ⚠️ Dane osobowe (imię dziecka) idą formularzem, nie adresem.
@@ -448,10 +493,18 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   `/en/book/{slug}?pos=…&from=…&nights=…`; `stayPurchaseUrl()`, nazwy parametrów w `STAY_PURCHASE_PARAMS`, stan
   w `Orders\StayPurchaseState`). Te same zasady co strona zakupu pozwolenia: GET publiczny, bez cache, niczego nie
   zapisuje; POST pod tym samym adresem tworzy zamówienie (`auth`, `verified`, `two_factor`); `…/zaloguj` składa adres
-  powrotu z rozpoznanego stanu. Widok to formularz GET bez skryptu („Przelicz cenę"). Adres bez stanowiska albo daty
-  i stanowisko spoza łowiska → przekierowanie do kalendarza; łowisko bez zakupu online → 404. Wejście: link „Rezerwuj"
-  w rozbiciu ceny kalendarza (`data-calendar-book`; dymek i karta stanowiska na telefonie) — tylko gdy
-  `OnlineSale::stayUrl()` zwraca adres. Reguły ekranu: [`zakup-online.md`](zakup-online.md) §8.
+  powrotu z rozpoznanego stanu. Adres bez stanowiska albo daty i stanowisko spoza łowiska → przekierowanie do
+  kalendarza; łowisko bez zakupu online → 404. Wejście: „Rezerwuj" w panelu zaznaczenia kalendarza
+  (`data-calendar-book`, §6) — tylko gdy `OnlineSale::stayUrl()` zwraca adres.
+  **Ekran to komponent `Livewire\Portal\StayPurchase`** na regułach z §6 (łowisko — zablokowany slug pobierany przy
+  każdym żądaniu przez `OnlineSale::fisheryBySlug()`, stanowisko — zablokowany identyfikator): termin podaje się
+  datami „Przyjazd" i „Wyjazd" albo kliknięciem w wierszu tygodnia stanowiska, cena przelicza się bez przycisku.
+  Bez skryptu ten sam widok jest formularzem GET z „Przelicz cenę" w `<noscript>`.
+  ⚠️ **Dzień wyjazdu (`do` / `to`) jest parametrem wyłącznie WEJŚCIOWYM** — stan i adres kanoniczny to `od` + `doby`;
+  adres z dniem wyjazdu kontroler przekierowuje na kanoniczny, a `StayPurchaseState::toQuery()` nigdy go nie emituje.
+  „Zmień termin" wraca do kalendarza z tygodniem pierwszej doby, stanowiskiem, liczbą łowiących i zaznaczeniem —
+  bez osób towarzyszących, usług i pozwolenia (wybór z kalendarza to nowy zakup). Reguły ekranu:
+  [`zakup-online.md`](zakup-online.md) §8.
 - **Wspólne podsumowanie** — jeden widok dla każdego składu zamówienia; co pokazuje i co sprawdza serwer:
   [`zakup-online.md`](zakup-online.md) §7. Termin blokady bez skryptu: godzina w strefie łowiska i `meta refresh`.
 - ⚠️ **GET niczego nie zmienia — także powrót z płatności.** Strona stanu pokazuje to, co zapisała obsługa

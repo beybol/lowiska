@@ -191,6 +191,21 @@ final class StayOffer
     }
 
     /**
+     * Czy doba może NALEŻEĆ do pobytu — pytanie kalendarza portalu przy przeciąganiu zaznaczenia (zadanie 080, R282).
+     *
+     * Odpowiada na nie pobyt jednodobowy: dostępny albo odmówiony z powodu dotyczącego POBYTU (minimum, pakiet,
+     * przedsprzedaż, pozwolenie — `SaleUnavailabilityReason::concernsStay()`), a nie samej doby (poza sezonem,
+     * blokada, zajętość, horyzont, brak ceny). ⚠️ To wygoda zaznaczania, nie werdykt: o tym, czy zakres wolno kupić,
+     * rozstrzyga `offer()` pytane o cały pobyt.
+     */
+    public function nightCanJoinStay(CarbonInterface|string $night, int $anglers = 1, int $companions = 0): bool
+    {
+        $verdict = $this->offer($night, 1, $anglers, $companions);
+
+        return $verdict->available || ($verdict->reason?->concernsStay() ?? false);
+    }
+
+    /**
      * Usługi dodatkowe pobytu z wyceną, limitem i liczbą egzemplarzy, które zostały (zadanie 039,
      * aktualizacja ADR-015 z 08.10.2026).
      *

@@ -67,92 +67,24 @@ function initTabs(root) {
 document.querySelectorAll('[data-tabs]').forEach(initTabs);
 
 /*
- * Kalendarz strony łowiska — stopniowe ulepszenie (ADR-022).
+ * Przełącznik języka a komponenty Livewire portalu (zadanie 080, ADR-038).
  *
- * Każdy przełącznik to zwykły link z parametrami; bez skryptu działa przeładowaniem. Skrypt pobiera
- * TEN SAM adres z nagłówkiem `X-Portal-Fragment: calendar`, podmienia wyłącznie fragment
- * `[data-calendar]` i zapisuje adres w historii — stan zostaje w adresie, strona nie skacze.
+ * Kalendarz strony łowiska i konfigurator rezerwacji trzymają stan w adresie, ale układ strony renderuje się tylko
+ * raz — przełącznik PL · EN w nagłówku i stopce niósłby stan sprzed kliknięć. Komponent po każdej zmianie wysyła
+ * zdarzenie `portal-language-urls` z adresami bieżącego stanu w każdym języku; tutaj trafiają one do linków.
+ * Interakcję komponentów obsługuje wyłącznie Livewire — ten plik nie zna ani kalendarza, ani konfiguratora.
+ *
+ * Kontrakt znaczników:
+ *   a[data-language-link="<język>"]  — link przełącznika języka
  */
-async function loadCalendar(url, { push } = { push: true }) {
-    const current = document.querySelector('[data-calendar]');
+window.addEventListener('portal-language-urls', (event) => {
+    const urls = event.detail?.urls ?? {};
 
-    if (!current) {
-        window.location.href = url;
-        return;
-    }
+    document.querySelectorAll('a[data-language-link]').forEach((link) => {
+        const url = urls[link.dataset.languageLink];
 
-    current.setAttribute('aria-busy', 'true');
-
-    try {
-        const response = await fetch(url, { headers: { 'X-Portal-Fragment': 'calendar' } });
-
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-
-        const template = document.createElement('template');
-        template.innerHTML = (await response.text()).trim();
-        const next = template.content.querySelector('[data-calendar]');
-
-        if (!next) {
-            throw new Error('No calendar fragment in the response');
-        }
-
-        current.replaceWith(next);
-
-        if (push) {
-            history.pushState({ calendar: true }, '', url);
-        }
-    } catch {
-        // Cokolwiek poszło nie tak — zwykłe przejście, które zawsze działa.
-        window.location.href = url;
-    }
-}
-
-document.addEventListener('click', (event) => {
-    const link = event.target.closest('[data-calendar-link]');
-
-    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-        return;
-    }
-
-    event.preventDefault();
-    loadCalendar(link.href);
-});
-
-window.addEventListener('popstate', () => {
-    if (document.querySelector('[data-calendar]')) {
-        loadCalendar(window.location.href, { push: false });
-    }
-});
-
-/*
- * Podpowiedź komórki: siatka jest przewijanym kontenerem (przyklejony nagłówek i kolumna), więc
- * dymek pozycjonowany absolutnie byłby przez niego przycięty. Skrypt przypina go do okna
- * (`position: fixed`) obok komórki; bez skryptu działa wariant CSS.
- */
-function placeTip(anchor) {
-    const body = anchor.querySelector('[data-calendar-tip-body]');
-
-    if (!body) {
-        return;
-    }
-
-    const rect = anchor.getBoundingClientRect();
-    const width = body.offsetWidth || 256;
-    const left = Math.min(Math.max(8, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 8);
-    const below = rect.bottom + 6;
-    const top = below + body.offsetHeight > window.innerHeight ? Math.max(8, rect.top - body.offsetHeight - 6) : below;
-
-    Object.assign(body.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, transform: 'none', marginTop: '0' });
-}
-
-['mouseover', 'focusin'].forEach((type) => {
-    document.addEventListener(type, (event) => {
-        const anchor = event.target.closest('[data-calendar-tip]');
-
-        if (anchor) {
-            placeTip(anchor);
+        if (typeof url === 'string') {
+            link.href = url;
         }
     });
 });

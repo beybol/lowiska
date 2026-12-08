@@ -1,6 +1,6 @@
 # ADR-022 — Mechanizm interakcji portalu wędkarza
 
-- **Status:** accepted
+- **Status:** superseded by [ADR-038](ADR-038-livewire-w-portalu.md) (2026-12-08, zadanie 080)
 - **Data:** 2026-10-01
 - **Zadanie:** [033 — Kalendarz portalu: płaska siatka stanowisk](../tasks/implemented/033-kalendarz-portalu.md)
 
@@ -91,3 +91,11 @@ Konsekwencje dla 033:
 
 ## Decyzja
 Decyzja: A
+
+## Aktualizacja (2026-12-08, zadanie 080)
+
+Decyzja zastąpiona przez [ADR-038 — Livewire jako mechanizm interakcji portalu wędkarza](ADR-038-livewire-w-portalu.md).
+Podmiana fragmentu kalendarza w `portal.js`, nagłówek `X-Portal-Fragment` i `Vary` zostały usunięte; kalendarz strony
+łowiska i konfigurator rezerwacji są komponentami Livewire. **Z tej decyzji pozostaje w mocy to, co ADR-038 przejął
+jako własne reguły:** stan żyje w adresie pod nazwami parametrów zależnymi od języka, a każdy przełącznik jest
+prawdziwym linkiem działającym bez skryptu. Obowiązujący niezmiennik: `docs/conventions/strona-publiczna.md` §4 i §6.

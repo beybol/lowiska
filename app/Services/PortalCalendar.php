@@ -6,13 +6,10 @@ use App\Enums\CalendarWindow;
 use App\Enums\PositionAttributeType;
 use App\Enums\PriceRuleKind;
 use App\Enums\SaleUnavailabilityReason;
-use App\Models\AvailabilityBlock;
 use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\PositionAttributeValue;
 use App\Models\PositionGroup;
-use App\Services\Orders\OnlineSale;
-use App\Services\Orders\StayPurchaseState;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -24,15 +21,20 @@ use Illuminate\Support\Str;
  * §5). Ta klasa czyta stan z adresu, wybiera stanowiska po filtrach, formatuje werdykty dla wędkarza
  * i składa pas pakietów z werdyktów „zacznij wcześniej". Żadnej reguły sprzedaży tu nie ma.
  *
- * ⚠️ **Stan jest w adresie** (ADR-022): tydzień, łowiący, grupa, cechy, na telefonie doba i stanowisko.
- * Nieznane albo błędne wartości spadają do domyślnych, nigdy do błędu. Nazwy parametrów zależą od
- * języka i mają jeden dom — `PortalRoutes::CALENDAR_PARAMS`.
+ * ⚠️ **Stan jest w adresie** (ADR-038): tydzień, łowiący, grupa, cechy, na telefonie doba oraz zaznaczony pobyt
+ * (stanowisko, pierwsza doba, liczba dób — rozpoznaje go `PortalCalendarSelection`). Nieznane albo błędne wartości
+ * spadają do domyślnych, nigdy do błędu. Nazwy parametrów zależą od języka i mają jeden dom —
+ * `PortalRoutes::CALENDAR_PARAMS`. Klasa nie zna Livewire: komponent podaje jej stan i woła te same metody,
+ * z których powstają adresy linków.
  *
  * Stanowiska wycofane są ukryte (033, Rozstrzygnięcie 3); stanowisko o mniejszej pojemności niż
  * wybrana liczba łowiących dostaje komunikat na cały wiersz i nie jest pytane o werdykty.
  */
 final class PortalCalendar
 {
+    /** Stan bez zaznaczenia i bez oglądanego stanowiska — nadpisanie dla `url()` i `with()`. */
+    public const NO_SELECTION = ['position' => null, 'from' => null, 'nights' => null];
+
     /** @var array<string, string> */
     private array $state;
 
@@ -46,6 +48,13 @@ final class PortalCalendar
     private array $features = [];
 
     private ?SaleCalendarGrid $grid = null;
+
+    /** @var array<int, SaleCalendarRow>|null wiersze siatki po ID stanowiska */
+    private ?array $gridRows = null;
+
+    private ?SaleCalendar $saleCalendar = null;
+
+    private ?PortalCalendarSelection $selection = null;
 
     /** Domyślny tydzień — liczony RAZ: woła go każdy link siatki przez `url()` (038, N+1). */
     private ?CarbonImmutable $defaultWeek = null;
@@ -64,12 +73,55 @@ final class PortalCalendar
         array $query,
         private readonly string $locale,
         private ?FisheryRulesSummary $rules = null,
+        ?SaleCalendar $saleCalendar = null,
     ) {
+        $this->saleCalendar = $saleCalendar;
         $this->state = PortalRoutes::calendarStateFrom($query, $locale);
         $this->week = $this->resolveWeek($this->state['week'] ?? null);
         $this->anglers = $this->resolveAnglers($this->state['anglers'] ?? null);
         $this->group = $this->resolveGroup($this->state['group'] ?? null);
         $this->features = $this->resolveFeatures($this->state['features'] ?? null);
+    }
+
+    /**
+     * Kalendarz ze stanu pod kluczami TECHNICZNYMI (`week`, `anglers`, … — właściwości komponentu Livewire). Wartości
+     * są danymi od klienta tak samo jak zapytanie żądania i przechodzą to samo rozpoznanie.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    public static function fromState(
+        Fishery $fishery,
+        array $state,
+        string $locale,
+        ?FisheryRulesSummary $rules = null,
+        ?SaleCalendar $saleCalendar = null,
+    ): self {
+        $strings = array_filter($state, fn (mixed $value): bool => is_string($value));
+
+        return new self($fishery, PortalRoutes::calendarQueryFor($strings, $locale), $locale, $rules, $saleCalendar);
+    }
+
+    /**
+     * Kalendarz po zmianie stanu — to samo, co wejście pod adres `url($overrides)`; z tej metody korzysta komponent
+     * po akcji użytkownika.
+     *
+     * Siatka przechodzi do nowej instancji, gdy zmiana jej nie dotyczy (zaznaczenie, doba oglądana na telefonie) —
+     * klik w komórkę nie liczy werdyktów drugi raz. Zaznaczenie, którego zmiana nie nadpisuje, przenosi się w postaci
+     * z adresu: nowa instancja i tak je rozpoznaje (R288), a siatka opuszczanego tygodnia nie musi po to powstawać.
+     *
+     * @param  array<string, string|int|null>  $overrides
+     */
+    public function with(array $overrides): self
+    {
+        $selection = [...self::NO_SELECTION, ...array_intersect_key($this->state, self::NO_SELECTION)];
+        $next = self::fromState($this->fishery, $this->compose($selection, $overrides), $this->locale, $this->rules, $this->saleCalendar);
+
+        if ($next->week->equalTo($this->week) && $next->anglers === $this->anglers && $next->group === $this->group && $next->features === $this->features) {
+            $next->grid = $this->grid;
+            $next->gridRows = $this->gridRows;
+        }
+
+        return $next;
     }
 
     // ------------------------------------------------------------------ stan i adresy
@@ -105,53 +157,131 @@ final class PortalCalendar
     }
 
     /**
-     * Adres kalendarza z nadpisanym stanem — `null` usuwa parametr. Domyślne wartości nie trafiają
-     * do adresu, żeby jeden widok nie miał wielu adresów.
+     * ROZPOZNANY stan pod kluczami technicznymi, z nadpisaniami — `null` usuwa wartość. Domyślne wartości nie wchodzą
+     * do stanu, żeby jeden widok nie miał wielu adresów. Zaznaczenie pochodzi z rozpoznanego zakresu: stan błędny albo
+     * niewidoczny (R288) znika przy pierwszym przejściu.
+     *
+     * ⚠️ Z tej metody powstają i adresy linków (`url()`), i stan komponentu po akcji — link bez skryptu i kliknięcie
+     * przechwycone przez Livewire prowadzą do tego samego widoku (ADR-038, reguła 4).
      *
      * @param  array<string, string|int|null>  $overrides
+     * @return array<string, string>
      */
-    public function url(array $overrides = []): string
+    public function state(array $overrides = []): array
+    {
+        return $this->compose($this->selection()->state(), $overrides);
+    }
+
+    /**
+     * @param  array{position: string|null, from: string|null, nights: string|null}  $selection
+     * @param  array<string, string|int|null>  $overrides
+     * @return array<string, string>
+     */
+    private function compose(array $selection, array $overrides): array
     {
         $state = [
-            'week' => $this->week->equalTo($this->defaultWeek()) ? null : $this->week->toDateString(),
+            'week' => $this->week->toDateString(),
             'anglers' => $this->anglers === 1 ? null : (string) $this->anglers,
             'group' => $this->group,
             'features' => $this->features === [] ? null : implode(',', $this->features),
-            'day' => $this->state['day'] ?? null,
-            'position' => $this->state['position'] ?? null,
+            'day' => $this->viewedDay()?->toDateString(),
+            ...$selection,
         ];
 
         foreach ($overrides as $key => $value) {
             $state[$key] = $value === null ? null : (string) $value;
         }
 
-        if (($state['week'] ?? null) === $this->defaultWeek()->toDateString()) {
+        if ($state['week'] === $this->defaultWeek()->toDateString()) {
             $state['week'] = null;
         }
 
-        $query = PortalRoutes::calendarQueryFor(array_filter($state, fn (?string $v): bool => $v !== null), $this->locale);
-        $base = (string) PortalRoutes::fisheryUrl($this->fishery, $this->locale);
-
-        return $base.($query === [] ? '' : '?'.http_build_query($query)).'#'.PortalRoutes::CALENDAR_ANCHOR[$this->locale];
+        return array_filter($state, fn (?string $value): bool => $value !== null && $value !== '');
     }
 
-    public function previousWeekUrl(): ?string
+    /**
+     * Adres kalendarza z nadpisanym stanem — patrz `state()`.
+     *
+     * @param  array<string, string|int|null>  $overrides
+     */
+    public function url(array $overrides = [], ?string $locale = null, bool $anchor = true): string
+    {
+        $locale ??= $this->locale;
+        $query = PortalRoutes::calendarQueryFor($this->state($overrides), $locale);
+        $base = (string) PortalRoutes::fisheryUrl($this->fishery, $locale);
+
+        return $base.($query === [] ? '' : '?'.http_build_query($query)).($anchor ? '#'.PortalRoutes::CALENDAR_ANCHOR[$locale] : '');
+    }
+
+    /**
+     * Adresy przełącznika języka dla BIEŻĄCEGO stanu — komponent odświeża nimi nagłówek po każdej zmianie, bo układ
+     * strony renderuje się tylko raz (zadanie 080).
+     *
+     * @return array<string, string>
+     */
+    public function languageUrls(): array
+    {
+        $urls = [];
+
+        foreach (PortalRoutes::LOCALES as $locale) {
+            $urls[$locale] = $this->url([], $locale, false);
+        }
+
+        return $urls;
+    }
+
+    /**
+     * Tydzień wstecz — `null`, gdy to już bieżący. Zaznaczony pobyt PRZEŻYWA zmianę tygodnia (pobyt przez granicę
+     * tygodnia, zadanie 080); doba oglądana na telefonie wraca do domyślnej.
+     */
+    public function previousWeek(): ?CarbonImmutable
     {
         $previous = $this->week->subWeek();
 
-        return $previous < CalendarWindow::Week->startFor($this->today()) ? null : $this->url(['week' => $previous->toDateString(), 'day' => null, 'position' => null]);
+        return $previous < CalendarWindow::Week->startFor($this->today()) ? null : $previous;
     }
 
-    public function nextWeekUrl(): ?string
+    /** Tydzień naprzód — `null` za końcem ostatniego okresu sprzedaży. */
+    public function nextWeek(): ?CarbonImmutable
     {
         $next = $this->week->addWeek();
         $lastSeasonEnd = $this->lastSeasonEnd();
 
-        if ($lastSeasonEnd !== null && $next > $lastSeasonEnd) {
-            return null;
-        }
+        return $lastSeasonEnd !== null && $next > $lastSeasonEnd ? null : $next;
+    }
 
-        return $this->url(['week' => $next->toDateString(), 'day' => null, 'position' => null]);
+    /** @return array{week: string, day: null} */
+    public function weekState(CarbonImmutable $week): array
+    {
+        return ['week' => $week->toDateString(), 'day' => null];
+    }
+
+    /** Grupa kliknięta ponownie się wyłącza. @return array{group: string|null} */
+    public function groupState(string $slug): array
+    {
+        return ['group' => $this->group === $slug ? null : $slug];
+    }
+
+    /** Cecha kliknięta ponownie się wyłącza; cechy łączą się przez I. @return array{features: string|null} */
+    public function featureState(string $key): array
+    {
+        $toggled = $this->toggledFeatures($key);
+
+        return ['features' => $toggled === [] ? null : implode(',', $toggled)];
+    }
+
+    /** „Wszystkie" — reset grupy i cech naraz. @return array{group: null, features: null} */
+    public function resetFiltersState(): array
+    {
+        return ['group' => null, 'features' => null];
+    }
+
+    /** @return list<string> */
+    private function toggledFeatures(string $key): array
+    {
+        return in_array($key, $this->features, true)
+            ? array_values(array_diff($this->features, [$key]))
+            : [...$this->features, $key];
     }
 
     // ------------------------------------------------------------------ przełączniki
@@ -167,7 +297,7 @@ final class PortalCalendar
 
         return array_map(fn (int $count): array => [
             'count' => $count,
-            'url' => $this->url(['anglers' => $count === 1 ? null : $count]),
+            'url' => $this->url(['anglers' => $count]),
             'active' => $count === $this->anglers,
         ], range(1, $max));
     }
@@ -181,7 +311,7 @@ final class PortalCalendar
      * kliknięcie „Wszystkie" niczego nie zmieniało (uwaga autora po 033).
      * Liczba przy GRUPIE = stanowiska tej grupy w bieżącym wyborze cech.
      *
-     * @return list<array{label: string, count: int, url: string, active: bool}>
+     * @return list<array{key: string|null, label: string, count: int, url: string, active: bool}> `key` = slug grupy, `null` = „Wszystkie"
      */
     public function groupOptions(): array
     {
@@ -192,18 +322,20 @@ final class PortalCalendar
         }
 
         $options = [[
+            'key' => null,
             'label' => __('All'),
             'count' => $this->positions()->count(),
-            'url' => $this->url(['group' => null, 'features' => null]),
+            'url' => $this->url($this->resetFiltersState()),
             'active' => $this->group === null && $this->features === [],
         ]];
 
         foreach ($groups as $slug => $group) {
             $options[] = [
+                'key' => (string) $slug,
                 'label' => $group->name,
                 'count' => $this->matching($slug, $this->features)->count(),
                 // Aktywna grupa kliknięta ponownie się wyłącza — tak samo jak cecha (uwaga autora po 033).
-                'url' => $this->url(['group' => $this->group === $slug ? null : $slug]),
+                'url' => $this->url($this->groupState((string) $slug)),
                 'active' => $this->group === $slug,
             ];
         }
@@ -215,22 +347,21 @@ final class PortalCalendar
      * Cechy filtrowalne (łączone przez I). Liczba = stanowiska w bieżącej grupie spełniające wybrane
      * cechy i tę. ⚠️ Trzeci stan (brak wartości) nie spełnia żadnej cechy.
      *
-     * @return list<array{label: string, count: int, url: string, active: bool}>
+     * @return list<array{key: string, label: string, count: int, url: string, active: bool}>
      */
     public function featureOptions(): array
     {
         $options = [];
 
         foreach ($this->featureCatalogue() as $key => $label) {
+            $key = (string) $key;
             $active = in_array($key, $this->features, true);
-            $toggled = $active
-                ? array_values(array_diff($this->features, [$key]))
-                : [...$this->features, $key];
 
             $options[] = [
+                'key' => $key,
                 'label' => $label,
-                'count' => $this->matching($this->group, $active ? $this->features : $toggled)->count(),
-                'url' => $this->url(['features' => $toggled === [] ? null : implode(',', $toggled)]),
+                'count' => $this->matching($this->group, $active ? $this->features : $this->toggledFeatures($key))->count(),
+                'url' => $this->url($this->featureState($key)),
                 'active' => $active,
             ];
         }
@@ -248,17 +379,12 @@ final class PortalCalendar
     public function rows(): array
     {
         $visible = $this->matching($this->group, $this->features);
-        $gridRows = [];
-
-        foreach ($this->grid()->rows as $row) {
-            $gridRows[(int) $row->position->id] = $row;
-        }
-
+        $today = $this->today();
         $rows = [];
 
         foreach ($visible->sort(fn (Position $a, Position $b): int => strnatcasecmp($a->name, $b->name)) as $position) {
-            $gridRow = $gridRows[(int) $position->id] ?? null;
-            $cells = $gridRow === null ? [] : array_map(fn (SaleCalendarCell $cell): array => $this->cell($cell, $gridRow), $gridRow->cells);
+            $gridRow = $this->gridRow((int) $position->id);
+            $cells = $gridRow === null ? [] : array_map(fn (SaleCalendarCell $cell): array => $this->cell($cell, $today), $gridRow->cells);
             [$cells, $bars] = $this->stayBars($cells, $gridRow);
 
             $rows[] = [
@@ -359,41 +485,7 @@ final class PortalCalendar
      */
     public function packages(): array
     {
-        $ranges = [];
-
-        foreach ($this->grid()->rows as $row) {
-            foreach ($row->cells as $cell) {
-                if ($cell->startEarlierOn === null) {
-                    continue;
-                }
-
-                $key = $cell->startEarlierOn->toDateString();
-                $ranges[$key]['start'] = $cell->startEarlierOn;
-                $ranges[$key]['last'] = max($ranges[$key]['last'] ?? $cell->night, $cell->night);
-            }
-        }
-
-        $bands = [];
-        $weekEnd = $this->week->addDays(6);
-
-        foreach ($ranges as $range) {
-            $start = $range['start'];
-            $last = $range['last'];
-            $from = $start < $this->week ? $this->week : $start;
-            $exit = $last->addDay();
-
-            $bands[] = [
-                'from' => (int) $this->week->diffInDays($from),
-                'to' => (int) $this->week->diffInDays(min($last, $weekEnd)),
-                'label' => $start < $this->week
-                    ? __('bundle from :start', ['start' => $this->dayLabel($start)])
-                    : __('bundle :start – :end', ['start' => $this->dayLabel($start), 'end' => $this->dayLabel($exit)]),
-            ];
-        }
-
-        usort($bands, fn (array $a, array $b): int => $a['from'] <=> $b['from']);
-
-        return $bands;
+        return PortalCalendarNotes::packages($this->grid(), $this->week, $this->dayLabel(...));
     }
 
     /**
@@ -404,39 +496,7 @@ final class PortalCalendar
      */
     public function notes(): array
     {
-        $blocks = [];
-        $services = [];
-
-        foreach ($this->grid()->rows as $row) {
-            foreach ($row->suspensions as $block) {
-                $blocks[(int) $block->id]['block'] = $block;
-                $blocks[(int) $block->id]['labels'][] = $row->position->name;
-            }
-
-            foreach ($row->services as $status) {
-                if ($status->isRequired) {
-                    $services[(int) $status->service->id]['service'] = $status->service;
-                    $services[(int) $status->service->id]['labels'][] = $row->position->name;
-                }
-            }
-        }
-
-        $notes = [];
-
-        foreach ($blocks as $entry) {
-            if (count($entry['labels']) > 1) {
-                $notes[] = $this->positionsText($entry['labels']).': '.$this->suspensionText($entry['block']);
-            }
-        }
-
-        foreach ($services as $entry) {
-            if (count($entry['labels']) > 1) {
-                $notes[] = $this->positionsText($entry['labels']).': + '.$entry['service']->priceLabelForVisitor($this->currency())
-                    .' '.$entry['service']->name.' ('.__('mandatory').')';
-            }
-        }
-
-        return $notes;
+        return PortalCalendarNotes::notes($this->grid(), $this->currency());
     }
 
     /**
@@ -444,30 +504,87 @@ final class PortalCalendar
      */
     public function selectedDay(): CarbonImmutable
     {
-        $raw = $this->state['day'] ?? null;
-
-        if ($raw !== null && ($day = $this->parseDate($raw)) !== null && $day >= $this->week && $day <= $this->week->addDays(6)) {
-            return $day;
-        }
-
         $today = $this->today();
 
-        return $today >= $this->week && $today <= $this->week->addDays(6) ? $today : $this->week;
+        return $this->viewedDay() ?? ($today >= $this->week && $today <= $this->week->addDays(6) ? $today : $this->week);
+    }
+
+    /** Doba z adresu, o ile leży w widocznym tygodniu — inaczej `null` (wartość domyślna nie trafia do adresu). */
+    private function viewedDay(): ?CarbonImmutable
+    {
+        $day = $this->parseDay($this->state['day'] ?? null);
+
+        return $day !== null && $day >= $this->week && $day <= $this->week->addDays(6) ? $day : null;
     }
 
     public function dayUrl(CarbonImmutable $day): string
     {
-        return $this->url(['day' => $day->toDateString(), 'position' => null]);
+        return $this->url(['day' => $day->toDateString()]);
     }
 
-    public function positionUrl(Position $position): string
+    // ------------------------------------------------------------------ zaznaczony pobyt
+
+    /** Zaznaczony pobyt i reguła kliku w komórkę — jedna instancja na render. */
+    public function selection(): PortalCalendarSelection
     {
-        return $this->url(['day' => $this->selectedDay()->toDateString(), 'position' => $position->name]);
+        return $this->selection ??= new PortalCalendarSelection(
+            $this,
+            $this->state['position'] ?? null,
+            $this->state['from'] ?? null,
+            $this->state['nights'] ?? null,
+        );
     }
 
-    public function selectedPosition(): ?string
+    public function fishery(): Fishery
     {
-        return $this->state['position'] ?? null;
+        return $this->fishery;
+    }
+
+    public function locale(): string
+    {
+        return $this->locale;
+    }
+
+    /**
+     * Wiersz siatki stanowiska — `null`, gdy stanowiska nie ma wśród widocznych wierszy z komórkami (filtr grupy albo
+     * cechy, pojemność mniejsza niż liczba łowiących, stanowisko wycofane). Jedna reguła widoczności dla siatki
+     * i dla zaznaczenia (R288).
+     */
+    public function gridRow(int $positionId): ?SaleCalendarRow
+    {
+        if ($this->gridRows === null) {
+            $this->gridRows = [];
+
+            foreach ($this->grid()->rows as $row) {
+                if ($row->cells !== []) {
+                    $this->gridRows[(int) $row->position->id] = $row;
+                }
+            }
+        }
+
+        return $this->gridRows[$positionId] ?? null;
+    }
+
+    /** Komórka oferty doby z widocznego tygodnia — `null` poza tygodniem i poza widocznymi wierszami. */
+    public function gridCell(int $positionId, CarbonImmutable $night): ?SaleCalendarCell
+    {
+        if ($night < $this->week || $night > $this->week->addDays(6)) {
+            return null;
+        }
+
+        return $this->gridRow($positionId)->cells[(int) $this->week->diffInDays($night)] ?? null;
+    }
+
+    /**
+     * Warstwa oferty jednego widocznego stanowiska w trybie zajętości siatki (R289) — dla pytań o zaznaczony pobyt
+     * i o doby spoza widocznego tygodnia. `null` dla stanowiska spoza widocznych wierszy.
+     */
+    public function offerFor(int $positionId): ?StayOffer
+    {
+        // Stanowisko z relacji łowiska, nie z wiersza siatki: wiersz ma sloty wczytane tylko od okna w przód.
+        $position = $this->gridRow($positionId) === null ? null : $this->positions()->firstWhere('id', $positionId);
+
+        return $position === null ? null : $this->saleCalendar()->offerFor($position, $this->showsOccupancy());
     }
 
     /** Indeks wybranej doby w tygodniu (0–6) — do odczytu komórki wiersza na telefonie. */
@@ -479,6 +596,26 @@ final class PortalCalendar
     public function dayLabel(CarbonImmutable $day): string
     {
         return $day->locale($this->locale)->isoFormat('dd D.MM');
+    }
+
+    /** Data z adresu albo z akcji komponentu (dane od klienta) w strefie łowiska — `null` dla wartości nieczytelnej. */
+    public function parseDay(mixed $raw): ?CarbonImmutable
+    {
+        if (! is_string($raw) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return null;
+        }
+
+        return CarbonImmutable::parse($raw, $this->fishery->timezoneName())->startOfDay();
+    }
+
+    public function today(): CarbonImmutable
+    {
+        return CarbonImmutable::now($this->fishery->timezoneName())->startOfDay();
+    }
+
+    public function currency(): ?string
+    {
+        return $this->fishery->currency?->name;
     }
 
     // ------------------------------------------------------------------ wnętrze
@@ -496,11 +633,17 @@ final class PortalCalendar
 
             // ⚠️ Zajętość tylko przy włączonej publicznej dostępności (zadanie 046). Wyłączona = portal jak
             // przed etapem 3: zarezerwowana doba wygląda na wolną, a łowisko potwierdza terminy telefonicznie.
-            $this->grid = (new SaleCalendar($this->fishery))
+            $this->grid = $this->saleCalendar()
                 ->grid($this->week, CalendarWindow::Week, $this->anglers, 0, null, $ids, $this->showsOccupancy());
         }
 
         return $this->grid;
+    }
+
+    /** Jedna instancja na render — wspólny cennik dla siatki i dla pytań o zaznaczony pobyt. */
+    private function saleCalendar(): SaleCalendar
+    {
+        return $this->saleCalendar ??= new SaleCalendar($this->fishery);
     }
 
     /**
@@ -518,7 +661,7 @@ final class PortalCalendar
         }
 
         foreach ($row->suspensions ?? [] as $block) {
-            $suspended[] = $this->suspensionText($block);
+            $suspended[] = PortalCalendarNotes::suspensionText($block);
         }
 
         $blocked = false;
@@ -541,12 +684,21 @@ final class PortalCalendar
     }
 
     /**
-     * Komórka dla wędkarza — treść, stan i podpowiedź. Nic tu nie jest liczone: wszystko pochodzi
-     * z werdyktu warstwy oferty niesionego przez `SaleCalendarCell`.
+     * Komórka dla wędkarza — treść i stan. Nic tu nie jest liczone: wszystko pochodzi z werdyktu warstwy oferty
+     * niesionego przez `SaleCalendarCell`. Rozbicie ceny pokazuje panel zaznaczenia (`PortalSelectionPanel`, R284).
      *
      * @return array<string, mixed>
      */
-    private function cell(SaleCalendarCell $cell, SaleCalendarRow $row): array
+    private function cell(SaleCalendarCell $cell, CarbonImmutable $today): array
+    {
+        // Wspólne dla każdego stanu: dzień komórki (klik) i przeszłość — doby minionej nie da się zaznaczyć (R282).
+        return ['date' => $cell->night->toDateString(), 'past' => $cell->night < $today, ...$this->cellContent($cell)];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function cellContent(SaleCalendarCell $cell): array
     {
         if ($cell->sellable && $cell->totalInCents !== null && $cell->nights !== null) {
             $surcharge = false;
@@ -562,7 +714,6 @@ final class PortalCalendar
                 'price' => AmountFormatter::forVisitor($cell->totalInCents, $this->currency()),
                 'nights' => trans_choice(':count night|:count nights', $cell->nights, ['count' => $cell->nights]),
                 'surcharge' => $surcharge,
-                'tooltip' => $this->breakdown($cell, $row),
             ];
         }
 
@@ -593,49 +744,6 @@ final class PortalCalendar
         ];
     }
 
-    /**
-     * Rozbicie ceny ze wspólnego miejsca (`StayPriceExplanation`, zadanie 047 B2) — ten sam skład co
-     * w formularzach panelu; tutaj tylko formatowanie dla wędkarza. Usługi obowiązkowe POD sumą, osobno (§3.4).
-     *
-     * `book_url` — adres konfiguratora rezerwacji dla TEGO pobytu (przycisk „Rezerwuj", zadanie 076); `null`, gdy
-     * w łowisku nie działa zakup online (`OnlineSale`).
-     *
-     * @return array{title: string, lines: list<array{label: string, amount: string}>, total: string, discount: string|null, services: list<string>, book_url: string|null}
-     */
-    private function breakdown(SaleCalendarCell $cell, SaleCalendarRow $row): array
-    {
-        $explanation = $cell->breakdown === null ? null : StayPriceExplanation::of($cell->breakdown);
-
-        $lines = array_map(fn (array $line): array => [
-            'label' => $line['label'],
-            'amount' => AmountFormatter::forVisitor($line['cents'], $this->currency()),
-        ], $explanation->stayLines ?? []);
-
-        $discount = (int) $explanation?->discountInCents;
-        $services = [];
-
-        foreach ($row->services as $status) {
-            if ($status->isRequired) {
-                $services[] = '+ '.$status->service->priceLabelForVisitor($this->currency()).' '.$status->service->name.' ('.__('mandatory').')';
-            }
-        }
-
-        $last = $cell->night->addDays((int) $cell->nights);
-
-        return [
-            'title' => $this->dayLabel($cell->night).' → '.$this->dayLabel($last).' · '.__('pos. :label', ['label' => $row->position->name]),
-            'lines' => $lines,
-            'discount' => $discount > 0 ? '−'.AmountFormatter::forVisitor($discount, $this->currency()) : null,
-            'total' => AmountFormatter::forVisitor((int) $cell->totalInCents, $this->currency()),
-            'services' => $services,
-            'book_url' => OnlineSale::stayUrl(
-                $this->fishery,
-                new StayPurchaseState((int) $row->position->getKey(), $cell->night->toDateString(), (int) $cell->nights, $this->anglers),
-                $this->locale,
-            ),
-        ];
-    }
-
     /** Krótki powód dla wędkarza — pełny tekst ze słownika idzie do podpowiedzi. */
     private function refusalShort(SaleCalendarCell $cell): string
     {
@@ -649,31 +757,6 @@ final class PortalCalendar
             SaleUnavailabilityReason::PositionWithdrawn => __('withdrawn'),
             default => __('off season'),
         };
-    }
-
-    private function suspensionText(AvailabilityBlock $block): string
-    {
-        $text = $block->reason_visible && filled($block->reason)
-            ? (string) $block->reason
-            : __('no :feature', ['feature' => Str::lower((string) $block->attribute?->name)]);
-
-        return $text.' — '.($block->ends_on === null
-            ? __('until further notice')
-            : __('until :date', ['date' => $block->ends_on->format('d.m')]));
-    }
-
-    /**
-     * „St. 22–40" dla ciągłego zakresu etykiet liczbowych, inaczej lista.
-     *
-     * @param  list<string>  $labels
-     */
-    private function positionsText(array $labels): string
-    {
-        usort($labels, 'strnatcasecmp');
-
-        return __('pos. :label', ['label' => count($labels) > 3
-            ? $labels[0].'–'.$labels[count($labels) - 1]
-            : implode(', ', $labels)]);
     }
 
     /**
@@ -781,7 +864,7 @@ final class PortalCalendar
      */
     private function resolveWeek(?string $raw): CarbonImmutable
     {
-        $day = $raw !== null ? $this->parseDate($raw) : null;
+        $day = $this->parseDay($raw);
 
         if ($day === null) {
             return $this->defaultWeek();
@@ -800,7 +883,7 @@ final class PortalCalendar
     private function defaultWeek(): CarbonImmutable
     {
         return $this->defaultWeek ??= CalendarWindow::Week->startFor(
-            (new SaleCalendar($this->fishery))->anchor() ?? $this->today()
+            $this->saleCalendar()->anchor() ?? $this->today()
         );
     }
 
@@ -855,24 +938,5 @@ final class PortalCalendar
             explode(',', $raw),
             fn (string $key): bool => array_key_exists($key, $known),
         )));
-    }
-
-    private function parseDate(string $raw): ?CarbonImmutable
-    {
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m) !== 1 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-            return null;
-        }
-
-        return CarbonImmutable::parse($raw, $this->fishery->timezoneName())->startOfDay();
-    }
-
-    private function today(): CarbonImmutable
-    {
-        return CarbonImmutable::now($this->fishery->timezoneName())->startOfDay();
-    }
-
-    private function currency(): ?string
-    {
-        return $this->fishery->currency?->name;
     }
 }

@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Enums\OrderItemKind;
 use App\Events\OrderPaid;
+use App\Http\Middleware\SetPortalLocale;
+use App\Http\Middleware\TwoFactorMiddleware;
 use App\Mail\VerifyEmailMail;
 use App\Services\FisheryReadCache;
 use App\Services\Orders\Fulfilment\OrderItemFulfillers;
@@ -22,6 +24,7 @@ use Filament\Tables\Table;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 use RuntimeException;
 use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
 use Spatie\MediaLibrary\MediaCollections\Filesystem as MediaFilesystem;
@@ -63,6 +66,13 @@ class AppServiceProvider extends ServiceProvider
         // Maile o opłaconym zamówieniu — raz, po zatwierdzeniu realizacji (zadanie 078, R151). Słuchacz żyje poza
         // `app/Listeners`, żeby automatyczne wykrywanie słuchaczy nie zarejestrowało go drugi raz.
         Event::listen(OrderPaid::class, [OrderPaidMails::class, 'handle']);
+
+        // Komponenty Livewire portalu (zadanie 080, ADR-038, reguła 6): żądanie aktualizacji idzie własną trasą
+        // Livewire, poza grupą tras portalu, więc język strony `/en/…` przepadłby po pierwszym kliknięciu. Trwałe
+        // middleware Livewire odtwarza na tym żądaniu middleware strony, z której wyszło — jedna implementacja języka.
+        // ⚠️ To samo dotyczy bramki 2FA: konfigurator rezerwacji pokazuje dane konta (pozwolenie posiadacza), a jego
+        // trasa ma `two_factor` — bez odtworzenia sesja z nieprzepisanym kodem czytałaby je żądaniem aktualizacji.
+        Livewire::addPersistentMiddleware([SetPortalLocale::class, TwoFactorMiddleware::class]);
 
         // Każdy dysk, na który trafiają pliki: domyślny, uploady Filamenta, oryginały i warianty zdjęć oraz pliki
         // tymczasowe Livewire. Brak zmiennej w jednym z nich spadałby po cichu na dysk instancji (038).

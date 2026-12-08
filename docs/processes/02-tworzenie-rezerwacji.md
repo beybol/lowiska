@@ -22,6 +22,13 @@ na czas płatności, a rezerwacja powstaje dopiero po opłaceniu — z warunków
 ponownego sprawdzania ([proces 7](07-zakup-online.md)). Pozwolenie kupowane w tym samym zamówieniu liczy się przy tym
 jak posiadane.
 
+**Termin wybiera się w kalendarzu tak samo w panelu i w portalu:** kliknięcie dnia przyjazdu, potem dnia wyjazdu
+w tym samym wierszu; kolejne kliknięcie dnia wyjazdu wydłuża pobyt o dobę, kliknięcie wcześniejszego dnia przesuwa
+przyjazd. Zaznaczenie nie przejdzie przez dobę, której nie da się wybrać (zajętą, zablokowaną, poza sezonem). Różni
+się pierwszy klik: w panelu zaznacza jedną dobę, w portalu — od razu najkrótszy pobyt, jaki łowisko sprzedaje od tego
+dnia (np. cały pakiet weekendowy). Zaznaczenie to tylko wygoda — o tym, czy termin można sprzedać, i tak rozstrzygają
+reguły poniżej.
+
 **Wędkarz** to wędkarz tego łowiska albo wędkarz innego łowiska tego samego właściciela (zadanie 063). Podpowiedź
 pokazuje przy nim nazwę jego łowiska i tylko dane kontaktowe. Wybór takiego wędkarza zakłada przy zapisie jego
 relację z tym łowiskiem. Jego notatki i historia z tamtego łowiska tam zostają. Jeśli w tym łowisku jego adres
@@ -113,6 +120,8 @@ informacją.
 | Usługi i limit egzemplarzy | `StayOffer::services()`, `Booking\BookingServiceCheck`, `ServiceStock::remaining()` | zadanie 020, 047 |
 | Pozwolenie: status posiadacza, wymóg, dobór, limity (krok 3a) | `Permits\PermitEntitlements`, `Permits\PermitLimits`, `Booking\BookingPermit` | zadanie 064 |
 | Formularze | `ReservationFormSchema`, `ReservationFormSubmission`, `ReservationFormQuote` | zadanie 041, 047, 064 |
+| Zaznaczanie zakresu w kalendarzu (panel, portal, konfigurator) | `StayRangeSelection` (reguła kliku); „doba wybieralna": `ReservationCalendar` w panelu, `PortalCalendarSelection` w portalu | zadanie 080 |
+| Opis pobytu z godzinami doby | `StayDescription` | zadanie 080 |
 | Rezerwacja wędkarza: reguły przy zamówieniu, zapis z migawki po płatności | `ReservationBooking::hold()` (kroki wspólne z `write()`), `ReservationBooking::fulfil()` | ADR-036, zadanie 076 |
 | Wędkarz z innego łowiska organizacji (wybór, relacja z łowiskiem zapisu) | `OrganizationAnglers::selectable()` / `adopt()` przez `FisheryAnglerResolver` | zadanie 063, ADR-034 |
 

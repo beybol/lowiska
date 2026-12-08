@@ -296,6 +296,68 @@ test('the confirmation screen shows what was bought, the amount and the links to
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// Opis pobytu z zapisanego przedziału (zadanie 080, R281)
+// ---------------------------------------------------------------------------------------------------------------
+
+/*
+ * ⚠️ Zwykły test tego nie złapie: dopóki łowisko nie zmieni godzin doby, opis z bieżących ustawień i opis
+ * z zapisanego przedziału są identyczne. Dlatego doba jest tu przestawiana PO zakupie.
+ */
+test('the summary describes the stay with the hours it was ordered with, also after the fishery moves its fishing day', function () {
+    [$fishery, $position] = shop078();
+    $angler = OrderFixtures::angler();
+    $order = OrderFixtures::place($angler, $fishery, OrderFixtures::stay($position));
+
+    $fishery->update(['day_start_time' => '10:00:00', 'day_end_time' => '09:00:00']);
+
+    $this->actingAs($angler)->get(PortalRoutes::orderUrl('summary', $order->routeNumber(), 'pl'))
+        ->assertOk()
+        ->assertSee('śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby · 1 łowiący')
+        ->assertDontSee('od 10:00')
+        ->assertDontSee('do 09:00');
+
+    $this->actingAs($angler)->get(PortalRoutes::orderUrl('summary', $order->routeNumber(), 'en'))
+        ->assertOk()
+        ->assertSee('Wed 13.05.2026 from 15:00 → Fri 15.05.2026 until 15:00 · 2 nights');
+});
+
+test('the confirmation, both mails and "My reservations" keep the hours of the paid stay after the fishery moves its fishing day', function () {
+    [$fishery, $position] = shop078();
+    $angler = OrderFixtures::angler();
+    $order = paid078($angler, $fishery, OrderFixtures::stay($position));
+    $reservation = Reservation::query()->sole();
+    $stay = 'śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby';
+
+    $fishery->update(['day_start_time' => '10:00:00', 'day_end_time' => '09:00:00']);
+
+    $this->actingAs($angler)->get(PortalRoutes::orderUrl('status', $order->routeNumber(), 'pl'))
+        ->assertOk()
+        ->assertSee($stay)
+        ->assertDontSee('od 10:00');
+
+    foreach ([OrderPaidMail::class, OrderSoldMail::class] as $class) {
+        Mail::assertSent($class, function (OrderPaidMail|OrderSoldMail $mail) use ($stay): bool {
+            return str_contains($mail->render(), $stay)
+                && str_contains($mail->renderText(), $stay)
+                && ! str_contains($mail->render(), 'od 10:00');
+        });
+    }
+
+    $this->actingAs($angler)->get(PortalRoutes::accountUrl('reservations', 'pl'))
+        ->assertOk()
+        ->assertSeeHtml('data-account-stay')
+        ->assertSee($stay)
+        ->assertDontSee('od 10:00');
+
+    $this->actingAs($angler)->get(PortalRoutes::accountUrl('reservation', 'pl', $reservation->id))
+        ->assertOk()
+        ->assertSee('śr 13.05.2026 od 15:00')
+        ->assertSee('pt 15.05.2026 do 15:00')
+        ->assertDontSee('od 10:00')
+        ->assertDontSee('do 09:00');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 // Panel łowiska
 // ---------------------------------------------------------------------------------------------------------------
 

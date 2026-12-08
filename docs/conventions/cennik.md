@@ -233,10 +233,11 @@ pakietu działają **same z siebie**. Odmowa ze spoiwa niesie zakres pakietu, wi
   (`SaleCalendar` → `SaleCalendarGrid`/`Row`/`Cell`), a ten pyta wyłącznie warstwę oferty. Widoki są
   osobne (portal: `PortalCalendar` + Blade, bez Filamenta i bez diagnostyki cennika). Test zgodności
   komórek obu widoków: `PortalCalendarTest`.
-- **Komórka sprzedawalna niesie rozbicie z warstwy oferty** (`SaleCalendarCell::$breakdown`) — portal
-  składa z niego podpowiedź (stawka × doby, towarzysząca tylko płatna, dopłaty pod nazwami łowiska,
-  obniżka, suma). ⚠️ Portal niczego w rozbiciu nie przelicza — grupuje pozycje i formatuje kwoty.
-  Usługi obowiązkowe stoją POD sumą, osobno (decyzja z 020).
+- **Komórka sprzedawalna niesie rozbicie z warstwy oferty** (`SaleCalendarCell::$breakdown`) — portal czyta
+  z niego znacznik „z dopłatą". **Rozbicie ceny zaznaczonego pobytu** (panel zaznaczenia, zadanie 080) pochodzi
+  z werdyktu `StayOffer::offer()` dla CAŁEGO zakresu, nie z komórki: stawka × doby, towarzysząca tylko płatna,
+  dopłaty pod nazwami łowiska, obniżka, suma. ⚠️ Portal niczego w rozbiciu nie przelicza — grupuje pozycje
+  i formatuje kwoty. Usługi obowiązkowe stoją POD sumą, osobno (decyzja z 020).
 - **Pas „Pakiety" składa się z werdyktów „zacznij wcześniej"** widocznych wierszy — bez metody
   „pakiety łowiska" w warstwie oferty (ADR-013/015 bez zmian).
 
@@ -283,13 +284,18 @@ pakietu działają **same z siebie**. Odmowa ze spoiwa niesie zakres pakietu, wi
   opłata stanowiskowa zniesiona/obniżona", zadanie 060), obniżka przedsprzedażowa, usługi według jednostki ×
   liczba, suma. Wejście to rozbicie warstwy oferty
   (`StayPriceBreakdown`) i wycena usług (`StayServicesQuote`); klasa grupuje, niczego nie liczy od nowa.
-  Korzystają z niej dymek kalendarza portalu (`PortalCalendar`) i formularze rezerwacji panelu
+  Korzystają z niej panel zaznaczenia w kalendarzu portalu (`PortalSelectionPanel`) i formularze rezerwacji panelu
   (`ReservationFormQuote`). Kwoty w groszach — formatuje widok (portal `forVisitor`, panel `cents`).
   ⚠️ Warstwa oferty nie przejmuje prezentacji (granica ADR-015) — nie dokładaj linii rozbicia do `StayOffer`.
 - **Rozbicie NA DOBY dla wędkarza** (podsumowanie zamówienia, „Moje rezerwacje", konfigurator rezerwacji) składa
   `AnglerReservationView::priceLines()` z kształtu zamrożonych warunków. Konfigurator nie ma jeszcze warunków, więc buduje ten
   sam kształt z oferty przez publiczne `ReservationTermsSnapshot::breakdown()` i `services()` — nie pisz drugiego
   układania linii na potrzeby podglądu.
+- ⚠️ **Składnik ceny nazywa się wszędzie tak samo, a nazwa ma jeden dom w `StayPriceExplanation`**
+  (`componentLabel()` — „Łowiący", „Osoba towarzysząca", dopłata pod nazwą z cennika; `holderLabel()`;
+  `discountLabel()`). Układ bywa inny (linie pobytu w panelu zaznaczenia, linie doby u wędkarza), brzmienie nie:
+  `priceLines()` bierze nazwę z roli i rodzaju pozycji zapisanych w rozbiciu, nie z jej etykiety. **Etykieta stawki
+  (`price_rules.label`) jest nazwą roboczą łowiska i nie trafia do wędkarza jako nazwa składnika.**
 - **Cena posiadacza z pozwoleniem kupowanym w tym samym zamówieniu** (zadanie 076): warstwa oferty dostaje `Holder`
   z `PermitEntitlement::offerHolding()` tak samo jak dla pozwolenia posiadanego — reguła w
   [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §6; cennik niczego o zamówieniu nie wie.

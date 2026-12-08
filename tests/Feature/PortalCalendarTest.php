@@ -25,7 +25,9 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\StayFixtures;
 
 /**
- * Kalendarz portalu — płaska siatka stanowisk (zadanie 033, portal-v3 §3, ADR-022).
+ * Kalendarz portalu — płaska siatka stanowisk (zadanie 033, portal-v3 §3). Od zadania 080 rysuje go komponent
+ * Livewire (ADR-038, zastąpił ADR-022); zaznaczanie pobytu i sam komponent mają własne pliki testów
+ * (`PortalCalendarSelectionTest`, `PortalCalendarComponentTest`).
  *
  * ⚠️ Czas zamrożony: pon 04.05.2026. Tydzień odniesienia: 01.06–07.06.2026 — Boże Ciało sprzedawane
  * w całości od śr 3.06 (4 doby) i weekend pt–nd w całości.
@@ -107,7 +109,7 @@ test('the cells match the panel preview calendar for the same data — Boże Cia
         ->and($cells[5]['state'])->toBe('bundle');
 });
 
-test('a surcharge is marked in the cell and itemised in the breakdown — Łopienno Thursday to Sunday', function () {
+test('a surcharge is marked in the cell and itemised in the selection panel — Łopienno Thursday to Sunday', function () {
     [$fishery, $position] = StayFixtures::fisheryWithPosition([
         'name' => 'Łopienno',
         'state_id' => State::factory()->create(['name' => 'Greater Poland'])->id,
@@ -123,7 +125,13 @@ test('a surcharge is marked in the cell and itemised in the breakdown — Łopie
     expect($cells[0]['surcharge'])->toBeFalse()
         ->and($cells[3]['surcharge'])->toBeTrue()
         ->and($cells[3]['price'])->toContain('90')
-        ->and(collect($cells[3]['tooltip']['lines'])->pluck('label')->implode('|'))->toContain('Stanowisko tylko dla Ciebie');
+        // Komórka nie niesie rozbicia ceny (080, R284) — to rola panelu zaznaczenia.
+        ->and($cells[3])->not->toHaveKey('tooltip');
+
+    $panel = portalCalendar($fishery, ['tydzien' => '2026-06-01', 'st' => (string) $position->id, 'od' => '2026-06-04'])->selection()->panel();
+
+    expect(collect($panel->lines)->pluck('label')->implode('|'))->toContain('Stanowisko tylko dla Ciebie')
+        ->and($panel->total)->toContain('90');
 });
 
 test('the bundles row comes from the start-earlier verdicts, with the start date', function () {
@@ -300,20 +308,24 @@ test('the state is in the address under language-dependent names, and the canoni
         ->assertSee('href="'.url('pl/wielkopolskie/klasztorne').'?tydzien=2026-06-01"', escape: false);
 });
 
-test('the fragment request returns only the calendar', function () {
+/**
+ * Nagłówek fragmentu z ADR-022 nie ma już znaczenia (ADR-038): strona jest zawsze pełna, a kalendarz odświeża
+ * komponent Livewire.
+ */
+test('the retired fragment header no longer changes the answer', function () {
     klasztorne();
 
-    $html = $this->withHeader('X-Portal-Fragment', 'calendar')
+    $this->withHeader('X-Portal-Fragment', 'calendar')
         ->get('/pl/wielkopolskie/klasztorne?tydzien=2026-06-01')
         ->assertOk()
-        ->getContent();
-
-    expect(trim($html))->toStartWith('<section id="kalendarz" data-calendar')
-        ->and($html)->not->toContain('<html');
+        ->assertSee('<html', escape: false)
+        ->assertSee('id="kalendarz" data-calendar', escape: false)
+        ->assertHeaderMissing('Vary');
 });
 
-test('the full page shows the grid, the rules summary and the breakdown tooltip', function () {
-    klasztorne(['fishing_license_required' => true, 'no_kill' => true]);
+test('the full page shows the grid and the rules summary; the price breakdown appears only with a selected stay', function () {
+    $fishery = klasztorne(['fishing_license_required' => true, 'no_kill' => true]);
+    $positionId = $fishery->positions()->value('id');
 
     $this->get('/pl/wielkopolskie/klasztorne?tydzien=2026-06-01')
         ->assertOk()
@@ -323,8 +335,26 @@ test('the full page shows the grid, the rules summary and the breakdown tooltip'
         ->assertSee('karta wędkarska wymagana')
         ->assertSee('ryby wypuszczamy (no-kill)')
         ->assertSee('Pakiety')
+        // Dymek po najechaniu zniknął (080, R284): bez zaznaczenia strona nie niesie rozbicia ceny.
+        ->assertDontSee('Łowiący × 4 doby')
+        ->assertDontSee('data-selection-panel', escape: false);
+
+    $this->get('/pl/wielkopolskie/klasztorne?tydzien=2026-06-01&st='.$positionId.'&od=2026-06-03')
+        ->assertOk()
+        ->assertSee('data-selection-panel', escape: false)
         ->assertSee('Łowiący × 4 doby')
         ->assertSee('Razem');
+});
+
+test('the fishing day is spelled out next to the grid, from the same rules summary', function () {
+    $fishery = klasztorne();
+    $day = (new FisheryRulesSummary($fishery->fresh()))->items(['day'])['day'];
+
+    expect($day)->toContain('15:00');
+
+    $this->get('/pl/wielkopolskie/klasztorne?tydzien=2026-06-01')
+        ->assertOk()
+        ->assertSeeInOrder(['data-fishing-day', $day], escape: false);
 });
 
 test('the home page card line comes from the same rules summary', function () {
@@ -364,11 +394,12 @@ test('the portal calendar adds no queries per row on top of the sale calendar', 
 });
 
 /**
- * ⚠️ Mierzy RENDER fragmentu, nie same wiersze: każdy link siatki (tygodnie, łowiący, grupy, doby, stanowiska)
+ * ⚠️ Mierzy RENDER widoku komponentu, nie same wiersze: każdy link siatki (tygodnie, łowiący, grupy, doby, komórki)
  * woła `PortalCalendar::url()`, a ten liczył domyślny tydzień od nowa — zapytanie na link, więc N+1 na stanowisko
- * (038). Test `rows()` tego nie widział.
+ * (038). Test `rows()` tego nie widział. Od zadania 080 każda klikalna komórka jest linkiem (R287), więc pomiar
+ * obejmuje też `PortalCalendarSelection::click()`.
  */
-test('rendering the calendar fragment adds no queries per position', function () {
+test('rendering the calendar view adds no queries per position', function () {
     $queriesFor = function (int $positions): int {
         $fishery = klasztorne();
         foreach (range(2, $positions) as $i) {
@@ -382,7 +413,7 @@ test('rendering the calendar fragment adds no queries per position', function ()
         DB::listen(function () use (&$queries): void {
             $queries++;
         });
-        view('portal.partials.calendar', ['calendar' => $calendar, 'fishery' => $loaded])->render();
+        view('livewire.portal.fishery-calendar', ['calendar' => $calendar])->render();
 
         return $queries;
     };

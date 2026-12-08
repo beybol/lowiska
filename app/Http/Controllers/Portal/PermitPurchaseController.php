@@ -21,7 +21,7 @@ use Illuminate\View\View;
  * zamówienia.
  *
  * - `show()` — GET, bez logowania; stan (kupowany rodzaj, pozwolenie opiekuna dokładane do zamówienia) żyje w adresie
- *   (ADR-022). **Niczego nie zapisuje.** Gość widzi wybór i wejście do logowania albo rejestracji;
+ *   (ADR-038). **Niczego nie zapisuje.** Gość widzi wybór i wejście do logowania albo rejestracji;
  * - `signIn()` — zapisuje adres strony zakupu jako zamierzony i odsyła do logowania albo rejestracji (073 R101):
  *   po zalogowaniu (hasło, Google, 2FA, potwierdzenie adresu) wędkarz wraca na TEN adres;
  * - `store()` — POST zalogowanego konta z potwierdzonym adresem: `OrderPlacement::place()` tworzy zamówienie razem

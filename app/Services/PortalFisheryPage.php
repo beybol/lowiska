@@ -50,23 +50,35 @@ final class PortalFisheryPage
      */
     public static function load(Fishery $fishery): Fishery
     {
-        return $fishery->load([
-            'state',
+        return self::loadForCalendar($fishery)->load([
             'company',
-            'currency',
             'fisheryTypes',
             'fish',
             'dominantFish',
             'conveniences',
             'fishingMethods',
-            'positions' => fn ($query) => $query->available()->with([
+            'positionGroups',
+            // Zdjęcia galerii i mapa — jedno zapytanie, kolejność z `order_column` (036).
+            'media',
+        ]);
+    }
+
+    /**
+     * Relacje, których potrzebuje sam kalendarz (`PortalCalendar`) — podzbiór `load()`. Komponent kalendarza wczytuje
+     * je przy żądaniu aktualizacji, bez zdjęć i treści reszty strony (zadanie 080, R278).
+     */
+    public static function loadForCalendar(Fishery $fishery, ?int $onlyPositionId = null): Fishery
+    {
+        return $fishery->load([
+            'state',
+            'currency',
+            // `$onlyPositionId` — kalendarz jednego stanowiska (wiersz w konfiguratorze rezerwacji): siatka liczy
+            // się wtedy dla jednego wiersza. ⚠️ Podawaj tu OSOBNĄ instancję łowiska — relacja zostaje zawężona.
+            'positions' => fn ($query) => $query->available()->when($onlyPositionId !== null, fn ($q) => $q->whereKey($onlyPositionId))->with([
                 'groups',
                 'attributeValues.attribute',
                 'attributeValues.option',
             ]),
-            'positionGroups',
-            // Zdjęcia galerii i mapa — jedno zapytanie, kolejność z `order_column` (036).
-            'media',
             // Okresy sprzedaży — czytają je kotwica kalendarza, „cena od", sezon w wyciągu i koniec ostatniego
             // sezonu; bez tego każdy z nich pyta bazę osobno (038). Wczytane BEZ ograniczeń — patrz
             // `strona-publiczna.md` §6.

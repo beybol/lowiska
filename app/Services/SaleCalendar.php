@@ -310,6 +310,21 @@ final class SaleCalendar
     }
 
     /**
+     * Warstwa oferty JEDNEGO stanowiska, złożona tak samo jak w siatce (wspólny cennik, to samo łowisko) — dla pytań
+     * o pobyt spoza komórek: zaznaczony zakres w kalendarzu portalu i doby sprzed widocznego tygodnia (zadanie 080).
+     *
+     * ⚠️ Stanowisko podaje wołający — BEZ zawężonej relacji `reservationSlots` (wiersze `grid()` wczytują sloty tylko
+     * od okna w przód, a pytanie może dotyczyć dób wcześniejszych). `$includeOccupancy = false` jak w `grid()`:
+     * portal z wyłączoną publiczną dostępnością (zadanie 046).
+     */
+    public function offerFor(Position $position, bool $includeOccupancy = true): StayOffer
+    {
+        $position->setRelation('fishery', $this->fishery);
+
+        return new StayOffer($position, $this->rules(), $includeOccupancy);
+    }
+
+    /**
      * @return array<int, CarbonImmutable>
      */
     private function daysOf(CarbonImmutable $from, CalendarWindow $unit): array

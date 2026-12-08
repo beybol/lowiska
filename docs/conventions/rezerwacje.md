@@ -224,6 +224,14 @@ popover nad albo pod wierszem, oferta w pustych dobach), obowiązuje ten plik.
   dwie doby, a każdy kolejny klik w dzień wyjazdu dokłada dobę. Dzień z zajętą drugą połową może być
   tylko dniem wyjazdu; dzień z obiema połowami zajętymi i przeszłość nie reagują. `selStart`/`selEnd` to
   pierwsza i ostatnia DOBA (formularze dostają przyjazd + liczbę dób).
+  ⚠️ **Reguła kliku ma jeden dom — [`StayRangeSelection`](../../app/Services/StayRangeSelection.php)**, wspólny
+  z kalendarzem portalu i konfiguratorem rezerwacji (zadanie 080). Usługa nie zna widoku ani Livewire: dostaje stan
+  (stanowisko, pierwsza i ostatnia doba), klik, długość pierwszego zaznaczenia (panel: 1 doba, portal: najkrótszy
+  sprzedawalny pobyt) i odpowiedź „czy doba jest wybieralna" — w panelu z `ReservationCalendar`, w portalu
+  z warstwy oferty ([`strona-publiczna.md`](strona-publiczna.md) §6). Nie zmieniaj reguły w `ManageCalendar` ani
+  w widoku: zmiana w usłudze obowiązuje wszędzie naraz.
+  **Opis zaznaczonego pobytu** (przyjazd i wyjazd z godzinami w dymku zaznaczenia) składa `StayDescription`
+  ([`dostepnosc.md`](dostepnosc.md) §1), nie widok.
 - ⚠️ **Akcje kalendarza dostają stanowisko, dzień, liczbę dób (albo id rezerwacji / blokady) w ARGUMENTACH**,
   nie z zaznaczenia — zaznaczenie bywa wyczyszczone, gdy modal jest otwarty. Id z argumentów to dane od
   klienta: wyłącznie z łowiska strony (`scopedReservation()`, `scopedBlock()`, `positions()` łowiska).

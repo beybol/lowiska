@@ -257,14 +257,14 @@ ADR-026 (zamrożenie warunków).
 - **GET niczego nie zmienia.** Podsumowanie istnieje tylko dla etapu `AnglerOrders::STAGE_AWAITING`; każdy inny etap
   przekierowuje na stronę stanu. Termin blokady: godzina w strefie łowiska + `meta refresh` po terminie — bez skryptu.
   „Zmień wybór” to POST → `OrderLifecycle::abandon()`.
-- **Zakup samego pozwolenia** — `PermitPurchaseController`: strona wyboru (GET, publiczna, stan w adresie — ADR-022),
+- **Zakup samego pozwolenia** — `PermitPurchaseController`: strona wyboru (GET, publiczna, stan w adresie — ADR-038),
   wejście do logowania z powrotem na ten adres (`url.intended` składany z rozpoznanego stanu, nigdy przepisany
   z żądania) i POST tworzący zamówienie przez `OrderPlacement::place()`. Rodzaj z adresu i z formularza szuka wyłącznie
   `Permits\PermitOffer` (oferta łowiska); odmowa reguł sprzedaży wraca komunikatem `OrderOutcome::message()`.
 - **Zakup wymaga `auth`, `verified`, `two_factor`** — na POST zamówienia, na podsumowaniu i jego zapisach oraz na POST
   płatności; strona wyboru i strona stanu ich nie wymagają.
 
-## 8. Konfigurator rezerwacji w portalu (zadanie 076)
+## 8. Konfigurator rezerwacji w portalu (zadania 076, 080)
 
 - **Podgląd liczy `Orders\StayConfigurator::configure()`**, wynik niesie `StayConfiguration`, a stan wyboru —
   `StayPurchaseState` (kształt danych z adresu i z formularza). Konfigurator **niczego nie rozstrzyga sam**:
@@ -281,12 +281,30 @@ ADR-026 (zamrożenie warunków).
   pozwolenia), pozwolenie tylko to, które wejdzie do zamówienia. ⚠️ POST „Dalej" ze stanem innym niż znormalizowany
   NIE tworzy zamówienia — wraca na konfigurator z komunikatem, żeby wędkarz zobaczył nową cenę przed blokadą.
 - **Ekran:** `StayPurchaseController` (`show` — GET publiczny, niczego nie zapisuje; `signIn`; `store` — `auth`,
-  `verified`, `two_factor`) i widok `portal/order/stay.blade.php` — formularz GET bez skryptu. Rozbicie ceny na doby
-  składa `AnglerReservationView::priceLines()` z kształtu `ReservationTermsSnapshot::breakdown()` / `services()` — ten sam, co
-  na podsumowaniu i w „Moich rezerwacjach". Odmowa zajętości brzmi dla wędkarza jednakowo dla rezerwacji i blokady.
-- **Wejście i powroty:** przycisk „Rezerwuj" w kalendarzu daje `OnlineSale::stayUrl()` (bez zakupu online przycisku
-  nie ma); „Zmień wybór" i „Sprawdź termin ponownie" dla zamówienia z rezerwacją wracają do konfiguratora ze stanem
-  odtworzonym z pozycji (`OrderSummary::configuratorState()`). Adresy: [`strona-publiczna.md`](strona-publiczna.md) §12.
+  `verified`, `two_factor`) osadza komponent `Livewire\Portal\StayPurchase` ([ADR-038](../adr/ADR-038-livewire-w-portalu.md),
+  reguły komponentów: [`strona-publiczna.md`](strona-publiczna.md) §6). Komponent trzyma stan ROZPOZNANY
+  (`StayConfiguration::$state`) i przelicza podgląd po każdej zmianie dat, obsady, usług i pozwolenia — tą samą
+  `StayConfigurator::configure()`, co wejście pod adres. ⚠️ **Komponent nie tworzy zamówienia**: robi to wyłącznie
+  POST „Dalej", który liczy wszystko od nowa. Stanowisko zniknęło ze sprzedaży albo stan przestał być rozpoznawalny
+  w trakcie → powrót do kalendarza, jak dla złego adresu. Bez skryptu widok jest formularzem GET („Przelicz cenę").
+- **Termin: „Przyjazd" i „Wyjazd" (daty), nie liczba dób.** Zmiana przyjazdu PRZESUWA pobyt (liczba dób zostaje),
+  zmiana wyjazdu zmienia liczbę dób; data niepełna, miniona albo wyjazd nie po przyjeździe niczego nie zmienia.
+  Pole „Wyjazd" ma `min` (dzień po przyjeździe) i **nie ma `max`** — najdłuższy pobyt zależy od pakietu,
+  przedsprzedaży i końca sezonu, więc `max` w widoku byłby drugim domem tej reguły; odmowę daje `StayOffer`.
+  Model zamówienia zostaje na pierwszej dobie i liczbie dób: wyjazd przelicza `StayPurchaseState::nightsUntil()`
+  (jedno miejsce — adres `do`/`to` i pole formularza), a `toQuery()` go nie emituje.
+- **Wiersz tygodnia stanowiska — `Orders\StayPurchaseCalendar`**: `PortalCalendar` zawężony do jednego stanowiska,
+  z tym samym widokiem częściowym i tą samą regułą kliku co kalendarz strony łowiska. Różnica jedna: klik w dzień
+  przyjazdu nie zdejmuje pobytu (konfigurator zawsze ma termin). Termin zmienia się w miejscu — obsada, usługi
+  i pozwolenie zostają, o ile nadal są rozpoznawane.
+- **Rozbicie ceny** na doby składa `AnglerReservationView::priceLines()` z kształtu
+  `ReservationTermsSnapshot::breakdown()` / `services()` — ten sam, co na podsumowaniu i w „Moich rezerwacjach"; nazwy
+  składników z `StayPriceExplanation` ([`cennik.md`](cennik.md) §5). Odmowa zajętości brzmi dla wędkarza jednakowo dla
+  rezerwacji i blokady.
+- **Wejście i powroty:** „Rezerwuj" w panelu zaznaczenia kalendarza daje `OnlineSale::stayUrl()` z zaznaczonym
+  zakresem (bez zakupu online przycisku nie ma); „Zmień termin" wraca do kalendarza z zaznaczeniem; „Zmień wybór"
+  i „Sprawdź termin ponownie" dla zamówienia z rezerwacją wracają do konfiguratora ze stanem odtworzonym z pozycji
+  (`OrderSummary::configuratorState()`). Adresy: [`strona-publiczna.md`](strona-publiczna.md) §12.
 
 ## 9. Potwierdzenie zakupu (zadanie 078)
 
@@ -295,6 +313,11 @@ ADR-026 (zamrożenie warunków).
   realizacji, zasady zwrotu z `OrderSummary::refundRules()` (brzmienie z chwili zakupu), wersje dokumentów z
   `orders.documents` przez `PortalRoutes::documentUrl()` z datą wersji (R154). Wołający ładuje
   `OrderConfirmation::RELATIONS` z góry (R155).
+- **Pobyt w pozycji zamówienia opisuje `StayDescription::ofOrderItem()`** — przyjazd i wyjazd z godzinami
+  („śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby") na podsumowaniu, ekranie potwierdzenia i w obu mailach.
+  ⚠️ **Z ZAPISANEGO przedziału pozycji (`starts_at` / `ends_at`), nigdy z bieżących godzin doby łowiska** — po zmianie
+  ustawień łowiska kupiony pobyt ma zostać przy swoich godzinach (ADR-026). Zwykły test tego nie złapie; pilnuje
+  `OrderConfirmationTest`, który przestawia dobę po zakupie. Reguła opisu: [`dostepnosc.md`](dostepnosc.md) §1.
 - **Maile wysyła wyłącznie słuchacz `Orders\OrderPaidMails`** zdarzenia `OrderPaid`, rejestrowany jawnie w
   `AppServiceProvider` (poza `app/Listeners`, żeby wykrywanie słuchaczy nie zarejestrowało go drugi raz). Wychodzą
   **raz** — z przejścia zamówienia na `paid` (R151); powtórzone powiadomienie i powrót klienta ich nie wywołują, więc

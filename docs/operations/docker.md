@@ -283,6 +283,12 @@ być jedynym potrzebnym poleceniem.
 Konsekwencja, o której trzeba pamiętać: **zmiana w `resources/css/**` lub `resources/js/**` jest
 kompletna dopiero po przebudowaniu i zacommitowaniu wyniku.**
 
+⚠️ **To samo dotyczy nowej klasy Tailwinda w widoku Blade** (portal, Breeze, widoki paneli). Arkusze
+powstają ze skanowania widoków, więc klasa, której nie było w poprzednim buildzie, w trybie A po prostu
+nie działa: element traci tło, szerokość albo kolor (niewidoczny przycisk, strona na całą szerokość
+okna, pasek bez wypełnienia). **Testy tego nie widzą** — sprawdzają HTML, nie wygląd. Zadanie, które
+dodało albo zmieniło widoki, kończy się przebudowaniem zasobów, tak samo jak zmiana arkusza.
+
 ```bash
 docker compose exec app npm run build
 git add public/build

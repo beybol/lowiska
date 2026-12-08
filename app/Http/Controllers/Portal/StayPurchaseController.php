@@ -21,8 +21,10 @@ use Illuminate\View\View;
  * Rezerwacja przez wędkarza w portalu (zadanie 076, makieta 073 §2): konfigurator przed zamówieniem i utworzenie
  * zamówienia z pobytem (i pozwoleniem spełniającym wymóg stanowiska).
  *
- * - `show()` — GET, bez logowania (073 R36); stan (stanowisko, doby, obsada, usługi, pozwolenie) żyje w adresie
- *   (ADR-022). **Niczego nie zapisuje** — pokazuje podgląd z `StayConfigurator`;
+ * - `show()` — GET, bez logowania (073 R36); stan (stanowisko, doby, obsada, usługi, pozwolenie) żyje w adresie.
+ *   **Niczego nie zapisuje** — liczy podgląd (`StayConfigurator`) i oddaje go komponentowi Livewire
+ *   `App\Livewire\Portal\StayPurchase` (zadanie 080, ADR-038), który przelicza wybór na żywo. Adres z dniem
+ *   wyjazdu (formularz bez skryptu, R279) wraca do postaci kanonicznej — pierwsza doba + liczba dób;
  * - `signIn()` — zapisuje adres konfiguratora jako zamierzony i odsyła do logowania albo rejestracji (073 R101):
  *   po zalogowaniu wędkarz wraca na TEN adres, wszystko liczy się od nowa i „Dalej" klika ponownie;
  * - `store()` — POST zalogowanego konta z potwierdzonym adresem („Dalej — podsumowanie"): `OrderPlacement::place()`
@@ -38,24 +40,24 @@ class StayPurchaseController extends Controller
 
     public function show(Request $request, string $fishery): View|RedirectResponse
     {
+        $locale = app()->getLocale();
         $record = $this->fishery($fishery);
         $user = $request->user();
-        $configuration = StayConfigurator::configure(
-            $record,
-            StayPurchaseState::fromQuery($request->query(), app()->getLocale()),
-            $user instanceof User ? $user : null,
-        );
+        $state = StayPurchaseState::fromQuery($request->query(), $locale);
+
+        // Dzień wyjazdu to parametr wyłącznie wejściowy (R279): stan już go przeliczył na liczbę dób, więc adres
+        // wraca do jednej postaci — tej samej, którą niosą linki, powrót po logowaniu i przełącznik języka.
+        if ($request->query(PortalRoutes::STAY_PURCHASE_PARAMS['to'][$locale]) !== null && $state->position !== null && $state->from !== null) {
+            return redirect()->to(PortalRoutes::stayPurchaseUrl($record, $state, $locale));
+        }
+
+        $configuration = StayConfigurator::configure($record, $state, $user instanceof User ? $user : null);
 
         if ($configuration === null) {
             return $this->toCalendar($record);
         }
 
-        return view('portal.order.stay', [
-            'fishery' => $record,
-            'configuration' => $configuration,
-            'user' => $user instanceof User ? $user : null,
-            'calendarUrl' => $this->calendarUrl($record),
-        ]);
+        return view('portal.order.stay', ['fishery' => $record, 'configuration' => $configuration]);
     }
 
     /** Wejście gościa do logowania (`?register=1` — do rejestracji) z powrotem na adres konfiguratora. */
@@ -146,7 +148,7 @@ class StayPurchaseController extends Controller
         return redirect()->to($this->calendarUrl($fishery));
     }
 
-    /** Kalendarz na stronie łowiska — „Zmień termin". */
+    /** Kalendarz na stronie łowiska — dokąd wraca adres, z którego nie da się złożyć konfiguratora. */
     private function calendarUrl(Fishery $fishery): string
     {
         return (PortalRoutes::fisheryUrl($fishery) ?? PortalRoutes::homeUrl()).'#'.PortalRoutes::CALENDAR_ANCHOR[app()->getLocale()];

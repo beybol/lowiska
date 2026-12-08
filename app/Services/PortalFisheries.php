@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Fishery;
 use Collator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
 
@@ -19,6 +20,18 @@ use Illuminate\Support\Number;
  */
 final class PortalFisheries
 {
+    /**
+     * Łowiska widoczne w portalu — JEDYNE miejsce tego zakresu dla wyszukiwania pojedynczego łowiska: strona łowiska
+     * (po slugu), krótki adres i komponent kalendarza przy każdym żądaniu aktualizacji (po identyfikatorze, zadanie
+     * 080, R278). Łowisko wycofane z publikacji przestaje odpowiadać wszędzie naraz.
+     *
+     * @return Builder<Fishery>
+     */
+    public static function published(): Builder
+    {
+        return Fishery::query()->published()->with('state');
+    }
+
     /**
      * @return Collection<int, Fishery>
      */

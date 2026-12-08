@@ -613,7 +613,8 @@ test('the summary shows a stay and a permit of one order, each with its own refu
         ->assertSee('data-summary-line="reservation"', false)
         ->assertSee('data-summary-line="permit"', false)
         ->assertSee($position->name)
-        ->assertSee('13.05.2026 – 15.05.2026')
+        // Pobyt z godzinami doby, z zapisanego przedziału pozycji (zadanie 080, R281).
+        ->assertSee('śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby')
         ->assertSee('Roczne 2026')
         ->assertSee(__('Price breakdown'))
         ->assertSee(__('A permit paid online can be cancelled only by the fishery, before its validity starts.'));

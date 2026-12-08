@@ -11,6 +11,8 @@
 
 /* Widoki portalu — i tylko one; partial favicon nie niesie klas (zadanie 031). */
 @source '../views/portal';
+/* Komponenty Livewire portalu (zadanie 080, ADR-038) — kalendarz strony łowiska i konfigurator rezerwacji. */
+@source '../views/livewire/portal';
 
 @theme {
   --color-b50: #F1FAFB;

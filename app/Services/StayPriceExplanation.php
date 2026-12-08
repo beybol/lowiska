@@ -13,8 +13,13 @@ use App\Enums\ServiceBillingUnit;
  * Z rozbicia warstwy oferty (`StayPriceBreakdown`) i wyceny usług (`StayServicesQuote`) składa linie:
  * opłatę rezerwacyjną × doby, stawka × osoby × doby, osoba towarzysząca (tylko płatna), dopłaty pod nazwami
  * z cennika, zniżkę posiadacza pozwolenia (kwota ujemna, zadanie 060), obniżkę przedsprzedażową, usługi według
- * jednostki × liczba i sumę. Korzystają z niego dymek kalendarza portalu
- * (`PortalCalendar`) i oba formularze rezerwacji panelu.
+ * jednostki × liczba i sumę. Korzystają z niego panel zaznaczenia w kalendarzu portalu
+ * (`PortalSelectionPanel`) i oba formularze rezerwacji panelu.
+ *
+ * ⚠️ **Nazwa składnika ceny ma tu jeden dom (zadanie 080, R290):** `componentLabel()`, `holderLabel()`
+ * i `discountLabel()`. Rozbicie „doba po dobie" z zamrożonych warunków (`AnglerReservationView::priceLines()` —
+ * konfigurator, podsumowanie, „Moje rezerwacje") bierze nazwy stąd, więc ten sam składnik nie nazywa się inaczej
+ * na kolejnym ekranie zakupu. Etykieta stawki z cennika (`price_rules.label`) NIE jest nazwą składnika dla wędkarza.
  *
  * ⚠️ Kwoty w groszach — formatowanie należy do widoku (portal i panel formatują inaczej). Klasa niczego
  * nie liczy od nowa: sumy pochodzą z rozbicia i wyceny, tu się je tylko grupuje. Warstwa oferty nie
@@ -47,11 +52,7 @@ final readonly class StayPriceExplanation
                 continue;
             }
 
-            $label = match (true) {
-                $item->kind === PriceRuleKind::Surcharge => (string) ($item->label ?: __('Surcharge')),
-                $item->role === ParticipantRole::Companion => __('Companion'),
-                default => __('Angler'),
-            };
+            $label = self::componentLabel($item->role, $item->kind, $item->label);
 
             $key = $label.'|'.$item->amountPerPersonInCents;
             $groups[$key]['label'] = $label;
@@ -94,6 +95,31 @@ final readonly class StayPriceExplanation
         return $this->stayTotalInCents + $this->servicesTotalInCents;
     }
 
+    /** Nazwa pozycji pobytu: dopłata pod nazwą z cennika, stawka pod rolą uczestnika („Łowiący", „Osoba towarzysząca"). */
+    public static function componentLabel(ParticipantRole $role, PriceRuleKind $kind, ?string $label = null): string
+    {
+        return match (true) {
+            $kind === PriceRuleKind::Surcharge => (string) ($label ?: __('Surcharge')),
+            $role === ParticipantRole::Companion => __('Companion'),
+            default => __('Angler'),
+        };
+    }
+
+    /** „Posiadacz pozwolenia — opłata stanowiskowa zniesiona" albo „… obniżona", z nazwą pozwolenia, gdy jest znana. */
+    public static function holderLabel(?HolderPriceMode $mode, ?string $permitName = null): string
+    {
+        $label = $mode === HolderPriceMode::Waived
+            ? __('Permit holder — position fee waived')
+            : __('Permit holder — position fee reduced');
+
+        return $label.(filled($permitName) ? ' ('.$permitName.')' : '');
+    }
+
+    public static function discountLabel(): string
+    {
+        return __('Presale discount');
+    }
+
     /**
      * „Opłata rezerwacyjna × 3 doby" — jedna linia na pobyt, bo kwota jest ta sama w każdej dobie.
      *
@@ -121,11 +147,7 @@ final readonly class StayPriceExplanation
             return [];
         }
 
-        $label = $breakdown->holderMode === HolderPriceMode::Waived
-            ? __('Permit holder — position fee waived')
-            : __('Permit holder — position fee reduced');
-
-        return [['label' => $label.(filled($permitName) ? ' ('.$permitName.')' : ''), 'cents' => -$cents]];
+        return [['label' => self::holderLabel($breakdown->holderMode, $permitName), 'cents' => -$cents]];
     }
 
     private static function nights(int $count): string

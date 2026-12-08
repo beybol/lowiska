@@ -120,13 +120,15 @@ test('the angler books a stay: configurator, order, summary, demo payment, reser
     $url = stayUrl076($fishery, $position);
 
     // Gość widzi wybór i cenę bez logowania (073 R36); „Dalej" zastępuje wejście do logowania.
-    $this->get($url)
+    $guest = $this->get($url)
         ->assertOk()
         ->assertSee('data-stay-purchase', false)
         ->assertSee('data-stay-sign-in', false)
         ->assertDontSee('data-stay-next', false)
-        ->assertSee(AmountFormatter::forVisitor(14000, $fishery->currency?->name))
-        ->assertHeader('Cache-Control', 'no-store, private');
+        ->assertSee(AmountFormatter::forVisitor(14000, $fishery->currency?->name));
+
+    // Trasa ma `no-store` (dane konta w podglądzie); strona z komponentem Livewire dokłada własne dyrektywy (080).
+    expect($guest->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
 
     expect(Order::query()->count())->toBe(0)->and(ReservationSlot::query()->count())->toBe(0);
 
@@ -438,18 +440,22 @@ test('a reservation paid online can not be cancelled by the angler', function ()
 // Wejście: przycisk w kalendarzu, logowanie, adresy
 // ---------------------------------------------------------------------------------------------------------------
 
-test('the calendar offers "Book" only in a fishery with online sale', function () {
+test('the calendar offers "Book" only in a fishery with online sale — in the panel of the selected stay', function () {
     [$fishery, $position] = OrderFixtures::shop();
-
-    $this->get(PortalRoutes::fisheryUrl($fishery, 'pl').'?tydzien=2026-05-11')
-        ->assertOk()
-        ->assertSee('data-calendar-book', false)
-        ->assertSee('/pl/rezerwuj/'.$fishery->slug.'?st='.$position->id, false);
-
-    // Bez firmy (odbiorcy płatności) zakup online nie działa — kalendarz zostaje, przycisku nie ma.
-    $fishery->update(['company_id' => null]);
+    // „Rezerwuj" jest w panelu zaznaczenia (080, R284): adres niesie zaznaczony pobyt, a przycisk — dokładnie ten zakres.
+    $selected = PortalRoutes::fisheryUrl($fishery, 'pl').'?tydzien=2026-05-11&st='.$position->id.'&od=2026-05-13&doby=2';
 
     $this->get(PortalRoutes::fisheryUrl($fishery, 'pl').'?tydzien=2026-05-11')->assertOk()->assertDontSee('data-calendar-book', false);
+
+    $this->get($selected)
+        ->assertOk()
+        ->assertSee('data-calendar-book', false)
+        ->assertSee('/pl/rezerwuj/'.$fishery->slug.'?st='.$position->id.'&amp;od=2026-05-13&amp;doby=2', false);
+
+    // Bez firmy (odbiorcy płatności) zakup online nie działa — kalendarz i zaznaczenie zostają, przycisku nie ma.
+    $fishery->update(['company_id' => null]);
+
+    $this->get($selected)->assertOk()->assertSee('data-selection-panel', false)->assertDontSee('data-calendar-book', false);
     $this->get(stayUrl076($fishery, $position))->assertNotFound();
 });
 

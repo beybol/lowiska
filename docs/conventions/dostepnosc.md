@@ -47,6 +47,14 @@ i [ADR-025](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md).
   Ani zasoby Filamenta, ani zapytania o dostępność, cennik czy blokady nie liczą ich po swojemu.
   Drugi kod liczący doby jest defektem: asymetria reguł przestaje wtedy obowiązywać w jednym
   z dwóch miejsc i nic tego nie sygnalizuje.
+- **Opis pobytu dla człowieka ma jeden dom — [`StayDescription`](../../app/Services/StayDescription.php)**
+  („śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby", w strefie łowiska). Klasa niczego nie liczy — to format
+  dla dymka zaznaczenia w panelu, kalendarza portalu, konfiguratora, podsumowania, potwierdzenia, maili zakupu
+  i „Moich rezerwacji".
+  ⚠️ **Dwa źródła chwil, jeden format:** zakres jeszcze NIEZAPISANY (`forNights()`) bierze przyjazd i wyjazd
+  z `FishingDayCalendar`, czyli z bieżących godzin doby; pobyt ZAPISANY (`ofReservation()`, `ofOrderItem()`) —
+  wyłącznie ze swojego `starts_at` / `ends_at`. Opis zapisanego pobytu z bieżących godzin doby zmieniałby historię
+  po zmianie ustawień łowiska (ADR-026), a test bez przestawienia doby tego nie złapie.
 - **Pola doby żyją POZA `FisheryResource::fisheryDetailComponents()`**, bo ta metoda jest
   współdzielona z krokiem „Fishery" kreatora. Łowisko powstaje niesprzedające i to jest stan
   zamierzony. Pilnuje tego

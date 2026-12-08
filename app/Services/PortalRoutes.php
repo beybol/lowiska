@@ -74,6 +74,10 @@ final class PortalRoutes
      * Parametry adresu kalendarza strony łowiska → nazwa w każdym języku (zadanie 033, Rozstrzygnięcie 1).
      * Canonical ich nie zawiera; przełącznik języka przenosi stan pod nazwami drugiego języka.
      *
+     * Zaznaczony pobyt (zadanie 080, R279) mówi tym samym słownikiem co konfigurator (`STAY_PURCHASE_PARAMS`):
+     * `position` — ID stanowiska, `from` — pierwsza doba, `nights` — liczba dób. `position` + `from` bez `nights`
+     * to pierwszy klik (długość dobiera warstwa oferty). `day` zostaje dobą oglądaną na telefonie.
+     *
      * @var array<string, array{pl: string, en: string}>
      */
     public const CALENDAR_PARAMS = [
@@ -83,6 +87,8 @@ final class PortalRoutes
         'features' => ['pl' => 'cecha', 'en' => 'feature'],
         'day' => ['pl' => 'doba', 'en' => 'night'],
         'position' => ['pl' => 'st', 'en' => 'pos'],
+        'from' => ['pl' => 'od', 'en' => 'from'],
+        'nights' => ['pl' => 'doby', 'en' => 'nights'],
     ];
 
     /** Kotwica sekcji kalendarza — powrót na kalendarz po przeładowaniu bez skryptu. */
@@ -328,7 +334,7 @@ final class PortalRoutes
 
     /**
      * Zakup samego pozwolenia (zadanie 077, makieta 073 §3): strona wyboru przed zamówieniem — GET bez logowania, stan
-     * w adresie (ADR-022, 073 R36); POST pod tym samym adresem tworzy zamówienie (073 R101); `…/zaloguj` prowadzi gościa
+     * w adresie (ADR-038, 073 R36); POST pod tym samym adresem tworzy zamówienie (073 R101); `…/zaloguj` prowadzi gościa
      * do logowania z powrotem na TEN adres. Parametr `{fishery}` to slug łowiska. Trzy segmenty mają kształt strony
      * łowiska — trasy rejestrowane są PRZED nią.
      *
@@ -403,7 +409,7 @@ final class PortalRoutes
     }
 
     /**
-     * Konfigurator rezerwacji (zadanie 076, makieta 073 §2): GET bez logowania, stan w adresie (ADR-022, 073 R36);
+     * Konfigurator rezerwacji (zadanie 076, makieta 073 §2): GET bez logowania, stan w adresie (ADR-038, 073 R36);
      * POST pod tym samym adresem tworzy zamówienie (073 R101); `…/zaloguj` prowadzi gościa do logowania z powrotem na
      * TEN adres. Parametr `{fishery}` to slug łowiska. Trzy segmenty mają kształt strony łowiska — trasy rejestrowane
      * są PRZED nią. ⚠️ Nie `rezerwacja/…` — ten prefiks mają strony pod tokenem z maila (`RESERVATION_PAGES`).
@@ -416,12 +422,16 @@ final class PortalRoutes
      * Parametry adresu konfiguratora → nazwa w każdym języku. Kształt wartości pilnuje `Orders\StayPurchaseState`;
      * usługi to tablica `uslugi[ID]=liczba`.
      *
+     * ⚠️ `to` (dzień wyjazdu) to parametr wyłącznie WEJŚCIOWY — pole „Wyjazd" formularza bez skryptu (zadanie 080,
+     * R279). Stan przelicza go na `nights` i nigdy nie oddaje w adresie; adres z nim wraca do postaci kanonicznej.
+     *
      * @var array<string, array{pl: string, en: string}>
      */
     public const STAY_PURCHASE_PARAMS = [
         'position' => ['pl' => 'st', 'en' => 'pos'],
         'from' => ['pl' => 'od', 'en' => 'from'],
         'nights' => ['pl' => 'doby', 'en' => 'nights'],
+        'to' => ['pl' => 'do', 'en' => 'to'],
         'anglers' => ['pl' => 'lowiacych', 'en' => 'anglers'],
         'companions' => ['pl' => 'towarzyszacych', 'en' => 'companions'],
         'services' => ['pl' => 'uslugi', 'en' => 'services'],
@@ -433,12 +443,22 @@ final class PortalRoutes
         return "portal.stay-purchase.{$locale}";
     }
 
-    /** Adres konfiguratora z jego stanem — składany z ROZPOZNANEGO stanu, nigdy przepisany z żądania. */
-    public static function stayPurchaseUrl(Fishery $fishery, StayPurchaseState $state, ?string $locale = null): string
+    /**
+     * Adres konfiguratora z jego stanem — składany z ROZPOZNANEGO stanu, nigdy przepisany z żądania.
+     *
+     * @param  string|null  $week  tydzień wiersza kalendarza w konfiguratorze (zadanie 080) — pod tą samą nazwą co
+     *                             tydzień kalendarza strony łowiska; `null` = tydzień pierwszej doby
+     */
+    public static function stayPurchaseUrl(Fishery $fishery, StayPurchaseState $state, ?string $locale = null, ?string $week = null): string
     {
         $locale ??= app()->getLocale();
+        $query = $state->toQuery($locale);
 
-        return route(self::stayPurchaseRouteName($locale), ['fishery' => $fishery->slug, ...$state->toQuery($locale)]);
+        if ($week !== null) {
+            $query[self::calendarParam('week', $locale)] = $week;
+        }
+
+        return route(self::stayPurchaseRouteName($locale), ['fishery' => $fishery->slug, ...$query]);
     }
 
     private static function isStayPurchase(Route $route): bool

@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Enums\BookingProblem;
 use App\Enums\CancellationReason;
+use App\Enums\HolderPriceMode;
+use App\Enums\ParticipantRole;
 use App\Enums\PaymentStatus;
+use App\Enums\PriceRuleKind;
 use App\Enums\ReservationStatus;
 use App\Enums\TermsExceptionKind;
 use App\Models\Document;
@@ -141,11 +144,13 @@ final class AnglerReservationView
     {
         $nights = [];
 
+        $holderMode = HolderPriceMode::tryFrom((string) ($terms->price_breakdown['holder_price_mode'] ?? ''));
+
         foreach ($terms->price_breakdown['nights'] ?? [] as $night) {
             $nights[] = [
                 'label' => CarbonImmutable::parse((string) $night['night'])->locale(app()->getLocale())->isoFormat('dd D.MM'),
                 'total_cents' => (int) ($night['total_cents'] ?? 0),
-                'lines' => self::nightLines($night),
+                'lines' => self::nightLines($night, $holderMode),
             ];
         }
 
@@ -168,28 +173,45 @@ final class AnglerReservationView
 
     /**
      * Pozycje jednej doby w kolejności, w jakiej powstaje cena: opłata rezerwacyjna, stawki (z liczbą osób, gdy
-     * więcej niż jedna), zniżka posiadacza pozwolenia, rabat. Zniżki zawsze ze znakiem minus; pozycje zerowe znikają.
+     * więcej niż jedna), zniżka posiadacza pozwolenia, obniżka przedsprzedażowa. Zniżki zawsze ze znakiem minus;
+     * pozycje zerowe znikają. Nazwy składników — z `StayPriceExplanation` (zadanie 080, R290), te same co w panelu
+     * zaznaczenia kalendarza: zmienia się brzmienie, nie układ „doba po dobie".
      *
      * @param  array<string, mixed>  $night
      * @return list<array{label: string, amount_cents: int}>
      */
-    private static function nightLines(array $night): array
+    private static function nightLines(array $night, ?HolderPriceMode $holderMode): array
     {
         $lines = self::amountLine(__('Reservation fee'), (int) ($night['reservation_fee_cents'] ?? 0));
 
         foreach ($night['items'] ?? [] as $item) {
             $people = (int) ($item['people'] ?? 1);
             $lines[] = [
-                'label' => (string) $item['label'].($people > 1 ? ' × '.$people : ''),
-                'amount_cents' => (int) $item['amount_cents'],
+                'label' => self::itemLabel($item).($people > 1 ? ' × '.$people : ''),
+                'amount_cents' => (int) ($item['amount_cents'] ?? 0),
             ];
         }
 
         return [
             ...$lines,
-            ...self::amountLine(__('Permit holder'), -abs((int) ($night['holder_discount_cents'] ?? 0))),
-            ...self::amountLine(__('Discount'), -abs((int) ($night['discount_cents'] ?? 0))),
+            ...self::amountLine(StayPriceExplanation::holderLabel($holderMode), -abs((int) ($night['holder_discount_cents'] ?? 0))),
+            ...self::amountLine(StayPriceExplanation::discountLabel(), -abs((int) ($night['discount_cents'] ?? 0))),
         ];
+    }
+
+    /**
+     * Nazwa pozycji doby z roli i rodzaju zapisanych w migawce — nie z etykiety stawki w cenniku. Pozycja bez
+     * rozpoznawalnej roli albo rodzaju zostaje przy własnej etykiecie.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private static function itemLabel(array $item): string
+    {
+        $role = ParticipantRole::tryFrom((string) ($item['role'] ?? ''));
+        $kind = PriceRuleKind::tryFrom((string) ($item['kind'] ?? ''));
+        $label = isset($item['label']) ? (string) $item['label'] : null;
+
+        return $role === null || $kind === null ? (string) $label : StayPriceExplanation::componentLabel($role, $kind, $label);
     }
 
     /**

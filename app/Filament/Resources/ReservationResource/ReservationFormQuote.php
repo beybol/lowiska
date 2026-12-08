@@ -291,7 +291,7 @@ final readonly class ReservationFormQuote
             }
 
             if ($this->explanation->discountInCents > 0) {
-                $rows .= self::row(e(__('Presale discount')), '−'.e(AmountFormatter::cents($this->explanation->discountInCents, $this->currency)));
+                $rows .= self::row(e(StayPriceExplanation::discountLabel()), '−'.e(AmountFormatter::cents($this->explanation->discountInCents, $this->currency)));
             }
 
             foreach ($this->explanation->serviceLines as $line) {

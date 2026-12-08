@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ReservationTerms;
 use App\Services\AnglerReservationView;
+use App\Services\StayDescription;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -142,15 +143,15 @@ final class OrderSummary
 
     private static function staySubtitle(OrderItem $item, Order $order): string
     {
-        $from = $order->local($item->starts_at);
-        $to = $order->local($item->ends_at);
         $anglers = (int) ($item->snapshot['terms']['anglers'] ?? 1);
 
-        return implode(' · ', array_filter([
-            $from === null || $to === null ? null : $from->format('d.m.Y').' – '.$to->format('d.m.Y'),
-            trans_choice(':count night|:count nights', (int) $item->nights, ['count' => (int) $item->nights]),
+        return implode(' · ', [
+            // Przyjazd i wyjazd z godzinami — z ZAPISANEGO przedziału pozycji, nie z bieżących godzin doby łowiska
+            // (zadanie 080, R281): zmiana ustawień łowiska nie przepisuje tego, co wędkarz kupił.
+            StayDescription::ofOrderItem($item, $order)?->line()
+                ?? trans_choice(':count night|:count nights', (int) $item->nights, ['count' => (int) $item->nights]),
             trans_choice(':count angler|:count anglers', $anglers, ['count' => $anglers]),
-        ]));
+        ]);
     }
 
     /**

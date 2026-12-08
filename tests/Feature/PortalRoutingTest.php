@@ -129,17 +129,21 @@ test('the Breeze dashboard and welcome page are gone', function () {
 });
 
 /**
- * ⚠️ Ten sam adres niesie pełną stronę i fragment kalendarza (ADR-022) — bez `Vary` przeglądarka przy „wstecz"
- * potrafi podać z cache sam fragment jako stronę (038).
+ * ⚠️ Zasoby Livewire trafiają wyłącznie na strony, które mają komponent (ADR-038) — strony treści portalu zostają
+ * bez skryptu Livewire. Adres strony łowiska niesie zawsze pełną stronę: fragment z ADR-022 nie istnieje, więc
+ * odpowiedź nie potrzebuje `Vary`.
  */
-test('the fishery page and its calendar fragment both vary on the fragment header', function () {
+test('Livewire assets load only on pages that have a component', function () {
     portalFishery();
 
-    $this->get('/pl/wielkopolskie/klasztorne')->assertOk()->assertHeader('Vary', 'X-Portal-Fragment');
-    $this->get('/pl/wielkopolskie/klasztorne', ['X-Portal-Fragment' => 'calendar'])
+    $this->get('/pl/wielkopolskie/klasztorne')
         ->assertOk()
-        ->assertHeader('Vary', 'X-Portal-Fragment')
-        ->assertDontSee('<html', escape: false);
+        ->assertHeaderMissing('Vary')
+        ->assertSee('livewire.js', escape: false)
+        ->assertSee('wire:snapshot', escape: false);
+
+    $this->get('/pl')->assertOk()->assertDontSee('livewire.js', escape: false);
+    $this->get('/pl/jak-to-dziala')->assertOk()->assertDontSee('livewire.js', escape: false);
 });
 
 /**
