@@ -18,6 +18,7 @@ use App\Services\Booking\CancellationRequest;
 use App\Services\Booking\ReservationBooking;
 use App\Services\Permits\PermitSale;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -149,6 +150,8 @@ final class AnglerLinking
             'link_expires_at' => CarbonImmutable::now()->addDays(self::VALID_DAYS),
             'link_email' => $email,
             'status' => $angler->status === AnglerLinkStatus::Linked ? AnglerLinkStatus::Linked : AnglerLinkStatus::Pending,
+            // Nowa prośba łowiska zeruje „To nie moje" (067, R76/R77) — propozycja wraca też do konta.
+            'link_rejected_at' => null,
         ])->save();
 
         $this->log($angler, 'link_requested');
@@ -307,19 +310,19 @@ final class AnglerLinking
      *
      * @return int liczba potwierdzonych rekordów
      */
-    private function confirmPending(FisheryAngler $angler): int
+    private function confirmPending(FisheryAngler $angler, ConfirmationSource $source = ConfirmationSource::Link): int
     {
         $reservations = 0;
 
         foreach ($angler->reservations()->where('status', ReservationStatus::Pending->value)->get() as $reservation) {
-            $this->booking->confirm($reservation, ConfirmationSource::Link);
+            $this->booking->confirm($reservation, $source);
             $reservations++;
         }
 
         $permits = 0;
 
         foreach ($angler->permitPurchases()->where('status', PermitPurchaseStatus::Pending->value)->get() as $purchase) {
-            $this->permits->confirm($purchase, ConfirmationSource::Link);
+            $this->permits->confirm($purchase, $source);
             $permits++;
         }
 
@@ -351,11 +354,54 @@ final class AnglerLinking
         string $phoneChoice = 'profile',
         ?string $ipAddress = null,
     ): ?FisheryAngler {
-        $linked = DB::transaction(function () use ($angler, $user, $tokenHash, $fisheryDocuments, $phoneChoice, $ipAddress): ?FisheryAngler {
+        return $this->attach(
+            $angler,
+            new AnglerLinkAttempt($user, $fisheryDocuments, $phoneChoice, $ipAddress, 'linked', ConfirmationSource::Link),
+            fn (FisheryAngler $locked): bool => self::tokenStillValid($locked, $tokenHash) && self::matchesAccount($locked, $user),
+        );
+    }
+
+    /**
+     * „Przekaż dane do łowiska" z konta wędkarza (zadanie 067, R78) — połączenie BEZ tokenu: wejście inne niż link
+     * z maila, reszta wspólna z `link()` (zgody łowiska, konflikt telefonu, osoba w organizacji, potwierdzenie
+     * oczekujących rekordów). Pod blokadą wiersza relacji ponownie: relacja jest wciąż propozycją dla tego konta
+     * (`AnglerLinkProposals::stillProposed()` — bez konta, adres równy dokładnie, adres konta zweryfikowany, bez
+     * odrzucenia). Oczekujące rekordy potwierdzają się ze źródłem `account`.
+     *
+     * @param  list<Document>  $fisheryDocuments  wymagane dokumenty łowiska zaakceptowane w formularzu
+     * @param  string  $phoneChoice  przy konflikcie telefonu: `profile` · `save` · `fishery`
+     */
+    public function linkFromAccount(
+        FisheryAngler $angler,
+        User $user,
+        array $fisheryDocuments,
+        string $phoneChoice = 'profile',
+        ?string $ipAddress = null,
+    ): ?FisheryAngler {
+        return $this->attach(
+            $angler,
+            new AnglerLinkAttempt($user, $fisheryDocuments, $phoneChoice, $ipAddress, 'linked_from_account', ConfirmationSource::Account),
+            fn (FisheryAngler $locked): bool => AnglerLinkProposals::stillProposed($locked, $user),
+        );
+    }
+
+    /**
+     * Wspólny rdzeń połączenia relacji z kontem — pod blokadą wiersza relacji `$allowed` sprawdza wejście (token albo
+     * propozycja z konta), potem zapis: telefon, `linked`, osoba w organizacji, zgody łowiska, dziennik, a po
+     * transakcji potwierdzenie oczekujących rezerwacji i pozwoleń.
+     *
+     * @param  Closure(FisheryAngler): bool  $allowed
+     */
+    private function attach(FisheryAngler $angler, AnglerLinkAttempt $attempt, Closure $allowed): ?FisheryAngler
+    {
+        $user = $attempt->user;
+        $phoneChoice = $attempt->phoneChoice;
+
+        $linked = DB::transaction(function () use ($angler, $attempt, $allowed, $user, $phoneChoice): ?FisheryAngler {
             /** @var FisheryAngler $locked */
             $locked = FisheryAngler::query()->whereKey($angler->getKey())->lockForUpdate()->firstOrFail();
 
-            if (! self::tokenStillValid($locked, $tokenHash) || ! self::matchesAccount($locked, $user)) {
+            if (! $allowed($locked)) {
                 return null;
             }
 
@@ -379,13 +425,14 @@ final class AnglerLinking
                 'link_token_hash' => null,
                 'link_expires_at' => null,
                 'link_email' => null,
+                'link_rejected_at' => null,
             ])->save();
 
             // Konto jest już osobą w organizacji (relacja w innym łowisku) → jedna osoba (zadanie 063, ADR-034).
             OrganizationAnglers::joinAccount($locked);
 
-            $this->consents->recordDocuments($user, $fisheryDocuments, ConsentContext::AnglerLink, $locked, $ipAddress);
-            $this->log($locked, 'linked');
+            $this->consents->recordDocuments($user, $attempt->fisheryDocuments, ConsentContext::AnglerLink, $locked, $attempt->ipAddress);
+            $this->log($locked, $attempt->event);
 
             return $locked;
         });
@@ -394,7 +441,7 @@ final class AnglerLinking
             return null;
         }
 
-        $this->confirmPending($linked);
+        $this->confirmPending($linked, $attempt->confirmationSource);
 
         return $linked;
     }

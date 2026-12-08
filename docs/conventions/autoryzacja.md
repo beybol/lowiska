@@ -412,6 +412,12 @@ braku, bo pusty kod traktuje jako „brak oczekującego wyzwania".
   sprawdza token, ważność i adres PONOWNIE na zablokowanym wierszu (D3) — „To nie ja" wysłane równolegle albo
   poprawka adresu wygrywa z potwierdzeniem. Kolumna jest ukryta (`$hidden`) i nie trafia do dziennika.
   Te same warunki pod blokadą sprawdza połączenie z kontem (`link()`, `registerAndLink()`).
+- ⚠️ **Połączenie z konta bez tokenu (zadanie 067) wymaga ZWERYFIKOWANEGO adresu konta** (weryfikacja przez Google
+  wystarcza) i adresu relacji równego mu DOKŁADNIE — `AnglerLinkProposals::stillProposed()` porównuje
+  `given_email_normalized` z `mb_strtolower(users.email)` w PHP, bo zapytanie pod kolacją `utf8mb4_unicode_ci` zrównuje
+  `josé@` z `jose@`. Bez weryfikacji ktoś, kto założył konto na cudzy adres, zobaczyłby łowiska tej osoby — dlatego
+  propozycje i ich trasy (`verified`) są dla konta niezweryfikowanego puste, a zapis sprawdza warunek ponownie pod
+  blokadą wiersza relacji. Relacja połączona z kontem (`user_id`) nie jest proponowana nigdy.
 
 Zadania źródłowe: 012, 028, 043, 047, 049, 055; security-review 2026-09-20.
 

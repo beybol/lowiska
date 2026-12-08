@@ -154,3 +154,22 @@ według [ADR-034](ADR-034-tozsamosc-wedkarza-w-organizacji.md) opcja C):
 3. **Tożsamością między łowiskami jest osoba w organizacji** (`organization_anglers`, ADR-034). Nowa relacja
    z wyboru dziedziczy osobę, a połączenie z kontem już znanym w organizacji scala osoby. Pkt 4 bez zmian:
    niezweryfikowany e-mail nikogo nie łączy.
+
+## Aktualizacja (2026-12-08) — połączenie z poziomu konta i „To nie moje”
+
+Zmiana pkt 3 (decyzje autora z 07–08.12.2026, zadanie [067](../tasks/067-polaczenie-konta-z-lowiskami-z-poziomu-konta.md),
+TODO-7):
+
+1. **Drugie wejście do połączenia — konto wędkarza, bez tokenu.** Zalogowany właściciel **zweryfikowanego** adresu (adres
+   zweryfikowany przez Google wystarcza) widzi łowiska, które mają niepołączone relacje na ten adres — wyłącznie nazwę
+   łowiska i liczby rezerwacji i pozwoleń, nic z rekordu. „Przekaż dane do łowiska” łączy relację tą samą logiką co link
+   z maila (zgody łowiska z ADR-028, wybór telefonu z pkt 5, osoba w organizacji z ADR-034). Konto założone samodzielnie
+   **nigdy nie łączy się automatycznie**; pkt 4 bez zmian — tożsamością jest zweryfikowany e-mail, a adres musi być
+   równy dokładnie. Łowisko widzi „potwierdzone konto” i wpis w dzienniku, bez maila.
+2. **Świadome odstępstwo od pkt 3 — „To nie moje”.** Wędkarz może odrzucić propozycję: relacja dostaje stan
+   „odrzucone” (moment odrzucenia przy statusie `unlinked`, bez nowej wartości statusu), aktywne rekordy trafiają
+   do „Do kontaktu”, a łowisko dostaje mail z prośbą o sprawdzenie adresu. Ten sygnał **ujawnia łowisku, że pod adresem
+   jest konto w portalu** — przyjęte, bo łowisko musi wiedzieć, że adres jest najpewniej pomylony, a odrzucić może
+   wyłącznie właściciel zweryfikowanego adresu. Komunikat po wysłaniu prośby w panelu (pkt 3) pozostaje jednakowy.
+3. **Odrzucenie nie ma „Pokaż ukryte”.** Propozycja wraca wyłącznie po nowej prośbie łowiska (kolejna rezerwacja lub
+   pozwolenie z prośbą o potwierdzenie) albo po poprawce adresu relacji; wtedy wędkarz łączy się z linku albo z konta.

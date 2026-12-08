@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\MailPreviewController;
+use App\Http\Controllers\Portal\AccountLinkController;
 use App\Http\Controllers\Portal\AccountProfileController;
 use App\Http\Controllers\Portal\AccountReservationController;
 use App\Http\Controllers\Portal\FisheryRegistrationController;
@@ -146,6 +147,21 @@ Route::middleware(SetPortalLocale::class)->group(function () {
                         ->defaults('locale', $locale);
                 }
             });
+
+        // Propozycje połączenia z łowiskami (zadanie 067, R83) — wyłącznie konto ze ZWERYFIKOWANYM adresem (`verified`);
+        // id propozycji w adresie szuka wyłącznie `AnglerLinkProposals::find()` (spoza zakresu konta → 404).
+        foreach (['link', 'reject'] as $page) {
+            Route::get($paths[$page], [AccountLinkController::class, $page])
+                ->middleware(['auth', 'two_factor', 'verified', PortalRoutes::NO_STORE])
+                ->where('proposal', '[0-9]+')
+                ->name(PortalRoutes::accountRouteName($page, $locale))
+                ->defaults('locale', $locale)->defaults('account_page', $page);
+            Route::post($paths[$page], [AccountLinkController::class, $page.'Submit'])
+                ->middleware(['auth', 'two_factor', 'verified', 'throttle:30,1'])
+                ->where('proposal', '[0-9]+')
+                ->name(PortalRoutes::accountRouteName($page, $locale).'.submit')
+                ->defaults('locale', $locale);
+        }
     }
 
     Route::prefix('{locale}')

@@ -198,10 +198,11 @@ class ManageAnglers extends ManageRelatedRecords
                 ->icon(fn (FisheryAngler $record): ?string => match (true) {
                     $this->organizationTab() => null,
                     $record->status === AnglerLinkStatus::Linked => 'heroicon-m-check-badge',
+                    $record->isLinkRejected() => 'heroicon-m-x-circle',
                     default => 'heroicon-m-pencil-square',
                 })
-                ->iconColor(fn (FisheryAngler $record): ?string => $this->organizationTab() ? null : $record->status->accountColor())
-                ->description(fn (FisheryAngler $record): ?string => $this->organizationTab() ? null : $record->status->accountLabel())
+                ->iconColor(fn (FisheryAngler $record): ?string => $this->organizationTab() ? null : $record->accountColor())
+                ->description(fn (FisheryAngler $record): ?string => $this->organizationTab() ? null : $record->accountLabel())
                 ->wrap()
                 ->searchable(query: function (Builder $query, string $search): Builder {
                     /** @var Builder<FisheryAngler> $query */
@@ -241,11 +242,14 @@ class ManageAnglers extends ManageRelatedRecords
                 ->options([
                     'provided' => AnglerLinkStatus::Unlinked->accountLabel(),
                     AnglerLinkStatus::Linked->value => AnglerLinkStatus::Linked->accountLabel(),
+                    'rejected' => __('Rejected by the address owner'),
                     AnglerLinkStatus::Revoked->value => AnglerLinkStatus::Revoked->accountLabel(),
                 ])
                 ->hidden(fn (): bool => $this->organizationTab())
                 ->query(fn (Builder $query, array $data): Builder => $this->ownOnly($query, fn (Builder $query): Builder => match ($data['value'] ?? null) {
-                    'provided' => $query->whereIn('status', [AnglerLinkStatus::Unlinked->value, AnglerLinkStatus::Pending->value]),
+                    'provided' => $query->whereIn('status', [AnglerLinkStatus::Unlinked->value, AnglerLinkStatus::Pending->value])->whereNull('link_rejected_at'),
+                    // „Odrzucone" (067, R77) — relacja niepowiązana z momentem odrzucenia (`FisheryAngler::isLinkRejected()`).
+                    'rejected' => $query->where('status', AnglerLinkStatus::Unlinked->value)->whereNotNull('link_rejected_at'),
                     AnglerLinkStatus::Linked->value => $query->where('status', AnglerLinkStatus::Linked->value),
                     AnglerLinkStatus::Revoked->value => $query->where('status', AnglerLinkStatus::Revoked->value),
                     default => $query,
@@ -332,10 +336,9 @@ class ManageAnglers extends ManageRelatedRecords
                         ->state(fn (FisheryAngler $record): ?string => $record->effectiveContact()['phone'])
                         ->placeholder(fn (FisheryAngler $record): string => $this->missingLabel($record)),
                     TextEntry::make('status')->label(__('Angler data'))
-                        ->state(fn (FisheryAngler $record): AnglerLinkStatus => $record->status)
+                        ->state(fn (FisheryAngler $record): string => $record->accountLabel())
                         ->badge()
-                        ->formatStateUsing(fn (AnglerLinkStatus $state): string => $state->accountLabel())
-                        ->color(fn (AnglerLinkStatus $state): string => $state->accountColor()),
+                        ->color(fn (FisheryAngler $record): string => $record->accountColor()),
                     TextEntry::make('link_status')->label(__('Account link'))
                         ->state(fn (FisheryAngler $record): string => $this->linkDetail($record)),
                 ]),
@@ -412,7 +415,10 @@ class ManageAnglers extends ManageRelatedRecords
             AnglerLinkStatus::Linked => $record->linked_at !== null
                 ? $label.' · '.__('since :date', ['date' => $this->localMoment($record->linked_at)?->format('d.m.Y H:i')])
                 : $label,
-            default => $label,
+            // Podpowiedź przy „odrzucone" (067, R76): nowa prośba idzie po poprawie adresu albo kolejnym wpisie.
+            default => $record->isLinkRejected()
+                ? __('The address owner does not recognise the records (:date). Correct the email address or enter a new reservation or permit to send a new request.', ['date' => $this->localMoment($record->link_rejected_at)?->format('d.m.Y H:i')])
+                : $label,
         };
     }
 

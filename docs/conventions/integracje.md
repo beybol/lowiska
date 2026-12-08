@@ -87,6 +87,12 @@ class ReservationCancelledMail extends PortalMailable
 </x-mail.layout>
 ```
 
+- **Wiadomość OD portalu DO łowiska** (dziś jedna: „To nie moje” — `AnglerLinkRejectedMail`, zadanie 067) nie przekazuje
+  łowiska do layoutu (`parent::__construct(null, …)`): ramka „Wiadomość od łowiska” i stopka „kontakt do łowiska” są dla
+  wędkarza. Nazwa łowiska idzie w treści i temacie. Adresat — e-mail z sekcji „Kontakt” łowiska (`fisheries.email`);
+  brak adresu = brak maila (stan i tak widać w panelu), błąd wysyłki tylko `report()`, bez cofania zapisu. Język —
+  domyślny portalu (adresat nie ma konta z językiem). Link do panelu — `FisheryResource::getUrl(…, panel: 'owner')`.
+
 ⚠️ **Nie nazywaj danych widoku maila `$message`.** Laravel wstrzykuje pod tą nazwą obiekt
 `Illuminate\Mail\Message` i nadpisuje nią zmienną z `viewData()` — widok dostaje obiekt zamiast tekstu
 (błąd `htmlspecialchars()` dopiero przy renderze w wysyłce). Komunikat łowiska to `fisheryMessage`.

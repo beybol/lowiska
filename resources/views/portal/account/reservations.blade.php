@@ -11,6 +11,8 @@
     @include('portal.account.partials.hero', ['active' => 'reservations'])
 
     <section class="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6">
+        @include('portal.account.partials.proposals')
+
         @if ($upcoming->isEmpty() && $history->isEmpty())
             <div class="rounded-md border border-line bg-surface px-6 py-10 text-center" data-account-empty>
                 <h2 class="font-display text-[22px] font-semibold">{{ __('You have no reservations in your account yet') }}</h2>

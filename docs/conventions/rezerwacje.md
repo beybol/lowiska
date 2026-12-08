@@ -9,7 +9,7 @@ zapisu (`app/Services/Booking/**`) należy do [`dostepnosc.md`](dostepnosc.md) �
 [`dostepnosc.md`](dostepnosc.md) §6** (oś „czy wolno sprzedać") i [`cennik.md`](cennik.md) (warunki
 i zwrot). Ten plik niesie reguły EKRANÓW i PRZEPŁYWÓW, które na tym rdzeniu stoją.
 
-Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063. Decyzje: ADR-024…028, ADR-034.
+Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063, 067. Decyzje: ADR-024…028, ADR-034.
 
 ---
 
@@ -233,7 +233,7 @@ popover nad albo pod wierszem, oferta w pustych dobach), obowiązuje ten plik.
 
 ---
 
-## 3. Wędkarz: potwierdzenie rezerwacji i połączenie z kontem (zadania 043, 049)
+## 3. Wędkarz: potwierdzenie rezerwacji i połączenie z kontem (zadania 043, 049, 067)
 
 Logika: [`AnglerLinking`](../../app/Services/AnglerLinking.php); strony: [`strona-publiczna.md`](strona-publiczna.md) §8.
 Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
@@ -269,8 +269,9 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
   ⚠️ **Znacznik łączenia nie przeżywa porzucenia:** „Nie teraz" to POST (`action=dismiss`), który go czyści, a
   `AnglerLinkSession::pendingUrl()` czyści znacznik nieważnego linku — inaczej każde późniejsze logowanie w tej sesji
   lądowałoby na stronie „link nieaktualny".
-- **Panel pokazuje stan wędkarza osobno od statusu rezerwacji** („Wpisane ręcznie" albo „Potwierdzone konto",
-  `AnglerLinkStatus::accountLabel()`) — na liście pod nazwiskiem (ikona i podpis), w szczegółach i w popoverze kalendarza.
+- **Panel pokazuje stan wędkarza osobno od statusu rezerwacji** („Wpisane ręcznie", „Potwierdzone konto", „Odrzucone przez
+  właściciela adresu", „Dostęp cofnięty" — `FisheryAngler::accountLabel()`/`accountColor()`, liczone z modelu, nie z samego
+  statusu) — na liście pod nazwiskiem (ikona i podpis), w szczegółach i w popoverze kalendarza.
   „Potwierdzona" nie znaczy „powiązana z kontem".
 - ⚠️ **Zmiana adresu relacji `Pending` unieważnia wysłaną prośbę** (token i ważność zerowane, status `Unlinked`)
   — inaczej link z maila wysłanego na pomyłkowy adres dowiązałby rezerwację do konta właściciela poprawionego
@@ -292,8 +293,21 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
   tylko przed rozpoczęciem pobytu (`AnglerAccount::canResign()`). „Potwierdź" z konta (`confirmFromAccount()`)
   potwierdza JEDNĄ oczekującą rezerwację (`confirmation_source = account`) po sprawdzeniu pod blokadą relacji, że
   jest wciąż `linked` z tym kontem. Zakres i widoki konta — [`strona-publiczna.md`](strona-publiczna.md) §11.
-- Zdarzenia (`link_requested`, `link_request_limited`, `reservations_confirmed`, `permits_confirmed`, `linked`, `not_me`)
-  idą do kanału `reservations` na relacji.
+- **Połączenie z poziomu konta, bez tokenu (zadanie 067, ADR-024 akt. 2026-12-08).** Reguła „co proponujemy kontu” ma jeden
+  dom — [`AnglerLinkProposals`](../../app/Services/AnglerLinkProposals.php) (`stillProposed()` i zapytanie `forUser()`):
+  relacja bez konta, `unlinked`/`pending`, nieodrzucona, adres podany łowisku równy DOKŁADNIE adresowi zweryfikowanego
+  konta, łowisko, w którym konto nie ma relacji (R79). „Przekaż dane do łowiska” → `AnglerLinking::linkFromAccount()` —
+  ten sam rdzeń co `link()` (`attach()`: telefon, `linked`, `joinAccount()`, zgody łowiska z kontekstem `AnglerLink`,
+  potwierdzenie oczekujących ze źródłem `account`), inne jest tylko sprawdzenie pod blokadą wiersza. Łowisko nie dostaje
+  maila o połączeniu. ⚠️ Konto nigdy nie łączy się samo — nie dodawaj automatycznego łączenia po rejestracji.
+- **„To nie moje” (`AnglerLinkProposals::reject()`)** — pod blokadą i po `stillProposed()`: stan „odrzucone” to
+  `fishery_anglers.link_rejected_at` przy statusie `unlinked` (**nie** nowa wartość `AnglerLinkStatus` — reguła danych
+  efektywnych zostaje bez zmian, R77), token „Potwierdź” i tokeny „Zrezygnuj / to nie ja” rezerwacji i pozwoleń relacji
+  zerowane, aktywne rezerwacje (pobyt się nie skończył) i żywe pozwolenia → „Do kontaktu”, po transakcji mail do łowiska
+  ([`integracje.md`](integracje.md) §2). Odrzucenie zeruje wyłącznie nowa prośba (`issueLinkToken()`) i zmiana adresu
+  relacji (hak `saving` modelu); powiadomienie bez prośby (`PermitNoticeMail`) go nie zeruje.
+- Zdarzenia (`link_requested`, `link_request_limited`, `reservations_confirmed`, `permits_confirmed`, `linked`,
+  `linked_from_account`, `link_rejected`, `not_me`) idą do kanału `reservations` na relacji.
 - Poza zakresem etapu 3 (W9): propozycje zmian kontaktu przez operatora i cofanie dostępu (`revoked`).
 
 ---
@@ -377,9 +391,10 @@ panelach; zaraz za nią „Pozwolenia wędkarzy" (zadanie 062).
   `FisheryAngler::effectiveSql()` (wyszukiwanie i sortowanie). ⚠️ Zmiana jednej wymaga zmiany drugiej — pilnuje tego
   test porównujący obie dla każdego stanu relacji. Wyszukiwarka (`matchingContact()`) szuka po danych efektywnych:
   `linked` po danych konta (z `phone_override`), `unlinked`/`pending` po `given_*`, `revoked` nigdy; nie szuka po notatkach.
-- **Stan danych na liście i w filtrze to trzy stany z `AnglerLinkStatus::accountLabel()`** (wpisane ręcznie, potwierdzone
-  konto, dostęp cofnięty) — to samo słownictwo co podpis pod nazwiskiem na liście rezerwacji (§1, §3). Czterostanowy status
-  (`label()`) i ważność linku są dopiero w podglądzie wędkarza.
+- **Stan danych na liście i w filtrze to cztery stany z `FisheryAngler::accountLabel()`** (wpisane ręcznie, potwierdzone
+  konto, odrzucone przez właściciela adresu — zadanie 067, dostęp cofnięty) — to samo słownictwo co podpis pod nazwiskiem
+  na liście rezerwacji (§1, §3). Filtr „wpisane ręcznie” nie obejmuje odrzuconych. Czterostanowy status (`label()`), ważność
+  linku i podpowiedź przy odrzuceniu („popraw adres albo wpisz nową rezerwację lub pozwolenie”) są dopiero w podglądzie.
 - **Podgląd pokazuje pozwolenia OSOBY obejmujące to łowisko** (`FisheryAngler::permitsCoveringFishery()` — sprzedane tu
   albo w innym łowisku organizacji, po zamrożonym zakresie, także dla dzieci, których jest opiekunem; kolumna łowiska
   sprzedaży; zadania 062, 063). Filtr „Do kontaktu" obejmuje rezerwacje i pozwolenia relacji tego łowiska.

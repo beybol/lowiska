@@ -58,6 +58,7 @@ class FisheryAngler extends Model
         'link_expires_at' => UtcDateTime::class,
         'linked_at' => UtcDateTime::class,
         'revoked_at' => UtcDateTime::class,
+        'link_rejected_at' => UtcDateTime::class,
     ];
 
     protected static function booted(): void
@@ -73,6 +74,12 @@ class FisheryAngler extends Model
         // Klucz unikalności adresu w łowisku liczy się z każdej ścieżki zapisu, nie z formularza.
         static::saving(function (self $angler): void {
             $angler->given_email_normalized = self::normalizeEmail($angler->given_email);
+
+            // Odrzucenie przez właściciela adresu dotyczy TEGO adresu (zadanie 067, R77) — poprawiony adres to nowa
+            // propozycja i zwykła prośba o potwierdzenie.
+            if ($angler->exists && $angler->isDirty('given_email_normalized')) {
+                $angler->link_rejected_at = null;
+            }
         });
     }
 
@@ -175,6 +182,26 @@ class FisheryAngler extends Model
     public function effectiveEmail(): ?string
     {
         return $this->effectiveContact()['email'];
+    }
+
+    /**
+     * Właściciel adresu odrzucił propozycję połączenia („To nie moje", zadanie 067, R77) — relacja niepowiązana
+     * z momentem odrzucenia. Dane efektywne bez zmian: to wciąż dane od łowiska.
+     */
+    public function isLinkRejected(): bool
+    {
+        return $this->status === AnglerLinkStatus::Unlinked && $this->link_rejected_at !== null;
+    }
+
+    /** Stan wędkarza widoczny dla łowiska: trzy stany z `AnglerLinkStatus::accountLabel()` i „odrzucone" (067). */
+    public function accountLabel(): string
+    {
+        return $this->isLinkRejected() ? __('Rejected by the address owner') : $this->status->accountLabel();
+    }
+
+    public function accountColor(): string
+    {
+        return $this->isLinkRejected() ? 'danger' : $this->status->accountColor();
     }
 
     /**

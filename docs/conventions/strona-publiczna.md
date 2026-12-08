@@ -345,14 +345,15 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   organizacji weszło na `/owner` → strona główna z „To konto nie ma dostępu do panelu łowiska" i odsyłaczem do
   landingu.
 
-## 11. Konto wędkarza (zadanie 066)
+## 11. Konto wędkarza (zadania 066, 067)
 
 - **„Moje konto" to sekcja portalu z własną nawigacją** (`portal.account.partials.hero`: Moje rezerwacje, Profil;
   pozwolenia, płatności i statystyki dochodzą jako kolejne zakładki), w układzie portalu, PL/EN. Ścieżki mają jeden
   dom — `PortalRoutes::ACCOUNT_PAGES` (`/pl/moje-konto`, `/pl/moje-konto/rezerwacje/{id}`, `…/{id}/rezygnacja`,
-  `/pl/moje-konto/profil`; `/en/my-account/…`), budowanie przez `PortalRoutes::accountUrl()`, trasy
-  `portal.account.{strona}.{język}` z `account_page` w `defaults` — po nim przełącznik języka znajduje odpowiednik
-  (także z id rezerwacji). ⚠️ Dwa i trzy segmenty mają kształt regionu i strony łowiska — trasy konta rejestruj
+  `/pl/moje-konto/profil`, `/pl/moje-konto/lowiska/{id}/przekaz-dane`, `…/{id}/to-nie-moje`; `/en/my-account/…`),
+  budowanie przez `PortalRoutes::accountUrl()` (id rezerwacji albo propozycji — nazwę parametru daje ścieżka,
+  `accountParameter()`), trasy `portal.account.{strona}.{język}` z `account_page` w `defaults` — po nim przełącznik
+  języka znajduje odpowiednik (także z id). ⚠️ Dwa i trzy segmenty mają kształt regionu i strony łowiska — trasy konta rejestruj
   PRZED grupą `{locale}`.
 - **Trasy konta: `auth`, `two_factor`, `Cache-Control: no-store`** (GET) i `throttle:30,1` (POST). Stan zmienia
   wyłącznie POST z CSRF. Widoki z `noCanonical`.
@@ -361,6 +362,15 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   dostępem → **404**, nie 403. Szczegóły czytają **zamrożone warunki** (ADR-026: stanowisko, obsada, rozbicie,
   usługi, polityka zwrotu, wersje dokumentów); z bieżących danych — wyłącznie kontakt łowiska (M4) i telefon podany
   łowisku, gdy różni się od profilu. **Nigdy** notatki łowiska, źródła, autora ani wyjątków operatora.
+- **„Do połączenia” (zadanie 067)** — sekcja NAD listą „Moich rezerwacji” (`portal.account.partials.proposals`), bez banera
+  i bez osobnej strony; znika, gdy propozycji nie ma. Dane wyłącznie z `AnglerLinkProposals::forUser()`
+  ([`rezerwacje.md`](rezerwacje.md) §3). ⚠️ **Przed połączeniem — tylko nazwa łowiska i liczby rezerwacji i pozwoleń**
+  (wszystkie statusy, R80): ani imienia, telefonu i notatek od operatora, ani terminów, stanowisk i kwot (pilnuje
+  `AnglerLinkProposalsTest`). Formularz „Przekaż dane do łowiska” pokazuje dane KONTA, które łowisko zobaczy, dokumenty
+  łowiska i — wyłącznie przy rozbieżności — numer podany łowisku z wyborem z ADR-024 pkt 5. Konto z niezweryfikowanym
+  adresem widzi zamiast sekcji zachętę do weryfikacji („Wyślij link ponownie”). Trasy propozycji mają dodatkowo
+  `verified`; id propozycji szuka wyłącznie `AnglerLinkProposals::find()` — spoza zakresu konta **404**. GET pokazuje
+  formularz / potwierdzenie, zapis tylko POST. Po zapisie powrót do „Moich rezerwacji” z komunikatem.
 - **Statusy dla wędkarza** (`AnglerAccount::statusLabel()`, `paymentLabel()`): „Czeka na Twoje potwierdzenie",
   „W trakcie", „Zakończona", „Anulowana", „Wygasła"; płatność „Do zapłaty" / „Opłacona" — bez „Do kontaktu" i bez
   „Zapłać" (płatności online — etap 7). Wędkarz widzi **id rezerwacji** (M5).

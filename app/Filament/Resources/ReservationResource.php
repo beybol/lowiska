@@ -70,8 +70,8 @@ class ReservationResource extends Resource
                     ->state(fn (Reservation $record): ?string => $record->angler?->effectiveContact()['name'])
                     // Stan wędkarza, niezależny od statusu rezerwacji (049): ikona, a słownie pod nazwiskiem.
                     ->icon(fn (Reservation $record): string => $record->angler?->status === AnglerLinkStatus::Linked ? 'heroicon-m-check-badge' : 'heroicon-m-pencil-square')
-                    ->iconColor(fn (Reservation $record): string => $record->angler?->status->accountColor() ?? 'gray')
-                    ->description(fn (Reservation $record): ?string => collect([$record->angler?->effectiveContact()['phone'], $record->angler?->status->accountLabel()])->filter()->implode(' · ') ?: null)
+                    ->iconColor(fn (Reservation $record): string => $record->angler?->accountColor() ?? 'gray')
+                    ->description(fn (Reservation $record): ?string => collect([$record->angler?->effectiveContact()['phone'], $record->angler?->accountLabel()])->filter()->implode(' · ') ?: null)
                     ->wrap()
                     // ⚠️ Wyszukiwanie wyłącznie w relacjach TEGO łowiska (ADR-024) — zapytanie tabeli jest już zawężone
                     // do łowiska. Szuka po danych EFEKTYWNYCH, tą samą regułą co lista wędkarzy (`matchingContact()`):

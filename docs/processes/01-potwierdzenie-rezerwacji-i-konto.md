@@ -16,7 +16,7 @@ Gdy obsługa łowiska zapisze rezerwację z adresem e-mail wędkarza, wędkarz d
   - Wędkarz zalogowany na **inne konto** dostaje odmowę i propozycję wylogowania.
   - **„Nie teraz"** — rezerwacja zostaje potwierdzona, a link z maila pozwala połączyć konto przez 14 dni.
 - **Łowisko** zawsze widzi ten sam komunikat „wysłano prośbę o potwierdzenie" — nie dowiaduje się, czy adres ma
-  konto w portalu. W panelu widzi osobno **status rezerwacji** (np. potwierdzona) i **dane wędkarza**
+  konto w portalu (jedyny wyjątek: „To nie moje” z konta wędkarza — niżej). W panelu widzi osobno **status rezerwacji** (np. potwierdzona) i **dane wędkarza**
   („wpisane ręcznie" albo „potwierdzone konto").
 - **„To nie ja"** cofa prośbę, rezerwacja trafia do „Do kontaktu" (nie jest anulowana). **„Zrezygnuj"** anuluje
   rezerwację ze zwrotem według polityki zwrotu.
@@ -33,6 +33,15 @@ rezerwacje **i** pozwolenia wędkarza w łowisku. Każde pozwolenie ma też wła
 pierwsza rezerwacja albo pozwolenie wysyła prośbę o potwierdzenie z dokumentami **tego** łowiska. Zgody i połączenie
 z kontem są osobne dla każdego łowiska. Gdy wędkarz połączy konto, a w innym łowisku właściciela to konto już jest
 połączone, system uznaje obie relacje za tę samą osobę. Liczy się to dla pozwoleń na kilka łowisk.
+
+**Połączenie z poziomu konta** (zadanie 067). Wędkarz, który wybrał „Nie teraz”, przegapił link albo założył konto
+sam, widzi w „Moich rezerwacjach” sekcję **„Do połączenia”** — łowiska, które mają rezerwacje lub pozwolenia na jego
+**zweryfikowany** adres. Widzi wyłącznie nazwę łowiska i liczby, bez szczegółów. Konto nigdy nie łączy się samo:
+- **„Przekaż dane do łowiska”** — wędkarz akceptuje dokumenty łowiska (i wybiera telefon, gdy różny) i konto łączy się
+  tak samo jak z linku. Łowisko widzi „potwierdzone konto”, bez maila.
+- **„To nie moje”** — propozycja znika na stałe, aktywne rezerwacje i pozwolenia trafiają do „Do kontaktu”, a łowisko
+  dostaje mail z prośbą o sprawdzenie adresu i widzi stan **„odrzucone”**. Propozycja wraca dopiero, gdy łowisko
+  poprawi adres albo wpisze kolejną rezerwację lub pozwolenie (wtedy idzie zwykła prośba o potwierdzenie).
 
 Dlaczego tak: link z maila mógł trafić w niepowołane ręce (przekazany mail, podgląd w skrzynce). Dlatego link
 potwierdza rezerwację, ale **nie daje dostępu do konta** — do tego trzeba się zalogować.
@@ -66,6 +75,21 @@ flowchart TD
     CONS --> LINKED["Konto połączone z łowiskiem.<br/>Łowisko widzi: potwierdzone konto"]
 ```
 
+### Z poziomu konta (zadanie 067)
+
+```mermaid
+flowchart TD
+    K["Wędkarz zalogowany, „Moje rezerwacje”"] --> VER{"Adres konta zweryfikowany?"}
+    VER -- "nie" --> VN["Zachęta: potwierdź adres e-mail"]
+    VER -- "tak" --> P{"Łowiska z niepołączonymi rekordami<br/>na ten adres?"}
+    P -- "nie" --> NONE["Brak sekcji „Do połączenia”"]
+    P -- "tak" --> LIST["Do połączenia: nazwa łowiska<br/>+ liczba rezerwacji i pozwoleń"]
+    LIST -- "Przekaż dane do łowiska" --> F["Zgody łowiska<br/>(+ wybór telefonu, gdy różny)"]
+    F --> LINKED2["Konto połączone.<br/>Łowisko widzi: potwierdzone konto (bez maila)"]
+    LIST -- "To nie moje" --> REJ["Stan „odrzucone”, aktywne rekordy → Do kontaktu,<br/>mail do łowiska: sprawdź adres"]
+    REJ -. "łowisko poprawia adres<br/>albo wpisuje nowy rekord" .-> M2["Zwykła prośba o potwierdzenie,<br/>propozycja wraca"]
+```
+
 ## Stan wędkarza w łowisku
 
 ```mermaid
@@ -76,11 +100,18 @@ stateDiagram-v2
     ProsbaWyslana --> PotwierdzoneKonto: wędkarz połączył konto
     ProsbaWyslana --> DaneOdLowiska: „To nie ja” albo zmiana adresu przez obsługę
     ProsbaWyslana --> DaneOdLowiska: link wygasł (14 dni)
+    DaneOdLowiska --> PotwierdzoneKonto: „Przekaż dane do łowiska” z konta
+    ProsbaWyslana --> PotwierdzoneKonto: „Przekaż dane do łowiska” z konta
+    DaneOdLowiska --> Odrzucone: „To nie moje” z konta
+    ProsbaWyslana --> Odrzucone: „To nie moje” z konta
+    Odrzucone --> ProsbaWyslana: nowa rezerwacja / pozwolenie z prośbą
+    Odrzucone --> DaneOdLowiska: obsługa poprawia adres
     PotwierdzoneKonto --> [*]
 ```
 
 W panelu „Prośba wysłana" i „Wpisane ręcznie" wyglądają tak samo — **„Wpisane ręcznie"**. Dopiero połączenie
-konta zmienia to na **„Potwierdzone konto"**.
+konta zmienia to na **„Potwierdzone konto"**. Odrzucenie przez właściciela adresu panel pokazuje jako **„Odrzucone przez
+właściciela adresu"** z podpowiedzią, jak wysłać nową prośbę.
 
 ## Dla zespołu
 
@@ -94,7 +125,9 @@ konta zmienia to na **„Potwierdzone konto"**.
 | Zgody | `ConsentRegistry` | ADR-028 |
 | Rezygnacja, „to nie ja" | `AnglerLinking::resign()` / `notMe()` | zadanie 043, 047 |
 | Połączenie konta znanego w organizacji (jedna osoba) | `OrganizationAnglers::joinAccount()` w `AnglerLinking::link()` | zadanie 063, ADR-034 |
+| Propozycje „Do połączenia”, „To nie moje”, mail do łowiska | `AnglerLinkProposals::forUser()` / `find()` / `reject()`, `AccountLinkController` | zadanie 067, ADR-024 akt. 2026-12-08 |
+| „Przekaż dane do łowiska” | `AccountLinkController::linkSubmit()` → `AnglerLinking::linkFromAccount()` (rdzeń wspólny z `link()`) | zadanie 067, R78 |
 | Pozwolenie: prośba, potwierdzenie, rezygnacja | `PermitLinking::requestConfirmation()` / `resign()` / `notMe()`, potwierdzenie w `AnglerLinking::confirmReservations()` | zadanie 062, ADR-033 |
 
 Konwencje: [`rezerwacje.md`](../conventions/rezerwacje.md) §3, [`strona-publiczna.md`](../conventions/strona-publiczna.md) §8,
-[`autoryzacja.md`](../conventions/autoryzacja.md) §6, [`pozwolenia-wedkarzy.md`](../conventions/pozwolenia-wedkarzy.md) §4. Testy: `AnglerLinkingTest`, `AccountLinkingConsentsTest`.
+[`autoryzacja.md`](../conventions/autoryzacja.md) §6, [`pozwolenia-wedkarzy.md`](../conventions/pozwolenia-wedkarzy.md) §4. Testy: `AnglerLinkingTest`, `AccountLinkingConsentsTest`, `AnglerLinkProposalsTest`.

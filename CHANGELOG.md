@@ -38,6 +38,14 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   przychodziły w języku konta, niezależnie od języka, w którym pracuje operator.
 - Nagłówek portalu pokazywał zalogowanym menu „Moje konto” — z „Panelem łowiska” dla kont łowisk i „Panelem
   administratora” dla administratorów.
+- „Moje rezerwacje” pokazywały wędkarzowi ze zweryfikowanym adresem sekcję „Do połączenia” — łowiska, które zapisały
+  na jego adres rezerwacje lub pozwolenia, wyłącznie z nazwą łowiska i ich liczbą. „Przekaż dane do łowiska” łączyło
+  konto z łowiskiem bez linku z maila, po akceptacji dokumentów łowiska i wyborze telefonu, gdy łowisko miało inny numer.
+- „To nie moje” odrzucało propozycję na stałe — łowisko dostawało mail z prośbą o sprawdzenie adresu, a aktywne
+  rezerwacje i pozwolenia trafiały do „Do kontaktu”. Propozycja wracała dopiero po poprawce adresu albo nowej prośbie
+  łowiska o potwierdzenie.
+- Panel łowiska pokazywał przy wędkarzu stan „Odrzucone przez właściciela adresu” z podpowiedzią, jak wysłać nową
+  prośbę, a lista wędkarzy dawała się po nim filtrować.
 
 ### Zmienione
 - Rejestracja w portalu i przez Google zakładała konto wędkarza — bez dostępu do panelu łowiska; po zalogowaniu

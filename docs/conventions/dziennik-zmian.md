@@ -92,6 +92,9 @@ Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057.
   `organization_angler_id` relacji jest wypełnialne, więc przepięcie osoby (scalenie przy połączeniu z kontem, zmiana
   organizacji łowiska — zadanie 063) zapisuje się przez model i trafia do wpisu relacji. Sama osoba
   (`OrganizationAngler`, klucz bez danych) dziennika nie ma.
+  Zdarzenia przepływów wędkarza na relacji (połączenie z linku i z konta, „To nie ja”, „To nie moje” — `link_rejected`,
+  zadanie 067) zapisują się jako jawne wpisy `activity()->event()`; kolumny tokenów i `link_rejected_at` nie są
+  wypełnialne, więc same w sobie wpisów nie dają.
   Pozwolenie wędkarza loguje wypełnialne kolumny (`logOnlyDirty`, bez pustych wpisów); zamrożony zakres
   (`permit_purchase_fishery`) zapisuje się raz, przy wpisie, więc nie ma osobnego wpisu relacji. Jawna zmiana warunków
   (`ReservationBooking::rebook()`) dokłada wpis `terms_changed` z powodem w `properties`.

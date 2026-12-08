@@ -53,6 +53,12 @@ final class MailPreviews
                 url('/pl/pozwolenie/rezygnacja/preview-token-preview-token'),
             ),
             ReservationExpiredMail::key() => fn (): PortalMailable => new ReservationExpiredMail(self::sampleReservation(['status' => 'expired'])),
+            AnglerLinkRejectedMail::key() => function (): PortalMailable {
+                $angler = new FisheryAngler(['given_name' => 'Jan Kowalski', 'given_email' => 'jan@example.com', 'given_phone' => '+48 600 000 000']);
+                $angler->setRelation('fishery', new Fishery(['name' => 'Łowisko Pod Lasem', 'email' => 'kontakt@example.com']));
+
+                return new AnglerLinkRejectedMail($angler, url('/owner/fisheries/preview/anglers'));
+            },
             ReservationCancelledMail::key() => fn (): PortalMailable => new ReservationCancelledMail(self::sampleReservation(
                 ['status' => 'cancelled', 'cancel_reason' => 'fishery_decision', 'cancel_message' => "Awaria pomostu na stanowisku.\nPrzepraszamy za kłopot."],
             )),
