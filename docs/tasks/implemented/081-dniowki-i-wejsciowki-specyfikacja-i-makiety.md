@@ -1,5 +1,8 @@
 # 081 — Dniówki i wejściówki: specyfikacja i makiety
 
+> **Specyfikacja etapu 8 obowiązuje w [`docs/project/DNIOWKI-I-WEJSCIOWKI.md`](../../project/DNIOWKI-I-WEJSCIOWKI.md)** (przeniesiona
+> 08.12.2026). Ten plik zostaje zapisem przebiegu zadania: pytania do makiety, kandydaci na ADR, kryteria.
+
 ## Kontekst etapu 8 (wspólny dla zadań 081–087)
 
 Etap 8 w [ROADMAPA.md](../../project/ROADMAPA.md). **To zadanie jest specyfikacją etapu i jedynym źródłem prawdy o jego
