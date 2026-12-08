@@ -377,7 +377,10 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   ([`rezerwacje.md`](rezerwacje.md) §3). ⚠️ **Przed połączeniem — tylko nazwa łowiska i liczby rezerwacji i pozwoleń**
   (wszystkie statusy, R80): ani imienia, telefonu i notatek od operatora, ani terminów, stanowisk i kwot (pilnuje
   `AnglerLinkProposalsTest`). Formularz „Przekaż dane do łowiska” pokazuje dane KONTA, które łowisko zobaczy, dokumenty
-  łowiska i — wyłącznie przy rozbieżności — numer podany łowisku z wyborem z ADR-024 pkt 5. Konto z niezweryfikowanym
+  łowiska i — wyłącznie przy rozbieżności numerów — wybór między dwiema opcjami: „numer z konta” (`profile`) albo
+  „zostaw numer podany łowisku” (`fishery`). ⚠️ **Numeru podanego łowisku formularz NIE pokazuje** (R167 — wpisał go
+  operator, a konto dowiodło tylko adresu e-mail) i z tej samej przyczyny ścieżka z konta nigdy nie przenosi go do
+  profilu ([`rezerwacje.md`](rezerwacje.md) §3). Konto z niezweryfikowanym
   adresem widzi zamiast sekcji zachętę do weryfikacji („Wyślij link ponownie”). Trasy propozycji mają dodatkowo
   `verified`; id propozycji szuka wyłącznie `AnglerLinkProposals::find()` — spoza zakresu konta **404**. GET pokazuje
   formularz / potwierdzenie, zapis tylko POST. Po zapisie powrót do „Moich rezerwacji” z komunikatem.
@@ -394,17 +397,20 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 - **„Dane dodatkowe” (zadanie 072)** — zakładka i pozycja menu konta (`/pl/moje-konto/dane-dodatkowe`,
   `AccountDetailsController`): numer karty i zdjęcie, każde osobnym formularzem (POST), oraz „Komu udostępniasz te dane”
   (`AnglerDataSharing::sharesFor()`). Usunięcie pola udostępnianego połączonemu łowisku — odmowa z nazwą łowiska,
-  bez zdania o odłączeniu konta (R28, R90); zmiana dozwolona. Zdjęcie wyłącznie przez trasę `…/dane-dodatkowe/photo`
+  bez zdania o odłączeniu konta (R28, R90); zmiana dozwolona. Plik, którego nie da się odczytać jako zdjęcia, to błąd
+  walidacji pola `photo` (`AnglerDataSharing::savePhoto()`), nie błąd 500. Zdjęcie wyłącznie przez trasę `…/dane-dodatkowe/photo`
   ([`autoryzacja.md`](autoryzacja.md) §9).
-- **Statusy dla wędkarza** (`AnglerAccount::statusLabel()`, `paymentLabel()`): „Czeka na Twoje potwierdzenie",
+- **Statusy dla wędkarza** (`AnglerReservationView::statusLabel()`, `paymentLabel()`): „Czeka na Twoje potwierdzenie",
   „W trakcie", „Zakończona", „Anulowana", „Wygasła"; płatność „Do zapłaty" / „Opłacona" — bez „Do kontaktu" i bez
   „Zapłać". Wędkarz widzi **id rezerwacji** (M5). Rezerwacja opłacona online nie ma „Zrezygnuj" — w jego miejscu
-  jest tekst z `AnglerAccount::resignBlockedMessage()` ([`rezerwacje.md`](rezerwacje.md) §3).
+  jest tekst z `AnglerReservationView::resignBlockedMessage()` ([`rezerwacje.md`](rezerwacje.md) §3).
 - **„Nadchodzące"** = aktywna rezerwacja, której pobyt się nie skończył (także trwająca i oczekująca), od najbliższej;
   reszta to **historia**, od najnowszej, po `AnglerAccount::HISTORY_PER_PAGE` (20).
 - **Profil: każda karta to osobny formularz** (dane, hasło, zgody, powiadomienia; osobny worek błędów) — błąd hasła
   nie gubi zmian w danych. **E-mail tylko do odczytu** — formularz go nie przyjmuje (zmiana: zadanie 069). Telefon
-  zmienia się tylko w profilu (nie trafia do łowisk). Konto bez hasła (Google) — „Ustaw hasło" bez obecnego.
+  zmienia się tylko w profilu (nie trafia do łowisk); każdy formularz przyjmujący telefon konta (profil portalu
+  i paneli, podsumowanie zamówienia, „Załóż konto łowiska") waliduje go regułą `App\Rules\PhoneNumber`. Nazwy języków
+  konta to endonimy z `PortalRoutes::LOCALE_NAMES` — jedna lista dla portalu i paneli. Konto bez hasła (Google) — „Ustaw hasło" bez obecnego.
   **Zgody marketingowe Fisherya** (e-mail, SMS — `ConsentRegistry::PROFILE_MARKETING_CHANNELS`) zapisuje wyłącznie
   `ConsentRegistry::recordPlatformMarketing()` jako NOWE zdarzenie `granted`/`withdrawn` z wersją klauzuli
   (`PLATFORM_MARKETING_CLAUSE_VERSION` — zmiana treści klauzuli = nowa wersja); decyzja równa stanowi nie zapisuje

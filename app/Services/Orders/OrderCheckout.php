@@ -4,14 +4,12 @@ namespace App\Services\Orders;
 
 use App\Enums\AnglerDataField;
 use App\Enums\ConsentContext;
-use App\Enums\DocumentType;
 use App\Models\Document;
 use App\Models\Fishery;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AnglerDataSharing;
 use App\Services\ConsentRegistry;
-use App\Services\FisheryDocuments;
 use App\Services\Payments\PaymentCheckout;
 
 /**
@@ -128,22 +126,19 @@ final class OrderCheckout
     }
 
     /**
-     * Wersje dokumentów obowiązujące w chwili zakupu: dokumenty łowiska pod rodzajem (jak `reservation_terms.documents`),
-     * wymagane dokumenty Fisherya pod `platform_<rodzaj>`.
+     * Wersje dokumentów ZAAKCEPTOWANE przy zakupie: wymagane dokumenty łowiska pod rodzajem, wymagane dokumenty
+     * Fisherya pod `platform_<rodzaj>` — dokładnie te, bez których `pay()` nie przepuszcza (zaakceptowane teraz albo
+     * wcześniej w tej samej wersji). ⚠️ Dokument łowiska, którego akceptacji łowisko nie wymaga, tu nie trafia:
+     * potwierdzenie zakupu nie może twierdzić, że wędkarz zaakceptował coś, o co nikt go nie pytał.
      *
-     * @return array<string, int|null>
+     * @return array<string, int>
      */
     private function documentVersions(Order $order): array
     {
         $versions = [];
 
-        if ($order->fishery instanceof Fishery) {
-            $current = new FisheryDocuments($order->fishery);
-
-            foreach (DocumentType::cases() as $type) {
-                $id = $current->current($type)?->getKey();
-                $versions[$type->value] = $id === null ? null : (int) $id;
-            }
+        foreach ($order->fishery instanceof Fishery ? $this->consents->requiredFisheryDocuments($order->fishery) : [] as $document) {
+            $versions[$document->type->value] = (int) $document->getKey();
         }
 
         foreach ($this->consents->requiredPlatformDocuments() as $document) {

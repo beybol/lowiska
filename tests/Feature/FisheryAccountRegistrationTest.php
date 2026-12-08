@@ -14,6 +14,7 @@ use App\Models\FisheryAngler;
 use App\Models\PlatformDocument;
 use App\Models\User;
 use App\Services\ConsentRegistry;
+use App\Services\FisheryAccountRegistration;
 use App\Services\OrganizationProvisioner;
 use App\Services\OwnerRoleProvisioner;
 use App\Services\PanelHome;
@@ -201,6 +202,38 @@ test('a signed-in angler turns the account into a fishery account and keeps the 
         ->and($angler->hasRole(OwnerRoleProvisioner::ROLE))->toBeTrue()
         ->and($relation->fresh()->user_id)->toBe($angler->id)
         ->and($angler->belongsToOrganization($fishery->organization_id))->toBeFalse();
+});
+
+test('a repeated "create a fishery account" of the same account records the consents and the organization once', function () {
+    audienceDocument065(PlatformAudience::Fishery);
+    $registration = app(FisheryAccountRegistration::class);
+    $first = User::factory()->create();
+    // Drugie żądanie (dwuklik, druga karta) wczytało konto, zanim pierwsze założyło organizację.
+    $second = User::query()->findOrFail($first->id);
+    expect($second->hasOrganization())->toBeFalse();
+
+    $organization = $registration->grant($first, $registration->documents(), '10.0.0.1');
+    $again = $registration->grant($second, $registration->documents(), '10.0.0.1');
+
+    expect($again->is($organization))->toBeTrue()
+        ->and($first->fresh()->organizations()->count())->toBe(1)
+        ->and(ConsentEvent::query()->where('user_id', $first->id)->where('context', ConsentContext::FisheryRegistration)->count())->toBe(1);
+});
+
+test('the fishery registration validates the phone number', function () {
+    $terms = audienceDocument065(PlatformAudience::Fishery);
+
+    $this->post(route(PortalRoutes::fisheryRegistrationRouteName('pl').'.submit'), [
+        'name' => 'Jan',
+        'surname' => 'Kowalski',
+        'email' => 'jan@lowisko.example',
+        'phone' => 'zadzwonię sam',
+        'password' => 'Tajne-haslo-123!',
+        'password_confirmation' => 'Tajne-haslo-123!',
+        'consents' => [$terms->id => '1'],
+    ])->assertSessionHasErrors('phone');
+
+    expect(User::query()->where('email', 'jan@lowisko.example')->exists())->toBeFalse();
 });
 
 test('an account with an organization goes straight to the owner panel', function () {

@@ -152,8 +152,8 @@ flowchart TD
 | Przycisk „Rezerwuj” w kalendarzu | `PortalCalendar::breakdown()` → `OnlineSale::stayUrl()` | 073 R49, 076 R233 |
 | Konfigurator rezerwacji (podgląd, logowanie w trakcie, „Dalej”) | `StayPurchaseController`, `StayConfigurator` → `StayConfiguration`, stan w `StayPurchaseState` | 073 R36–R41, 076 R141, R146 |
 | Pozwolenie z tego samego zamówienia liczone jak posiadane | `PermitEntitlements::resolve(purchasing:)`, `ReservationBooking::hold()` | 076 R145, R224 |
-| Realizacja rezerwacji z migawki | `ReservationItemFulfiller` → `PurchaseRelation::for()`, `ReservationBooking::fulfil()`, `StayHold::transfer()` | ADR-036 R1, 076 R143, R144 |
-| Rezygnacja z rezerwacji online zablokowana | `AnglerAccount::canResign()`, `AnglerLinking::resign()` → `BookingProblem::OnlineResignation` | 076 R142 |
+| Realizacja rezerwacji z migawki | `ReservationItemFulfiller` → `PurchaseRelation::for()`, `ReservationBooking::fulfil()`, `StayHold::takeOver()` | ADR-036 R1, 076 R143, R144 |
+| Rezygnacja z rezerwacji online zablokowana | `AnglerReservationView::canResign()`, `AnglerLinking::resign()` → `BookingProblem::OnlineResignation` | 076 R142 |
 | Strona atrapy, „Zapłać” | `OrderPaymentController::demo()`, `demoPay()` → `FakePaymentDriver` | 075 R60–R62, R160 |
 | Powiadomienie operatora (opłacenie) | `PaymentNotifications::handle()` → `OrderFulfilment::fulfil()` → zdarzenie `OrderPaid` | ADR-037, 075 R61 |
 | Powrót wędkarza, stan zamówienia | `OrderPaymentController::status()`, `AnglerOrders::stage()` | 075 R163, 073 R104 |

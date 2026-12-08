@@ -8,7 +8,6 @@ use App\Filament\Resources\FisheryResource;
 use App\Filament\Resources\ReservationResource;
 use App\Mail\OrderPaidMail;
 use App\Mail\OrderSoldMail;
-use App\Mail\PortalMailable;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Services\MailLocale;
@@ -25,7 +24,8 @@ use Throwable;
  *
  * ⚠️ **Raz, po zatwierdzeniu realizacji** (R151): zdarzenie rozgłasza `PaymentNotifications::handle()` wyłącznie
  * przy przejściu zamówienia na `paid` — powtórzone powiadomienie i powrót klienta maili nie wywołują, więc nie ma
- * znacznika wysłania. **Błąd wysyłki nie cofa realizacji** — tylko `report()`.
+ * znacznika wysłania. **Błąd maila nie cofa realizacji** — tylko `report()`, i obejmuje CAŁY mail (budowa, adres
+ * panelu, wysyłka), każdy z osobna.
  *
  * ⚠️ Maile zakupu **nie podlegają limitom próśb** `AnglerLinking::recordSend()` i ich nie zużywają (R152) — to
  * potwierdzenia czynności samego adresata, nie prośby wysyłane przez łowisko na cudzy adres.
@@ -34,14 +34,33 @@ final class OrderPaidMails
 {
     public function handle(OrderPaid $event): void
     {
-        $order = Order::query()->with(OrderConfirmation::RELATIONS)->find($event->order->getKey());
+        $order = $this->safely(fn (): ?Order => Order::query()->with(OrderConfirmation::RELATIONS)->find($event->order->getKey()));
 
-        if ($order === null) {
+        if (! $order instanceof Order) {
             return;
         }
 
-        $this->toAngler($order);
-        $this->toFishery($order);
+        // Każdy mail osobno i w całości (budowa wiadomości, adres panelu, wysyłka): błąd jednego nie pomija drugiego
+        // i nie wraca wyjątkiem do obsługi powiadomienia o płatności — zamówienie jest już zrealizowane.
+        $this->safely(fn () => $this->toAngler($order));
+        $this->safely(fn () => $this->toFishery($order));
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $step
+     * @return T|null
+     */
+    private function safely(callable $step): mixed
+    {
+        try {
+            return $step();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return null;
+        }
     }
 
     private function toAngler(Order $order): void
@@ -52,7 +71,7 @@ final class OrderPaidMails
             return;
         }
 
-        $this->send((string) $email, new OrderPaidMail($order, MailLocale::forUser($order->user)));
+        Mail::to((string) $email)->send(new OrderPaidMail($order, MailLocale::forUser($order->user)));
     }
 
     private function toFishery(Order $order): void
@@ -63,16 +82,7 @@ final class OrderPaidMails
             return;
         }
 
-        $this->send((string) $email, new OrderSoldMail($order, self::panelUrl($order), PortalRoutes::DEFAULT_LOCALE));
-    }
-
-    private function send(string $to, PortalMailable $mail): void
-    {
-        try {
-            Mail::to($to)->send($mail);
-        } catch (Throwable $exception) {
-            report($exception);
-        }
+        Mail::to((string) $email)->send(new OrderSoldMail($order, self::panelUrl($order), PortalRoutes::DEFAULT_LOCALE));
     }
 
     /** Szczegóły rezerwacji w panelu łowiska, a dla zamówienia z samymi pozwoleniami — „Pozwolenia wędkarzy". */

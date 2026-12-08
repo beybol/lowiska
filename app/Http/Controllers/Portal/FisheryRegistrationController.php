@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\PhoneNumber;
 use App\Services\ConsentRegistry;
 use App\Services\FisheryAccountRegistration;
 use App\Services\PortalLocale;
@@ -76,7 +77,7 @@ class FisheryRegistrationController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'surname' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30', new PhoneNumber],
             'password' => ['required', 'confirmed', Password::defaults()],
             ...$consentRules,
         ], $messages);

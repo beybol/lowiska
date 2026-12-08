@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AnglerAccount;
 use App\Services\AnglerLinking;
 use App\Services\AnglerLinkProposals;
+use App\Services\AnglerReservationView;
 use App\Services\PortalRoutes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,7 +61,7 @@ class AccountReservationController extends Controller
         $user = $this->user($request);
         $record = $this->account->find($user, $reservation);
 
-        $confirmed = AnglerAccount::canConfirm($record) && $this->linking->confirmFromAccount($record, $user);
+        $confirmed = AnglerReservationView::canConfirm($record) && $this->linking->confirmFromAccount($record, $user);
 
         return redirect()->back(fallback: PortalRoutes::accountUrl('reservations'))
             ->with('account_notice', $confirmed ? __('Reservation confirmed.') : __('This reservation can no longer be confirmed.'));
@@ -71,7 +72,7 @@ class AccountReservationController extends Controller
         $user = $this->user($request);
         $record = $this->account->find($user, $reservation);
 
-        if (! AnglerAccount::canResign($record)) {
+        if (! AnglerReservationView::canResign($record)) {
             return $this->cannotResign($record);
         }
 
@@ -79,7 +80,7 @@ class AccountReservationController extends Controller
             'user' => $user,
             'reservation' => $record,
             'fishery' => $record->fishery,
-            'refund' => AnglerAccount::refundPreview($record),
+            'refund' => AnglerReservationView::refundPreview($record),
         ]);
     }
 
@@ -89,11 +90,12 @@ class AccountReservationController extends Controller
         $record = $this->account->find($user, $reservation);
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
 
-        if (! AnglerAccount::canResign($record)) {
+        if (! AnglerReservationView::canResign($record)) {
             return $this->cannotResign($record);
         }
 
-        $outcome = $this->linking->resign($record, $data['reason'] ?? null);
+        // Relacja sprawdzana ponownie pod blokadą — zakres odczytu konta widział ją przed kliknięciem.
+        $outcome = $this->linking->resignFromAccount($record, $user, $data['reason'] ?? null);
 
         return redirect()->to(PortalRoutes::accountUrl('reservation', null, $record->getKey()))
             ->with('account_notice', $outcome->succeeded
@@ -105,7 +107,7 @@ class AccountReservationController extends Controller
     private function cannotResign(Reservation $reservation): RedirectResponse
     {
         return redirect()->to(PortalRoutes::accountUrl('reservation', null, $reservation->getKey()))
-            ->with('account_notice', AnglerAccount::resignBlockedMessage($reservation) ?? __('This reservation can no longer be cancelled.'));
+            ->with('account_notice', AnglerReservationView::resignBlockedMessage($reservation) ?? __('This reservation can no longer be cancelled.'));
     }
 
     private function user(Request $request): User

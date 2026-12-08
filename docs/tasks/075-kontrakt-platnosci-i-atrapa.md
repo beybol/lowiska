@@ -153,6 +153,11 @@ Rozstrzygnięcia z `/implement-task` (08.12.2026):
 - **R208 — `Payment` bez wpisów w dzienniku zmian (decyzja implementacyjna — do potwierdzenia):** śladem płatności
   jest tabela `payment_events`; stan zamówienia nadal loguje kanał `orders`.
 
+Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
+
+- **R255 — zamówienie z płatnością opłaconą nie dostaje drugiej płatności (poprawka po przeglądzie — decyzja do potwierdzenia)** `PaymentCheckout::begin()` sprawdza zamówienie, przedłuża blokadę i tworzy płatność w JEDNEJ transakcji pod blokadą wiersza zamówienia. Gdy płatność `paid` już istnieje (zapłacono, realizacja nie zdążyła), `begin()` domyka realizację przez `PaymentNotifications::resume()` i zwraca `PaymentCheckoutOutcome::alreadyPaid()` — wędkarz trafia na stronę stanu, nie do operatora.
+- **R256 — historia płatności usuwana kaskadą z łowiskiem — ograniczenie przyjęte do czasu prawdziwego operatora (poprawka po przeglądzie — decyzja do potwierdzenia)** Bez migracji w tej poprawce. Zapisane jako znane ograniczenie w `docs/conventions/zakup-online.md` §10: przed podłączeniem prawdziwego operatora płatności kaskadę `orders` → `payments` → `payment_events` po usunięciu łowiska trzeba zdjąć.
+
 ## Powiązane ADR-y
 
 - [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)

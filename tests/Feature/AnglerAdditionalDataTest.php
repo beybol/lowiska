@@ -34,6 +34,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use ReflectionMethod;
 use Spatie\Activitylog\Models\Activity;
@@ -266,6 +267,24 @@ test('the account page lists the fields, the shares and validates the photo', fu
         ->assertSessionHasErrors('photo', null, 'photo');
     $this->post(route(PortalRoutes::accountRouteName('details', 'pl').'.card'), ['card_number' => str_repeat('1', 51)])
         ->assertSessionHasErrors('card_number', null, 'card');
+});
+
+test('a file that can not be read as a photo is a validation error of the photo field and leaves nothing behind', function () {
+    $user = account072();
+    photo072($user);
+    $path = $user->anglerProfile()->first()->photo_path;
+    $files = Storage::disk(AnglerPhotos::disk())->allFiles();
+    // Rozszerzenie i typ zgłoszony przez przeglądarkę są poprawne, treść nie jest obrazem.
+    $broken = UploadedFile::fake()->createWithContent('broken.jpg', "\xFF\xD8\xFF\xE0".str_repeat('to nie jest zdjęcie ', 20));
+
+    $this->actingAs($user)
+        ->post(route(PortalRoutes::accountRouteName('details', 'pl').'.photo-save'), ['photo' => $broken])
+        ->assertSessionHasErrors('photo', null, 'photo');
+
+    expect(fn () => AnglerDataSharing::savePhoto($user, $broken))->toThrow(ValidationException::class);
+
+    expect($user->anglerProfile()->first()->photo_path)->toBe($path)
+        ->and(Storage::disk(AnglerPhotos::disk())->allFiles())->toBe($files);
 });
 
 test('the uploaded photo is re-encoded without metadata and lives only on the private disk', function () {

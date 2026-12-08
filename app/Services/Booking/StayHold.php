@@ -11,6 +11,7 @@ use App\Models\Reservation;
 use App\Models\ReservationServiceItem;
 use App\Models\ReservationSlot;
 use App\Services\FishingDay;
+use App\Services\Orders\Fulfilment\OrderItemRefused;
 use App\Services\ServiceStock;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -74,17 +75,28 @@ final class StayHold
         ReservationServiceItem::query()->whereIn('order_item_id', $itemIds)->delete();
     }
 
-    /** Nowy termin blokady na wierszach zajętości — razem ze zmianą `orders.hold_expires_at` (R116). */
-    public static function extend(Order $order, CarbonInterface $until): void
+    /**
+     * Nowy termin blokady na wierszach zajętości — razem ze zmianą `orders.hold_expires_at` (R116).
+     *
+     * @return int liczba przesuniętych slotów; zero przy zamówieniu z pobytem znaczy, że blokadę usunął już inny zapis
+     */
+    public static function extend(Order $order, CarbonInterface $until): int
     {
         $itemIds = $order->items()->pluck('id')->all();
 
         if ($itemIds === []) {
-            return;
+            return 0;
         }
 
-        ReservationSlot::query()->whereIn('order_item_id', $itemIds)->update(['hold_expires_at' => $until]);
-        ReservationServiceItem::query()->whereIn('order_item_id', $itemIds)->update(['hold_expires_at' => $until]);
+        $slots = ReservationSlot::query()->whereIn('order_item_id', $itemIds)->update(['hold_expires_at' => $until]);
+
+        // Egzemplarze usług istnieją tylko obok slotów pobytu — bez slotów nie ma czego przedłużać (i nie wolno:
+        // wołający odmówi, a przesunięty termin samych usług trzymałby je bez zamówienia).
+        if ($slots > 0) {
+            ReservationServiceItem::query()->whereIn('order_item_id', $itemIds)->update(['hold_expires_at' => $until]);
+        }
+
+        return $slots;
     }
 
     /**
@@ -104,13 +116,31 @@ final class StayHold
     /**
      * Przejęcie blokady przez rezerwację przy realizacji (ADR-036): sloty i egzemplarze pozycji stają się wierszami
      * rezerwacji, bez terminu. Woła realizator pozycji rezerwacji, gdy blokada trwa albo po udanym `retake()`.
+     *
+     * @return int liczba przejętych slotów — wołający porównuje ją z liczbą dób z migawki pozycji
      */
-    public static function transfer(OrderItem $item, Reservation $reservation): void
+    public static function transfer(OrderItem $item, Reservation $reservation): int
     {
         $owner = ['reservation_id' => $reservation->getKey(), 'order_item_id' => null, 'hold_expires_at' => null];
 
-        ReservationSlot::query()->where('order_item_id', $item->getKey())->update($owner);
+        $slots = ReservationSlot::query()->where('order_item_id', $item->getKey())->update($owner);
         ReservationServiceItem::query()->where('order_item_id', $item->getKey())->update($owner);
+
+        return $slots;
+    }
+
+    /**
+     * Przejęcie blokady z kontrolą kompletu — woła `ReservationBooking::fulfil()`. Blokada, której wiersze usunął
+     * w międzyczasie inny zapis (wygasła tuż przed realizacją), nie może dać rezerwacji bez slotów: liczba przejętych
+     * slotów różna od liczby dób z migawki pozycji to odmowa pozycji, a więc wycofanie całej realizacji (R118).
+     *
+     * @throws OrderItemRefused
+     */
+    public static function takeOver(OrderItem $item, Reservation $reservation): void
+    {
+        if (self::transfer($item, $reservation) !== count((array) ($item->snapshot['slots'] ?? []))) {
+            throw new OrderItemRefused('the hold of the stay was lost before the reservation could take it over');
+        }
     }
 
     /**

@@ -16,19 +16,23 @@ use Illuminate\Support\Str;
 /**
  * „Przejdź do płatności" — JEDYNE miejsce rozpoczynające płatność zamówienia (zadanie 075, ADR-037).
  *
- * Kolejność: (1) `OrderLifecycle::beginPayment()` — zamówienie musi czekać na płatność i trzymać zasoby; blokada
- * przedłuża się jeden raz, zapisują się wersje zaakceptowanych dokumentów; (2) płatność `Started` pod blokadą wiersza
- * zamówienia; (3) rozpoczęcie u operatora POZA transakcją (u prawdziwego operatora to wywołanie sieciowe);
- * (4) zapis identyfikatora u operatora i adresu przekierowania razem z wpisem w dzienniku zdarzeń.
+ * Kolejność: (1) JEDNA transakcja pod blokadą wiersza zamówienia: `OrderLifecycle::beginPayment()` — zamówienie musi
+ * czekać na płatność i trzymać zasoby; blokada przedłuża się jeden raz, zapisują się wersje zaakceptowanych
+ * dokumentów — oraz płatność `Started`; (2) rozpoczęcie u operatora POZA transakcją (u prawdziwego operatora to
+ * wywołanie sieciowe); (3) zapis identyfikatora u operatora i adresu przekierowania razem z wpisem w dzienniku zdarzeń.
  *
  * Powtórzone wywołanie (dwuklik, powrót na podsumowanie) nie zakłada drugiej płatności: zwraca rozpoczętą —
- * ponownej płatności w wersji demonstracyjnej nie ma (R62).
+ * ponownej płatności w wersji demonstracyjnej nie ma (R62). Zamówienie z płatnością już OPŁACONĄ, które nadal czeka,
+ * nie dostaje nowej płatności: domyka się jego realizację (`PaymentNotifications::resume()`).
  *
  * ⚠️ Rozpoczęcie płatności niczego nie opłaca. Stan płatności zmienia wyłącznie `PaymentNotifications::handle()`.
  */
 final class PaymentCheckout
 {
-    public function __construct(private readonly OrderLifecycle $lifecycle) {}
+    public function __construct(
+        private readonly OrderLifecycle $lifecycle,
+        private readonly PaymentNotifications $notifications,
+    ) {}
 
     /**
      * @param  array<string, int|null>|null  $documents  wersje dokumentów zaakceptowane na podsumowaniu
@@ -41,13 +45,19 @@ final class PaymentCheckout
             return PaymentCheckoutOutcome::refused(OrderProblem::OnlineSaleUnavailable);
         }
 
-        $begun = $this->lifecycle->beginPayment($order, $documents);
+        $payment = WriteTransaction::run(fn (): Payment|OrderProblem => $this->open($order, $documents, $driver));
 
-        if (! $begun->succeeded || $begun->order === null) {
-            return PaymentCheckoutOutcome::refused($begun->problem);
+        if ($payment instanceof OrderProblem) {
+            return PaymentCheckoutOutcome::refused($payment);
         }
 
-        $payment = WriteTransaction::run(fn (): Payment => $this->startedPaymentOf($begun->order, $driver));
+        // Płatność już opłacona, a zamówienie nadal czeka (awaria między zapisem płatności a realizacją): drugiej
+        // płatności się nie zakłada — domyka się realizację tą samą drogą, co powtórzone powiadomienie.
+        if ($payment->status === PaymentState::Paid) {
+            $this->notifications->resume($payment);
+
+            return PaymentCheckoutOutcome::alreadyPaid($payment);
+        }
 
         if ($payment->provider_reference === null) {
             $payment = $this->register($payment, $driver->start($this->requestFor($payment)));
@@ -56,10 +66,33 @@ final class PaymentCheckout
         return PaymentCheckoutOutcome::started($payment);
     }
 
-    /** Rozpoczęta płatność zamówienia w tym sterowniku albo nowa — pod blokadą wiersza zamówienia. */
-    private function startedPaymentOf(Order $order, PaymentDriver $driver): Payment
+    /**
+     * Jedna transakcja pod blokadą wiersza zamówienia: płatność opłacona (zwracana bez zmian) → warunki rozpoczęcia
+     * i przedłużenie blokady (`OrderLifecycle::beginPayment()`: zamówienie czeka na płatność i trzyma zasoby) →
+     * rozpoczęta płatność tego sterownika albo nowa. Sprawdzenie stanu i założenie płatności nie mogą się rozejść —
+     * inaczej równoległa realizacja albo porzucenie zostawiłyby płatność rozpoczętą dla zamkniętego zamówienia.
+     *
+     * @param  array<string, int|null>|null  $documents
+     */
+    private function open(Order $order, ?array $documents, PaymentDriver $driver): Payment|OrderProblem
     {
         $locked = Order::query()->with('fishery.company')->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+
+        $paid = Payment::query()
+            ->where('order_id', $locked->getKey())
+            ->where('status', PaymentState::Paid->value)
+            ->orderBy('id')
+            ->first();
+
+        if ($paid !== null) {
+            return $paid;
+        }
+
+        $begun = $this->lifecycle->beginPayment($locked, $documents);
+
+        if (! $begun->succeeded) {
+            return $begun->problem ?? OrderProblem::NotAwaitingPayment;
+        }
 
         $started = Payment::query()
             ->where('order_id', $locked->getKey())

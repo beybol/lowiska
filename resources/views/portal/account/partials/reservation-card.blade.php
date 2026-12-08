@@ -7,8 +7,8 @@
     $terms = $reservation->terms;
     $start = $reservation->local($reservation->starts_at)?->locale(app()->getLocale());
     $end = $reservation->local($reservation->ends_at)?->locale(app()->getLocale());
-    $payment = \App\Services\AnglerAccount::paymentLabel($reservation);
-    $refundPercent = \App\Services\AnglerAccount::refundPercentAfterCancellation($reservation);
+    $payment = \App\Services\AnglerReservationView::paymentLabel($reservation);
+    $refundPercent = \App\Services\AnglerReservationView::refundPercentAfterCancellation($reservation);
     $details = \App\Services\PortalRoutes::accountUrl('reservation', null, $reservation->getKey());
 @endphp
 <article class="flex flex-col gap-4 rounded-md border border-line bg-white p-4 sm:flex-row sm:items-center" data-account-reservation="{{ $reservation->getKey() }}">
@@ -36,7 +36,7 @@
             @endif
         </p>
         <div class="mt-2 flex flex-wrap gap-2">
-            @include('portal.account.partials.tag', ['label' => \App\Services\AnglerAccount::statusLabel($reservation), 'tone' => \App\Services\AnglerAccount::statusTone($reservation)])
+            @include('portal.account.partials.tag', ['label' => \App\Services\AnglerReservationView::statusLabel($reservation), 'tone' => \App\Services\AnglerReservationView::statusTone($reservation)])
             @if ($payment)
                 @include('portal.account.partials.tag', ['label' => $payment, 'tone' => $reservation->payment_status === \App\Enums\PaymentStatus::Paid ? 'ok' : 'muted'])
             @endif
@@ -48,7 +48,7 @@
             <span class="font-semibold text-ink">{{ \App\Services\AmountFormatter::forVisitor($terms->total_cents, $terms->currency) }}</span>
         @endif
         <div class="flex gap-2">
-            @if (\App\Services\AnglerAccount::canConfirm($reservation))
+            @if (\App\Services\AnglerReservationView::canConfirm($reservation))
                 <form method="POST" action="{{ route(\App\Services\PortalRoutes::accountRouteName('reservation', app()->getLocale()).'.confirm', ['reservation' => $reservation->getKey()]) }}">
                     @csrf
                     <button type="submit" class="rounded-md bg-b600 px-3.5 py-1.5 text-[13.5px] font-semibold text-white hover:bg-b700">{{ __('Confirm') }}</button>

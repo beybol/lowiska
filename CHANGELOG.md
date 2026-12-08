@@ -148,6 +148,22 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - „Utwórz i utwórz kolejne” przy stanowiskach, grupach stanowisk, usługach dodatkowych i blokadach zachowywało
   łowisko — kolejny rekord dawał się zapisać, a okruszki prowadziły do właściwego łowiska.
 - Okruszki w formularzach nowej rezerwacji i nowego pozwolenia nie gubiły łowiska po zmianie pola formularza.
+- Zakup online: rezerwacja nie powstawała bez kompletu dób, gdy blokada terminu wygasła tuż przed płatnością albo
+  realizacją — wędkarz dostawał informację o wygaśnięciu zamiast niepełnej rezerwacji.
+- Zakup online: ponowne „Przejdź do płatności” po zapłaceniu nie zaczynało drugiej płatności — prowadziło do
+  potwierdzenia zakupu.
+- Konfigurator rezerwacji: pobyt dłuższy niż limit jedynego pasującego pozwolenia pokazywał powód odmowy z nazwą
+  pozwolenia zamiast prośby o wybór pozwolenia, które było już wybrane.
+- Limity rezerwacji na pozwoleniu uwzględniały pobyty z zakupów online w toku — dwa równoległe zakupy nie
+  przekraczały limitu.
+- Potwierdzenie zakupu wymieniało wyłącznie dokumenty łowiska faktycznie zaakceptowane przy zakupie.
+- Strona zakupu pozwolenia pokazywała po polsku informację o czasie trzymania pozwolenia.
+- Błąd przy przygotowaniu maila o zakupie nie przerywał potwierdzenia płatności ani drugiego maila.
+- Numer telefonu w profilu, na podsumowaniu zamówienia i przy zakładaniu konta łowiska był sprawdzany tak samo —
+  tekst niebędący numerem nie dawał się zapisać.
+- Plik, którego nie dało się odczytać jako zdjęcia, dawał czytelny komunikat przy polu zdjęcia zamiast błędu strony.
+- Połączenie konta z łowiskiem z poziomu konta nie wpisywało do profilu numeru telefonu podanego przez łowisko.
+- Dwukrotne kliknięcie „Załóż konto łowiska” nie zapisywało zgód drugi raz.
 
 ### Usunięte
 - Rejestracja w panelu administratora i w panelu łowiska oraz odnośnik „Zarejestruj łowisko” na ekranach logowania

@@ -67,8 +67,8 @@ ADR-026 (zamrożenie warunków).
   do rezerwacji ALBO do pozycji zamówienia (`reservation_id` / `order_item_id`, dokładnie jedno — ograniczenie CHECK
   `<tabela>_single_owner`) i niosą kopię terminu blokady (`hold_expires_at`), żeby odczyt zajętości nie łączył tabel.
   Miejsce w limicie pozwoleń trzyma sama pozycja zamówienia (bez osobnego wiersza) — liczy je `PermitSalesCount`.
-- ⚠️ **Wiersze blokady pisze wyłącznie `StayHold`** (`place`, `extend`, `release`, `purgeExpired`, `transfer`,
-  `retake`) — obok `ReservationBooking` jedyny dozwolony pisarz tabel zajętości (`tests/Unit/ReservationWritePathTest.php`).
+- ⚠️ **Wiersze blokady pisze wyłącznie `StayHold`** (`place`, `extend`, `release`, `purgeExpired`, `transfer` /
+  `takeOver`, `retake`) — obok `ReservationBooking` jedyny dozwolony pisarz tabel zajętości (`tests/Unit/ReservationWritePathTest.php`).
 - **O zajętości decyduje CZAS, nie harmonogram** (R114): blokada po terminie nie zajmuje niczego — każdy odczyt
   filtruje przez `live()` / `isLive()` z traita `OccupiesForReservationOrOrder`, a zamówienie przez `Order::holding()`
   / `isHolding()`. ⚠️ Zapytanie o `reservation_slots` albo `reservation_service_items` bez `live()` liczy wygasłe
@@ -77,10 +77,21 @@ ADR-026 (zamrożenie warunków).
   nie zna czasu.
 - **Konto ma najwyżej jedno zamówienie oczekujące** (R113): nowe zamówienie zamyka poprzednie (`abandoned`, a po
   terminie `expired`) i zwalnia jego blokadę w tej samej transakcji; odmowa nowego wycofuje także to zamknięcie.
+  ⚠️ `OrderLifecycle::closePendingOf()` blokuje stanowiska zamykanych zamówień RAZEM ze stanowiskiem nowego pobytu,
+  jednym zapytaniem rosnąco po id, PRZED zwolnieniem blokad — usuwanie wierszy blokady bez blokady stanowiska
+  zakleszcza się z równoległym zapisem na tym stanowisku.
 - ⚠️ **Kolejność blokad wierszy** (jedna dla tworzenia i realizacji, zgodna z zapisem operatora — inaczej zakleszczenia):
-  konto → zamówienia konta / wiersz zamówienia → stanowisko → rodzaje pozwoleń rosnąco po id → dalej jak w
-  `ReservationBooking` i `PermitSale`. `OrderPlacement::lockResources()` zakłada blokady stanowiska i rodzajów PRZED
-  sprawdzeniem pobytu — pobyt z pozwoleniem przyszłym czyta limity rodzaju już pod jego blokadą.
+  konto → zamówienia konta / wiersz zamówienia → stanowiska rosnąco po id → rodzaje pozwoleń rosnąco po id → zakupy
+  pozwoleń rosnąco po id → dalej jak w `ReservationBooking` i `PermitSale`. `OrderPlacement::lockResources()` zakłada
+  blokady stanowiska i rodzajów PRZED sprawdzeniem pobytu — pobyt z pozwoleniem przyszłym czyta limity rodzaju już pod
+  jego blokadą. Gdy zamówienie niesie pozwolenie dla dziecka, `lockGuardianPermits()` blokuje z góry, jednym
+  zapytaniem, pozwolenia-kandydatów pobytu i pozwolenia opiekuna uzasadniające zakup — inaczej usługi pobytu
+  i pozwolenie opiekuna blokowałyby się w dwóch kolejnościach.
+- ⚠️ **„Teraz” czyta się PO założeniu blokad** (`OrderPlacement::write()`, `OrderLifecycle::beginPayment()`,
+  `OrderFulfilment::fulfil()`): chwila odczytana przed czekaniem na blokadę uznaje za żywą blokadę, którą poprzednik
+  zdążył już zwolnić albo przejąć.
+- **Limity rodzaju pozwolenia liczą także pobyty trzymane przez zamówienia w toku** (`PermitLimits`,
+  [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §6) — inaczej dwa równoległe zakupy przekraczają limit „naraz”.
 - **Wszystkie transakcje przez `WriteTransaction::run()`**, nigdy `DB::transaction()` (`tests/Unit/WriteTransactionTest.php`
   obejmuje `app/Services/Orders`). Metody wołane wewnątrz cudzej transakcji (`ReservationBooking::hold()`,
   `PermitSale::reserve()`, `OrderLifecycle::closePendingOf()`, `StayHold::*`) własnej nie otwierają.
@@ -94,7 +105,9 @@ ADR-026 (zamrożenie warunków).
   - `abandon()` — „Zmień wybór”: `abandoned`, blokada zwolniona od razu;
   - `beginPayment()` — rozpoczęcie płatności przedłuża blokadę **jeden raz**, o `config('orders.payment_extension_minutes')`
     od pierwotnego terminu (`hold_extended_at`); po terminie blokady płatności się nie zaczyna (`OrderProblem::HoldExpired`);
-    zapisuje też wersje dokumentów zaakceptowane na podsumowaniu (`orders.documents`);
+    blokuje wiersz stanowiska przed `StayHold::extend()` (kolejność zamówienie → stanowisko), a pobyt, którego
+    wierszy blokady już nie ma (`extend()` zwraca 0), to ta sama odmowa `HoldExpired`;
+    zapisuje też wersje dokumentów zaakceptowane na podsumowaniu (`orders.documents`, §7);
   - `expire()` — `expired` i usunięcie wierszy blokady; idempotentne.
 - **Wygasza `reservations:expire`** (ta sama komenda i ten sam harmonogram co niepotwierdzone rezerwacje, bez nowego
   Joba) — to sprzątanie i zmiana stanu dla dziennika; zajętość zwolnił już czas.
@@ -117,15 +130,16 @@ ADR-026 (zamrożenie warunków).
   w `Fulfilment\OrderItemFulfillers` (singleton, `register(OrderItemKind, klasa|instancja)`). Gwarancje wołającego
   i obowiązki realizatora są spisane w docblocku interfejsu — to on jest źródłem prawdy. Najważniejsze: zapis z migawki
   przez jedyną ścieżkę zapisu bytu, bez własnej transakcji; pozycja rezerwacji przejmuje sloty przez
-  `StayHold::transfer()`; realizator ustawia `reservation_id` / `permit_purchase_id` na pozycji i
+  `StayHold::takeOver()`; realizator ustawia `reservation_id` / `permit_purchase_id` na pozycji i
   `fishery_angler_id` na zamówieniu; odmowa to `OrderItemRefused`.
   ⚠️ Brak zarejestrowanego realizatora to `LogicException`, nie cicha „realizacja”. Realizatory rejestruje
   `AppServiceProvider::boot()`: pozwolenie — `Fulfilment\PermitItemFulfiller` (zadanie 077), rezerwacja —
   `Fulfilment\ReservationItemFulfiller` (zadanie 076).
 - **Rezerwację z zamówienia zapisuje `ReservationBooking::fulfil()`** z migawki pozycji — bez ponownej wyceny i bez
   ponownego sprawdzania reguł sprzedaży (ADR-036 R1): `confirmed`, `Paid`, `confirmation_source = payment`, źródło
-  `online`, `created_by` = konto kupującego, sloty i egzemplarze usług przejęte przez `StayHold::transfer()`, warunki
-  z `snapshot.terms`. W chwili realizacji powstają wyłącznie `contact_snapshot` (dane relacji) i `permit` (zakup
+  `online`, `created_by` = konto kupującego, sloty i egzemplarze usług przejęte przez `StayHold::takeOver()`, warunki
+  z `snapshot.terms`. ⚠️ `takeOver()` porównuje liczbę przejętych slotów z `snapshot.slots` — mniej to
+  `OrderItemRefused` (blokadę utracono), nigdy rezerwacja bez kompletu dób. W chwili realizacji powstają wyłącznie `contact_snapshot` (dane relacji) i `permit` (zakup
   posiadacza z migawki albo zakup zrealizowany z pozycji pozwolenia TEGO zamówienia o rodzaju `future_permit_id` —
   dlatego pozwolenia realizują się przed rezerwacją). Brak takiego zakupu to `OrderItemRefused`. Metoda nie przyjmuje
   żadnych parametrów wyjątków ani ceny. Bez maila z prośbą o potwierdzenie.
@@ -184,7 +198,10 @@ ADR-026 (zamrożenie warunków).
   `OrderLifecycle::beginPayment()` (przedłużenie blokady, wersje dokumentów) → płatność `started` pod blokadą wiersza
   zamówienia → `PaymentDriver::start()` POZA transakcją → zapis identyfikatora i adresu przekierowania. Powtórzone
   wywołanie zwraca rozpoczętą płatność (klucz idempotencji `payments.idempotency_key`); ponownej płatności w wersji
-  demonstracyjnej nie ma. Trasa: `POST /pl/zamowienie/{numer}/platnosc` (`OrderPaymentController::start`).
+  demonstracyjnej nie ma. ⚠️ Sprawdzenie zamówienia, przedłużenie blokady i wiersz płatności to JEDNA transakcja pod
+  blokadą wiersza zamówienia. Zamówienie, które ma już płatność `paid` (opłacone, a realizacja nie zdążyła), nie
+  dostaje drugiej płatności: `begin()` domyka realizację przez `PaymentNotifications::resume()` i zwraca
+  `PaymentCheckoutOutcome::alreadyPaid()` — kontroler prowadzi na stronę stanu. Trasa: `POST /pl/zamowienie/{numer}/platnosc` (`OrderPaymentController::start`).
 - **Skutki poza bazą po opłaceniu — zdarzenie `App\Events\OrderPaid`**, rozgłaszane raz, po zatwierdzeniu realizacji,
   nigdy przy powtórzonym powiadomieniu i nigdy dla zamówienia nieudanego. Maile o zakupie podpinają się tutaj (§9).
 - **Który sterownik działa — wyłącznie `PaymentDrivers`** (`config('payments.driver')`, zmienna `PAYMENTS_DRIVER`):
@@ -216,7 +233,7 @@ ADR-026 (zamrożenie warunków).
 
 - **Jeden ekran podsumowania dla zamówienia z rezerwacją, z pozwoleniem i z obojgiem** —
   `OrderSummaryController::show()`, widok `portal/order/summary.blade.php`. Pozycje i zasady zwrotu układa
-  `OrderSummary` WYŁĄCZNIE z zamrożonych migawek pozycji (pozycja rezerwacji — przez `AnglerAccount::priceLines()` na
+  `OrderSummary` WYŁĄCZNIE z zamrożonych migawek pozycji (pozycja rezerwacji — przez `AnglerReservationView::priceLines()` na
   warunkach z `snapshot.terms`); niczego nie wycenia. Nowy rodzaj pozycji to nowa gałąź w `OrderSummary`, nie nowy ekran.
 - ⚠️ **Warunki przejścia do płatności mają jeden dom — `OrderCheckout`** i sprawdza je SERWER w `pay()`: telefon
   w koncie, dane dodatkowe wymagane przez łowisko sprzedaży (`AnglerDataSharing::missingForPurchase()`), akceptacja
@@ -225,8 +242,10 @@ ADR-026 (zamrożenie warunków).
   `needsPhone()`) — formularz jest podpowiedzią, bezpośredni POST bez kompletu wraca na podsumowanie z komunikatami
   i niczego nie zaczyna.
 - **Akceptacje zapisują się w chwili „Przejdź do płatności”** — `ConsentRegistry::recordDocuments()` z kontekstem
-  `Purchase`, BEZ relacji wędkarza (ta powstaje przy realizacji); wersje obowiązujące trafiają do `orders.documents`
-  (dokumenty łowiska pod rodzajem, Fisherya pod `platform_<rodzaj>`).
+  `Purchase`, BEZ relacji wędkarza (ta powstaje przy realizacji). `orders.documents` niesie wersje dokumentów
+  WYMAGANYCH do zakupu — czyli dokładnie tych, które konto zaakceptowało (teraz albo wcześniej, w bieżącej wersji):
+  dokumenty łowiska pod rodzajem, Fisherya pod `platform_<rodzaj>` (`OrderCheckout::documentVersions()`). Dokument
+  niewymagany, którego nikt nie akceptował, do zamówienia i do potwierdzenia zakupu nie trafia.
 - **Braki uzupełnia osobny zapis** (`details()`): telefon, numer karty i zdjęcie trafiają od razu do KONTA wędkarza
   (`AnglerDataSharing`), przyjmowane są wyłącznie pola, których dziś brakuje. Łowisko dostaje je dopiero przy realizacji.
 - **GET niczego nie zmienia.** Podsumowanie istnieje tylko dla etapu `AnglerOrders::STAGE_AWAITING`; każdy inny etap
@@ -257,7 +276,7 @@ ADR-026 (zamrożenie warunków).
   NIE tworzy zamówienia — wraca na konfigurator z komunikatem, żeby wędkarz zobaczył nową cenę przed blokadą.
 - **Ekran:** `StayPurchaseController` (`show` — GET publiczny, niczego nie zapisuje; `signIn`; `store` — `auth`,
   `verified`, `two_factor`) i widok `portal/order/stay.blade.php` — formularz GET bez skryptu. Rozbicie ceny na doby
-  składa `AnglerAccount::priceLines()` z kształtu `ReservationTermsSnapshot::breakdown()` / `services()` — ten sam, co
+  składa `AnglerReservationView::priceLines()` z kształtu `ReservationTermsSnapshot::breakdown()` / `services()` — ten sam, co
   na podsumowaniu i w „Moich rezerwacjach". Odmowa zajętości brzmi dla wędkarza jednakowo dla rezerwacji i blokady.
 - **Wejście i powroty:** przycisk „Rezerwuj" w kalendarzu daje `OnlineSale::stayUrl()` (bez zakupu online przycisku
   nie ma); „Zmień wybór" i „Sprawdź termin ponownie" dla zamówienia z rezerwacją wracają do konfiguratora ze stanem
@@ -273,7 +292,9 @@ ADR-026 (zamrożenie warunków).
 - **Maile wysyła wyłącznie słuchacz `Orders\OrderPaidMails`** zdarzenia `OrderPaid`, rejestrowany jawnie w
   `AppServiceProvider` (poza `app/Listeners`, żeby wykrywanie słuchaczy nie zarejestrowało go drugi raz). Wychodzą
   **raz** — z przejścia zamówienia na `paid` (R151); powtórzone powiadomienie i powrót klienta ich nie wywołują, więc
-  nie ma znacznika wysłania. Synchronicznie (bez kolejki w demo); błąd wysyłki to `report()`, bez cofania realizacji.
+  nie ma znacznika wysłania. Synchronicznie (bez kolejki w demo). Każdy mail — razem z budowaniem treści
+  i renderowaniem widoku, nie tylko wysyłka — idzie osobno przez `OrderPaidMails::safely()`: błąd to `report()`, bez
+  cofania realizacji, bez błędu na ekranie wędkarza i bez wstrzymania drugiego maila.
   ⚠️ Nie wysyłaj maili zakupu z realizatora, z kontrolera powrotu ani z `PaymentNotifications`.
 - **Do wędkarza — `OrderPaidMail`** (jeden na zamówienie, R67): adres i język KONTA (`MailLocale::forUser()`, R153),
   wiadomość od łowiska (stopka z kontaktem), bez załączników i bez znacznika „symulowana” (075 R63).
@@ -284,3 +305,9 @@ ADR-026 (zamrożenie warunków).
   `Reservation::operatorChangeProblem()` (`ReservationBooking::cancel()` / `rebook()`, `BookingProblem::OnlinePurchaseLocked`)
   i `PermitSale::cancel()` (`PermitSaleProblem::OnlineCancellation`, także kaskadą z pozwolenia opiekuna). Uwagi zmienia
   `updateContact()`. Ekrany: [`rezerwacje.md`](rezerwacje.md) §1, [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §5.
+
+## 10. Znane ograniczenia
+
+- **Historia płatności nie przeżywa dziś usunięcia łowiska** — `orders` (a z nimi `payments` i `payment_events`)
+  usuwają się kaskadą razem z łowiskiem. W wersji demonstracyjnej to dopuszczalne; ⚠️ przed podłączeniem prawdziwego
+  operatora płatności kaskadę trzeba zdjąć (zapis płatności jest dokumentem rozliczeniowym i musi przeżyć łowisko).

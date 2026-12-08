@@ -2,10 +2,14 @@
 
 namespace App\Services\Permits;
 
+use App\Enums\OrderItemKind;
 use App\Models\LongTermPermit;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\PermitPurchase;
 use App\Models\Reservation;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -19,6 +23,11 @@ use Illuminate\Support\Collection;
  * Liczy się po rezerwacjach zapisanych na pozwoleniu (`reservations.permit_purchase_id`), więc pozwolenie na kilka
  * łowisk ma limit wspólny dla całego zakresu. Progi czyta z rodzaju (`PermitPurchase::permit`) — limity nie są
  * zamrażane w zakupie.
+ *
+ * ⚠️ **Pobyt trzymany przez zakup online w toku liczy się jak rezerwacja**: pozycja rezerwacji zamówienia trzymającego
+ * blokadę (`Order::holding()`), której migawka wskazuje to pozwolenie (`snapshot.permit_purchase_id`). Bez tego wpis
+ * operatora i zakup online tej samej osoby zmieściłyby się w limicie każdy z osobna. Podgląd konfiguratora pomija
+ * zamówienia konta, które pyta (`$excludingOrdersOfUserId`) — nowe zamówienie i tak zamyka poprzednie tego konta.
  */
 final class PermitLimits
 {
@@ -31,11 +40,13 @@ final class PermitLimits
 
     /**
      * @param  array<string, int>  $stayMonths  doby nowego pobytu w miesiącach (`nightsPerMonth()`)
+     * @param  int|null  $excludingOrdersOfUserId  konto, którego zamówień w toku nie liczy się (podgląd przed zamówieniem)
      */
     public function __construct(
         private readonly array $stayMonths,
         private readonly ?int $excludingReservationId,
         private readonly CarbonImmutable $now,
+        private readonly ?int $excludingOrdersOfUserId = null,
     ) {}
 
     /**
@@ -164,11 +175,33 @@ final class PermitLimits
             ->when($this->excludingReservationId !== null, fn ($query) => $query->whereKeyNot($this->excludingReservationId))
             ->get(['id', 'ends_at', 'first_night_on', 'nights']);
 
+        $stays = $reservations->toBase()->merge($this->heldStays($purchase));
+
         $active = $kind->max_active_reservations === null
             ? null
-            : (int) $kind->max_active_reservations - $reservations->filter(fn (Reservation $reservation): bool => $reservation->ends_at > $this->now)->count() - 1;
+            : (int) $kind->max_active_reservations - $stays->filter(fn (Reservation|OrderItem $stay): bool => $stay->ends_at > $this->now)->count() - 1;
 
-        return ['active' => $active, 'months' => $this->monthsLeft($kind->max_nights_per_month, $reservations)];
+        return ['active' => $active, 'months' => $this->monthsLeft($kind->max_nights_per_month, $stays)];
+    }
+
+    /**
+     * Pobyty trzymane przez zakupy online w toku, które użyją tego pozwolenia — pozycje rezerwacji zamówień z trwającą
+     * blokadą. Zamówienie zrealizowane ma już rezerwację (liczy ją zapytanie o rezerwacje), a porzucone, wygasłe
+     * i nieudane niczego nie trzymają.
+     *
+     * @return Collection<int, OrderItem>
+     */
+    private function heldStays(PermitPurchase $purchase): Collection
+    {
+        return OrderItem::query()
+            ->where('kind', OrderItemKind::Reservation->value)
+            ->where('snapshot->permit_purchase_id', (int) $purchase->getKey())
+            ->whereIn('order_id', Order::query()
+                ->holding($this->now)
+                ->when($this->excludingOrdersOfUserId !== null, fn (Builder $orders) => $orders->where('user_id', '!=', $this->excludingOrdersOfUserId))
+                ->select('id'))
+            ->get(['id', 'ends_at', 'first_night_on', 'nights'])
+            ->toBase();
     }
 
     /**
@@ -181,7 +214,7 @@ final class PermitLimits
     }
 
     /**
-     * @param  Collection<int, Reservation>  $reservations
+     * @param  Collection<int, Reservation|OrderItem>  $reservations  rezerwacje i pobyty trzymane przez zakupy w toku
      * @return array<string, int>
      */
     private function monthsLeft(?int $limit, Collection $reservations): array

@@ -167,6 +167,10 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
 - **R220 — „Zmień wybór” wraca na stronę łowiska (decyzja implementacyjna — do potwierdzenia):** zamówienie z samymi
   pozwoleniami — na zakładkę „Pozwolenia”; z rezerwacją — na stronę łowiska (konfigurator z zachowanym stanem dołoży 076).
 
+Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
+
+- **R259 — `orders.documents` niesie wyłącznie dokumenty wymagane do zakupu (poprawka po przeglądzie — decyzja do potwierdzenia)** Czyli dokładnie te, które konto zaakceptowało (teraz albo wcześniej w bieżącej wersji) — `OrderCheckout::documentVersions()`. Dokument obowiązujący, ale niewymagany, nie trafia do zamówienia ani do potwierdzenia zakupu jako „zaakceptowany”.
+
 ## Powiązane ADR-y
 
 - [ADR-031](../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md), [ADR-033](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)

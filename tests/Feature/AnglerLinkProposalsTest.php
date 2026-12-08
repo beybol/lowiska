@@ -227,6 +227,26 @@ test('a phone conflict hides the fishery number and the override applies only to
         ->and($user->fresh()->phone)->toBe('+48601222333');
 });
 
+test('linking from the account never copies the number given to the fishery into a profile without a phone', function () {
+    [$reservation] = proposal067();
+    $user = owner067(['phone' => null]);
+
+    // Numer wpisał operator, a konto dowiodło wyłącznie adresu e-mail (R167) — inaczej niż przy linku z maila,
+    // gdzie profil bez telefonu przejmuje numer podany łowisku.
+    $this->actingAs($user)->get(PortalRoutes::accountUrl('link', 'pl', $reservation->fishery_angler_id))
+        ->assertOk()
+        ->assertDontSee('+48500100200');
+
+    $this->post(PortalRoutes::accountUrl('link', 'pl', $reservation->fishery_angler_id))
+        ->assertRedirect(PortalRoutes::accountUrl('reservations', 'pl'));
+
+    $angler = $reservation->angler->fresh();
+
+    expect($angler->status)->toBe(AnglerLinkStatus::Linked)
+        ->and($angler->user_id)->toBe($user->id)
+        ->and($user->fresh()->phone)->toBeNull();
+});
+
 test('linking joins the person already known in the organization', function () {
     [$reservation, $fishery] = proposal067();
     $user = owner067();

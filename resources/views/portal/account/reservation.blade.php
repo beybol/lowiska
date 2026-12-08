@@ -10,12 +10,12 @@
     $positionName = $terms?->position_snapshot['name'] ?? $reservation->position?->name;
     $start = $reservation->local($reservation->starts_at)?->locale(app()->getLocale());
     $end = $reservation->local($reservation->ends_at)?->locale(app()->getLocale());
-    $payment = \App\Services\AnglerAccount::paymentLabel($reservation);
-    $price = $terms ? \App\Services\AnglerAccount::priceLines($terms) : null;
-    $features = $terms ? \App\Services\AnglerAccount::positionFeatures($terms) : [];
-    $documents = $terms ? \App\Services\AnglerAccount::documents($terms) : collect();
+    $payment = \App\Services\AnglerReservationView::paymentLabel($reservation);
+    $price = $terms ? \App\Services\AnglerReservationView::priceLines($terms) : null;
+    $features = $terms ? \App\Services\AnglerReservationView::positionFeatures($terms) : [];
+    $documents = $terms ? \App\Services\AnglerReservationView::documents($terms) : collect();
     $money = fn (int $cents): string => \App\Services\AmountFormatter::forVisitor($cents, $terms?->currency);
-    $fisheryPhone = $angler ? \App\Services\AnglerAccount::fisheryPhone($angler, $user) : null;
+    $fisheryPhone = $angler ? \App\Services\AnglerReservationView::fisheryPhone($angler, $user) : null;
     $fisheryUrl = $fishery?->isPublished() ? \App\Services\PortalRoutes::fisheryUrl($fishery) : null;
 @endphp
 
@@ -29,14 +29,14 @@
         <a href="{{ \App\Services\PortalRoutes::accountUrl('reservations') }}" class="text-[14px] font-semibold text-b600 hover:underline">← {{ __('My reservations') }}</a>
         <h2 class="mt-3 font-display text-[26px] font-semibold leading-tight">{{ $fishery?->name }} · {{ $positionName }}</h2>
         <div class="mt-2 flex flex-wrap items-center gap-2">
-            @include('portal.account.partials.tag', ['label' => \App\Services\AnglerAccount::statusLabel($reservation), 'tone' => \App\Services\AnglerAccount::statusTone($reservation)])
+            @include('portal.account.partials.tag', ['label' => \App\Services\AnglerReservationView::statusLabel($reservation), 'tone' => \App\Services\AnglerReservationView::statusTone($reservation)])
             @if ($payment)
                 @include('portal.account.partials.tag', ['label' => $payment, 'tone' => $reservation->payment_status === \App\Enums\PaymentStatus::Paid ? 'ok' : 'muted'])
             @endif
             <span class="text-[13px] text-muted" data-reservation-id>{{ __('Reservation #:id', ['id' => $reservation->getKey()]) }}</span>
         </div>
 
-        @if (\App\Services\AnglerAccount::canConfirm($reservation))
+        @if (\App\Services\AnglerReservationView::canConfirm($reservation))
             <form method="POST" action="{{ route(\App\Services\PortalRoutes::accountRouteName('reservation', app()->getLocale()).'.confirm', ['reservation' => $reservation->getKey()]) }}" class="mt-4">
                 @csrf
                 <button type="submit" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ __('Confirm the reservation') }}</button>
@@ -108,13 +108,13 @@
                         </ul>
                     @endif
 
-                    @if (\App\Services\AnglerAccount::canResign($reservation))
-                        @php($refund = \App\Services\AnglerAccount::refundPreview($reservation))
+                    @if (\App\Services\AnglerReservationView::canResign($reservation))
+                        @php($refund = \App\Services\AnglerReservationView::refundPreview($reservation))
                         <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
                             <a href="{{ \App\Services\PortalRoutes::accountUrl('resign', null, $reservation->getKey()) }}" class="rounded-md border border-err px-4 py-2 font-semibold text-err hover:bg-err-bg">{{ __('Cancel the reservation') }}</a>
                             <span class="text-[13.5px] text-muted">{{ __('Today: refund :percent%', ['percent' => $refund['percent']]) }}</span>
                         </div>
-                    @elseif (($resignBlocked = \App\Services\AnglerAccount::resignBlockedMessage($reservation)) !== null)
+                    @elseif (($resignBlocked = \App\Services\AnglerReservationView::resignBlockedMessage($reservation)) !== null)
                         {{-- Rezerwacja opłacona online (076 R142): bez przycisku, tekst odsyła do łowiska. --}}
                         <p class="mt-4 border-t border-line pt-4 text-[13.5px] text-ink2" data-resign-blocked>{{ $resignBlocked }}</p>
                     @endif

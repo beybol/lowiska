@@ -11,6 +11,7 @@ use App\Services\PortalRoutes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -57,7 +58,13 @@ class AccountDetailsController extends Controller
 
         /** @var UploadedFile $file */
         $file = $request->file('photo');
-        AnglerDataSharing::savePhoto($this->user($request), $file);
+
+        try {
+            AnglerDataSharing::savePhoto($this->user($request), $file);
+        } catch (ValidationException $exception) {
+            // Plik nie do odczytania jako zdjęcie — błąd pola w worku tej karty, jak błędy walidacji wyżej.
+            throw $exception->errorBag('photo');
+        }
 
         return $this->saved(__('Your photo has been saved.'));
     }

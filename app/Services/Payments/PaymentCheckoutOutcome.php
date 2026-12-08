@@ -23,6 +23,15 @@ final readonly class PaymentCheckoutOutcome
         return new self(true, $payment, (string) $payment->redirect_url);
     }
 
+    /**
+     * Płatność była już opłacona — nowej się nie zakłada i nie ma dokąd przekierować; wołający pokazuje stronę stanu
+     * zamówienia, którego realizację właśnie domknięto (albo które okazało się nie do zrealizowania).
+     */
+    public static function alreadyPaid(Payment $payment): self
+    {
+        return new self(true, $payment);
+    }
+
     public static function refused(?OrderProblem $problem): self
     {
         return new self(false, problem: $problem);

@@ -35,6 +35,7 @@ use App\Services\Booking\CancellationRequest;
 use App\Services\Booking\ReservationBooking;
 use App\Services\CollisionDrafts;
 use App\Services\ConfigurationChange;
+use App\Services\Orders\OrderPermitRequest;
 use App\Services\Orders\OrderStayRequest;
 use App\Services\Payments\FakePaymentDriver;
 use App\Services\Payments\PaymentCheckout;
@@ -46,6 +47,7 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
@@ -234,6 +236,40 @@ test('a failed mail does not undo the fulfilment', function () {
         ->and(Reservation::query()->sole()->source)->toBe(ReservationSource::Online);
 });
 
+test('a mail that can not be built or sent is reported and does not stop the other one', function () {
+    [$fishery, $position] = shop078();
+    $angler = OrderFixtures::angler();
+    $order = started078($angler, $fishery, OrderFixtures::stay($position));
+    $sent = [];
+
+    Exceptions::fake();
+    // Mail do wędkarza pada (adres, budowa treści, wysyłka — cały krok jest pod jedną osłoną), mail do łowiska idzie.
+    Mail::shouldReceive('to')->twice()->andReturnUsing(function (string $email) use ($angler, &$sent) {
+        if ($email === $angler->email) {
+            throw new RuntimeException('The angler mail can not be built');
+        }
+
+        return new class($sent)
+        {
+            /** @param  list<object>  $sent */
+            public function __construct(private array &$sent) {}
+
+            public function send(object $mail): void
+            {
+                $this->sent[] = $mail;
+            }
+        };
+    });
+
+    notify078($order);
+
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'The angler mail can not be built');
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Paid)
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0])->toBeInstanceOf(OrderSoldMail::class);
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Ekran potwierdzenia
 // ---------------------------------------------------------------------------------------------------------------
@@ -324,6 +360,41 @@ test('the fishery can not cancel or refund a permit paid online', function () {
     Livewire::test(ManagePermitPurchases::class, ['record' => $fishery->getKey()])
         ->assertActionHidden(TestAction::make('cancelPermit')->table($online))
         ->assertActionHidden(TestAction::make('refundPermit')->table($online));
+});
+
+test('a guardian permit can not be cancelled or resigned while a child permit paid online depends on it', function () {
+    [$fishery, , $owner] = shop078();
+    $own = OrderFixtures::permit($fishery);
+    $child = OrderFixtures::permit($fishery, ['name' => 'Dziecięce 2026', 'price' => 100, 'is_for_child' => true]);
+    $angler = OrderFixtures::angler();
+
+    paid078($angler, $fishery, null, [$own]);
+    $guardian = PermitPurchase::query()->sole();
+    // Pozwolenie opiekuna jak z wpisu operatora — samo anulacji nie blokuje; blokuje ją pozwolenie dziecka z zakupu online.
+    $guardian->forceFill(['source' => ReservationSource::Operator])->save();
+
+    $order = OrderFixtures::place($angler, $fishery, null, [new OrderPermitRequest($child, 'Jaś Wędkarz')]);
+    app(PaymentCheckout::class)->begin($order);
+    notify078($order);
+
+    $childPermit = PermitPurchase::query()->where('is_for_child', true)->sole();
+
+    expect($childPermit->isOnlinePurchase())->toBeTrue()
+        ->and($guardian->fresh()->isOnlinePurchase())->toBeFalse();
+
+    foreach ([PermitPurchaseStatus::Cancelled, PermitPurchaseStatus::Refunded] as $to) {
+        $outcome = (new PermitSale)->cancel($guardian->fresh(), $to, CancellationReason::FisheryDecision, $owner);
+
+        expect($outcome->succeeded)->toBeFalse()
+            ->and($outcome->problem)->toBe(PermitSaleProblem::OnlineCancellation);
+    }
+
+    $resignation = (new PermitSale)->resignByAngler($guardian->fresh());
+
+    expect($resignation->succeeded)->toBeFalse()
+        ->and($resignation->problem)->toBe(PermitSaleProblem::OnlineCancellation)
+        ->and($guardian->fresh()->status)->toBe(PermitPurchaseStatus::Active)
+        ->and($childPermit->fresh()->status)->toBe(PermitPurchaseStatus::Active);
 });
 
 test('the lists mark online sales and filter by source; the calendar bar has a cart', function () {

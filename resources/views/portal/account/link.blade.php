@@ -1,7 +1,8 @@
 {{--
     „Przekaż dane do łowiska" (zadanie 067, makieta ekran 2) — co łowisko zobaczy (dane KONTA), wybór telefonu przy
     rozbieżności (ADR-024 pkt 5) i wymagane dokumenty łowiska (ADR-028). Zapis: `AnglerLinking::linkFromAccount()`.
-    Z rekordu łowiska strona pokazuje wyłącznie nazwę łowiska i — tylko przy rozbieżności — numer podany łowisku.
+    Z rekordu łowiska strona pokazuje wyłącznie nazwę łowiska. Przy rozbieżności telefonu mówi tylko, ŻE łowisko ma
+    inny numer — samego numeru nie pokazuje (R167); opcje: numer z konta albo numer, który ma łowisko (tylko dla niego).
     Bez zdania o cofaniu połączenia (R75 — cofanie należy do 069).
 --}}
 @extends('portal.layout', ['noCanonical' => true])

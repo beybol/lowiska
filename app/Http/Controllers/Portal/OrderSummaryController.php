@@ -6,6 +6,7 @@ use App\Enums\AnglerDataField;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\User;
+use App\Rules\PhoneNumber;
 use App\Services\AnglerDataSharing;
 use App\Services\AnglerPhotos;
 use App\Services\Orders\AnglerOrders;
@@ -77,7 +78,7 @@ class OrderSummaryController extends Controller
         $needsPhone = $this->checkout->needsPhone($user);
 
         $data = $request->validate(array_filter([
-            'phone' => $needsPhone ? ['required', 'string', 'max:30'] : null,
+            'phone' => $needsPhone ? ['required', 'string', 'max:30', new PhoneNumber] : null,
             'card_number' => in_array(AnglerDataField::CardNumber, $missing, true) ? ['required', 'string', 'max:'.AnglerDataSharing::CARD_NUMBER_MAX] : null,
             'photo' => in_array(AnglerDataField::Photo, $missing, true) ? ['required', ...AnglerPhotos::rules()] : null,
         ]), [

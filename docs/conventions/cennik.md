@@ -287,7 +287,7 @@ pakietu działają **same z siebie**. Odmowa ze spoiwa niesie zakres pakietu, wi
   (`ReservationFormQuote`). Kwoty w groszach — formatuje widok (portal `forVisitor`, panel `cents`).
   ⚠️ Warstwa oferty nie przejmuje prezentacji (granica ADR-015) — nie dokładaj linii rozbicia do `StayOffer`.
 - **Rozbicie NA DOBY dla wędkarza** (podsumowanie zamówienia, „Moje rezerwacje", konfigurator rezerwacji) składa
-  `AnglerAccount::priceLines()` z kształtu zamrożonych warunków. Konfigurator nie ma jeszcze warunków, więc buduje ten
+  `AnglerReservationView::priceLines()` z kształtu zamrożonych warunków. Konfigurator nie ma jeszcze warunków, więc buduje ten
   sam kształt z oferty przez publiczne `ReservationTermsSnapshot::breakdown()` i `services()` — nie pisz drugiego
   układania linii na potrzeby podglądu.
 - **Cena posiadacza z pozwoleniem kupowanym w tym samym zamówieniu** (zadanie 076): warstwa oferty dostaje `Holder`

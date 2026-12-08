@@ -10,7 +10,8 @@ use App\Models\FisheryAngler;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Dane dodatkowe wędkarza i ich udostępnianie łowiskom (zadanie 072) — JEDNO miejsce odpowiedzi na pytania
@@ -256,16 +257,36 @@ final class AnglerDataSharing
             : self::write($user, fn (AnglerProfile $profile) => $profile->update(['card_number' => $number]));
     }
 
-    /** Nowe zdjęcie w koncie (zmiana dozwolona zawsze, R28) — stary plik znika po zapisie. */
+    /**
+     * Nowe zdjęcie w koncie (zmiana dozwolona zawsze, R28) — stary plik znika po zapisie.
+     *
+     * Plik, którego nie da się przekodować (uszkodzony albo udający obraz), to błąd pola `photo`, nie błąd serwera —
+     * walidacja formularza sprawdza tylko typ i rozmiar. Gdy zapis w koncie się nie powiedzie, świeży plik znika.
+     *
+     * @throws ValidationException gdy pliku nie da się odczytać jako zdjęcia
+     */
     public static function savePhoto(User $user, UploadedFile $file): void
     {
-        $path = AnglerPhotos::store($file);
+        try {
+            $path = AnglerPhotos::store($file);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            throw ValidationException::withMessages(['photo' => __('This file can not be read as a photo. Choose another JPG, PNG or WebP file.')]);
+        }
+
         $previous = null;
 
-        self::write($user, function (AnglerProfile $profile) use ($path, &$previous): void {
-            $previous = $profile->photo_path;
-            $profile->update(['photo_path' => $path, 'photo_updated_at' => CarbonImmutable::now()]);
-        });
+        try {
+            self::write($user, function (AnglerProfile $profile) use ($path, &$previous): void {
+                $previous = $profile->photo_path;
+                $profile->update(['photo_path' => $path, 'photo_updated_at' => CarbonImmutable::now()]);
+            });
+        } catch (Throwable $exception) {
+            AnglerPhotos::delete($path);
+
+            throw $exception;
+        }
 
         AnglerPhotos::delete($previous);
     }
@@ -278,8 +299,12 @@ final class AnglerDataSharing
     public static function remove(User $user, AnglerDataField $field): array
     {
         $previous = null;
-        $blocking = DB::transaction(function () use ($user, $field, &$previous): array {
+        self::ensureProfile($user);
+
+        $blocking = WriteTransaction::run(function () use ($user, $field, &$previous): array {
             $profile = self::lockedProfile($user);
+            // Odczyt PO blokadzie musi widzieć udostępnienie zatwierdzone przez równoległe połączenie, które tę blokadę
+            // trzymało (`shareRequired()`) — stąd `WriteTransaction` (READ COMMITTED) i żaden odczyt przed blokadą.
             $blocking = self::blockingFisheries($user, $field);
 
             if ($blocking !== []) {
@@ -305,17 +330,26 @@ final class AnglerDataSharing
      */
     private static function write(User $user, callable $change): array
     {
-        DB::transaction(function () use ($user, $change): void {
+        self::ensureProfile($user);
+
+        WriteTransaction::run(function () use ($user, $change): void {
             $change(self::lockedProfile($user));
         });
 
         return [];
     }
 
-    private static function lockedProfile(User $user): AnglerProfile
+    /**
+     * Wiersz danych konta zakładany PRZED transakcją zapisu: w jej środku pierwszym zapytaniem ma być blokada wiersza,
+     * a nie odczyt, który ustaliłby migawkę sprzed oczekiwania na blokadę.
+     */
+    private static function ensureProfile(User $user): void
     {
         AnglerProfile::query()->firstOrCreate(['user_id' => $user->getKey()]);
+    }
 
+    private static function lockedProfile(User $user): AnglerProfile
+    {
         return AnglerProfile::query()->where('user_id', $user->getKey())->lockForUpdate()->firstOrFail();
     }
 }

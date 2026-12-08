@@ -38,7 +38,8 @@ class AccountLinkController extends Controller
             'angler' => $angler,
             'fishery' => $angler->fishery,
             'fisheryDocuments' => $this->consents->requiredFisheryDocuments($angler->fishery),
-            // Rozbieżny numer pokazujemy dopiero tutaj — właściciel zweryfikowanego adresu zdecydował się połączyć (makieta 067, ekran 2).
+            // Sam FAKT rozbieżności — numeru podanego łowisku ten ekran nie pokazuje (R167): wędkarz wybiera numer z konta
+            // albo „zostaw numer, który ma łowisko"; numer łowiska nie trafia też do profilu (`AnglerLinkAttempt`).
             'phoneConflict' => $this->linking->hasPhoneConflict($angler, $user),
             // Dane dodatkowe wymagane przez łowisko — połączenie je udostępnia (zadanie 072, R97).
             'requiredData' => AnglerDataSharing::linkPreview($user, $angler->fishery),

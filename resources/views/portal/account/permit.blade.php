@@ -66,7 +66,7 @@
                                 <a href="{{ \App\Services\PortalRoutes::accountUrl('reservation', null, $reservation->getKey()) }}" class="text-b600 hover:underline">
                                     {{ $reservation->fishery?->name }} · {{ $reservation->terms?->position_snapshot['name'] ?? $reservation->position?->name }} · {{ $reservation->stayLabel() }}
                                 </a>
-                                @include('portal.account.partials.tag', ['label' => \App\Services\AnglerAccount::statusLabel($reservation), 'tone' => \App\Services\AnglerAccount::statusTone($reservation)])
+                                @include('portal.account.partials.tag', ['label' => \App\Services\AnglerReservationView::statusLabel($reservation), 'tone' => \App\Services\AnglerReservationView::statusTone($reservation)])
                             </div>
                         @empty
                             <p class="mt-2 text-[14px] text-muted">{{ __('No reservations with this permit yet.') }}</p>

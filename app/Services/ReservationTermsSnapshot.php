@@ -103,7 +103,7 @@ final class ReservationTermsSnapshot
     /**
      * Rozbicie ceny w kształcie `reservation_terms.price_breakdown`. Publiczne dla podglądu PRZED zamówieniem
      * (konfigurator rezerwacji, zadanie 076): ekran pokazuje doby tą samą funkcją co „Moje rezerwacje" i podsumowanie
-     * (`AnglerAccount::priceLines()`), więc kształt ma jeden dom.
+     * (`AnglerReservationView::priceLines()`), więc kształt ma jeden dom.
      *
      * @return array<string, mixed>
      */

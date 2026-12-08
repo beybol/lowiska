@@ -96,6 +96,21 @@ class FisheryAngler extends Model
         return $email === '' ? null : $email;
     }
 
+    /**
+     * Same cyfry numeru telefonu — jedyne miejsce tej normalizacji: numery porównuje się po cyfrach, bo ten sam numer
+     * bywa zapisany z kierunkowym, spacjami i myślnikami.
+     */
+    public static function phoneDigits(?string $phone): string
+    {
+        return (string) preg_replace('/\D+/', '', (string) $phone);
+    }
+
+    /** Czy dwa zapisy to ten sam numer — konflikt telefonu przy połączeniu i „numer podany łowisku" w koncie. */
+    public static function samePhone(?string $first, ?string $second): bool
+    {
+        return self::phoneDigits($first) === self::phoneDigits($second);
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         // Bez pustych wpisów "updated" przy zmianie tokenu (047, H3) — tokeny nie są wypełnialne.
@@ -326,7 +341,7 @@ class FisheryAngler extends Model
     {
         $name = trim((string) preg_replace('/\s+/u', ' ', (string) $name));
         $name = mb_strlen($name) >= self::SIMILAR_NAME_MIN_LENGTH ? $name : null;
-        $digits = (string) preg_replace('/\D/', '', (string) $phone);
+        $digits = self::phoneDigits($phone);
         $digits = strlen($digits) >= self::SIMILAR_PHONE_DIGITS ? substr($digits, -self::SIMILAR_PHONE_DIGITS) : null;
 
         if ($name === null && $digits === null) {

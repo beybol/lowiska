@@ -27,6 +27,7 @@ use App\Models\Payment;
 use App\Models\PermitPurchase;
 use App\Models\User;
 use App\Services\AmountFormatter;
+use App\Services\Orders\OrderConfirmation;
 use App\Services\Orders\OrderPermitRequest;
 use App\Services\Permits\PermitOffer;
 use App\Services\Permits\PermitOfferCard;
@@ -510,6 +511,53 @@ test('a direct payment POST without accepting the fishery documents is refused; 
 
     $this->actingAs($angler)->get(orderPage077('summary', $next))->assertOk()->assertSee('name="consents['.$newer->id.']"', false);
     $this->actingAs($angler)->post(orderPage077('payment', $next))->assertSessionHasErrors('consents.'.$newer->id);
+});
+
+test('the order keeps the versions of the required documents only — the ones the account accepted', function () {
+    [$fishery] = OrderFixtures::shop();
+    $permit = OrderFixtures::permit($fishery);
+    $terms = fisheryTerms077($fishery);
+    // Dokument obowiązujący, ale niewymagany do zakupu: nikt go nie akceptuje, więc nie trafia do zamówienia.
+    $privacy = Document::factory()->create([
+        'fishery_id' => $fishery->id,
+        'type' => DocumentType::PrivacyPolicy,
+        'title' => 'Polityka prywatności łowiska',
+        'effective_from' => '2026-01-01',
+        'required_at_registration' => false,
+    ]);
+    $angler = OrderFixtures::angler();
+    $order = OrderFixtures::place($angler, $fishery, null, [$permit]);
+
+    $this->actingAs($angler)->get(orderPage077('summary', $order))->assertOk()
+        ->assertSee('name="consents['.$terms->id.']"', false)
+        ->assertDontSee('name="consents['.$privacy->id.']"', false);
+
+    payDemo077($angler, $order, [$terms->id => '1']);
+
+    $documents = $order->fresh()->documents;
+
+    expect($documents)->toHaveKey(DocumentType::Terms->value, $terms->id)
+        ->and($documents)->not->toHaveKey(DocumentType::PrivacyPolicy->value)
+        ->and(in_array($privacy->id, $documents, true))->toBeFalse()
+        ->and(ConsentEvent::query()->pluck('document_id')->all())->toBe([$terms->id]);
+
+    // Potwierdzenie zakupu (mail) wymienia wyłącznie dokument zaakceptowany.
+    expect(array_column(OrderConfirmation::documents($order->fresh(), 'pl'), 'title'))->toBe(['Regulamin łowiska']);
+});
+
+test('the phone number added on the summary must look like a phone number', function () {
+    [$fishery] = OrderFixtures::shop();
+    $permit = OrderFixtures::permit($fishery);
+    $angler = User::factory()->create(['phone' => null]);
+    $order = OrderFixtures::place($angler, $fishery, null, [$permit]);
+
+    foreach (['abc', '12', '+48 600 <script>'] as $phone) {
+        $this->actingAs($angler)->from(orderPage077('summary', $order))
+            ->post(orderPage077('details', $order), ['phone' => $phone])
+            ->assertSessionHasErrors('phone');
+    }
+
+    expect($angler->fresh()->phone)->toBeNull();
 });
 
 test('change the choice abandons the order and releases the held place at once', function () {

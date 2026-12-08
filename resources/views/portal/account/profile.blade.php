@@ -54,7 +54,7 @@
             <label class="flex flex-col gap-1">
                 <span class="font-semibold text-ink">{{ __('Account language') }}</span>
                 <select name="locale" class="{{ $input }}">
-                    @foreach (['pl' => 'Polski', 'en' => 'English'] as $code => $label)
+                    @foreach (\App\Services\PortalRoutes::LOCALE_NAMES as $code => $label)
                         <option value="{{ $code }}" @selected(old('locale', $user->locale ?? app()->getLocale()) === $code)>{{ $label }}</option>
                     @endforeach
                 </select>
@@ -154,7 +154,7 @@
             @else
                 <ul class="mt-3 flex flex-col divide-y divide-line2 text-[14.5px]">
                     @foreach ($anglers as $angler)
-                        @php($fisheryPhone = \App\Services\AnglerAccount::fisheryPhone($angler, $user))
+                        @php($fisheryPhone = \App\Services\AnglerReservationView::fisheryPhone($angler, $user))
                         <li class="flex flex-wrap items-baseline justify-between gap-2 py-2">
                             <span class="font-medium">{{ $angler->fishery?->name }}</span>
                             <span class="text-[13.5px] text-muted">

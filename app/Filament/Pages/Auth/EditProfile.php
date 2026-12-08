@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Auth;
 
 use App\Models\User;
+use App\Rules\PhoneNumber;
 use App\Services\PortalRoutes;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\Select;
@@ -36,10 +37,11 @@ class EditProfile extends BaseEditProfile
                 TextInput::make('phone')
                     ->label(__('Phone'))
                     ->tel()
-                    ->maxLength(30),
+                    ->maxLength(30)
+                    ->rules([new PhoneNumber]),
                 Select::make('locale')
                     ->label(__('Account language'))
-                    ->options(['pl' => 'Polski', 'en' => 'English'])
+                    ->options(PortalRoutes::LOCALE_NAMES)
                     ->in(PortalRoutes::LOCALES)
                     ->required()
                     ->selectablePlaceholder(false)

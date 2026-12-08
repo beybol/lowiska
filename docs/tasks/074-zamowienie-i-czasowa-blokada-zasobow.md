@@ -161,6 +161,12 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
 - **R198 — usunięcie konta nie usuwa zamówień (decyzja implementacyjna — do potwierdzenia):** `orders.user_id`
   zeruje się (`nullOnDelete`), zamówienie zostaje w historii admina; usunięcie łowiska usuwa jego zamówienia kaskadowo.
 
+Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
+
+- **R252 — utracona blokada pobytu to odmowa, nigdy rezerwacja bez kompletu dób (poprawka po przeglądzie — decyzja do potwierdzenia)** „Teraz” czyta się PO założeniu blokad wierszy (`OrderPlacement::write()`, `OrderLifecycle::beginPayment()`, `OrderFulfilment::fulfil()`). `StayHold::takeOver()` porównuje liczbę przejętych slotów z migawką — mniej to `OrderItemRefused` (zamówienie → `failed`). `beginPayment()` blokuje stanowisko przed przedłużeniem, a `StayHold::extend()` równe 0 przy zamówieniu z pobytem to `OrderProblem::HoldExpired`; egzemplarze usług nie dostają terminu, gdy slotów już nie ma.
+- **R253 — ponowne zamówienie blokuje stanowiska przed zwolnieniem poprzedniej blokady (poprawka po przeglądzie — decyzja do potwierdzenia)** `OrderLifecycle::closePendingOf()` blokuje jednym zapytaniem, rosnąco po id, stanowiska zamykanych zamówień i stanowisko nowego pobytu. Kolejność blokad: konto → zamówienia → stanowiska → rodzaje pozwoleń → zakupy pozwoleń.
+- **R254 — pozwolenia opiekuna i kandydaci pobytu blokowani z góry (poprawka po przeglądzie — decyzja do potwierdzenia)** Zamówienie z pozwoleniem „dla dziecka” blokuje w `OrderPlacement::lockResources()` jednym zapytaniem, rosnąco po id, pozwolenia-kandydatów pobytu i pozwolenia opiekuna uzasadniające zakup — zamiast udokumentowanego wyjątku od kolejności blokad.
+
 ## Powiązane ADR-y
 
 - [ADR-025 — Zajętość stanowiska jako sloty przedziałowe](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md)

@@ -51,12 +51,15 @@ final class StayConfigurator
         $companions = self::within($state->companions, 0, $maxPeople === null ? null : $maxPeople - $anglers);
         $person = $user === null ? null : OrderPlacement::relationOf($user, $fishery)?->organization_angler_id;
 
-        $owned = PermitEntitlements::resolve($person, $position, $first, $state->nights, now: $now);
+        // Własne zamówienie w toku nie zjada limitu pozwolenia w podglądzie — „Dalej" i tak je zamknie (074 R113).
+        $own = $user === null ? null : (int) $user->getKey();
+
+        $owned = PermitEntitlements::resolve($person, $position, $first, $state->nights, now: $now, excludingOrdersOfUserId: $own);
         $cards = self::lacksPermit($owned) ? PermitsForStay::for($position, $first, $state->nights, $user, $now) : [];
         $selected = self::selected($cards, $state->permit);
         $entitlement = $selected === null
             ? $owned
-            : PermitEntitlements::resolve($person, $position, $first, $state->nights, now: $now, purchasing: [$selected->permit]);
+            : PermitEntitlements::resolve($person, $position, $first, $state->nights, now: $now, purchasing: [$selected->permit], excludingOrdersOfUserId: $own);
 
         $offer = new StayOffer($position, holding: $entitlement->offerHolding(), heldPermitIds: $entitlement->heldPermitIds);
         $services = self::selectable($offer->services($first, $state->nights), $state->services);

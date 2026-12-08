@@ -128,6 +128,11 @@ Decyzje implementacyjne (08.12.2026) — do potwierdzenia przez autora:
 - **R243 — dwa nowe komponenty maili (decyzja implementacyjna — do potwierdzenia):** `x-mail.lines` (pozycje z kwotami
   i sumą) i `x-mail.link` (odnośnik w treści) — style tylko w komponentach (`integracje.md` §2).
 
+Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
+
+- **R260 — każdy mail zakupu osłonięty w całości i osobno (poprawka po przeglądzie — decyzja do potwierdzenia)** `OrderPaidMails::safely()` obejmuje wczytanie zamówienia oraz — osobno — cały mail do wędkarza i cały mail do łowiska (budowa treści, adres panelu, wysyłka). Błąd to `report()`: nie cofa realizacji, nie wraca wyjątkiem do obsługi płatności i nie wstrzymuje drugiego maila.
+- **R261 — kaskada z pozwolenia opiekuna nie obchodzi blokady zakupu online — pokryte testem (poprawka po przeglądzie — decyzja do potwierdzenia)** Bez zmiany kodu: anulacja, zwrot i rezygnacja wędkarza z pozwolenia opiekuna są odmawiane (`PermitSaleProblem::OnlineCancellation`), dopóki zależy od niego pozwolenie dziecka opłacone online (R238) — dopisany test.
+
 ## Powiązane ADR-y
 
 - [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)

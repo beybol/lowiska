@@ -23,6 +23,14 @@ final class PortalRoutes
 {
     public const LOCALES = ['pl', 'en'];
 
+    /**
+     * Nazwy języków do wyboru w formularzach (język konta, język dokumentu) — każda we własnym języku, więc lista
+     * nie zależy od języka interfejsu. Jedyny dom tych nazw; klucze muszą odpowiadać `LOCALES`.
+     *
+     * @var array<string, string>
+     */
+    public const LOCALE_NAMES = ['pl' => 'Polski', 'en' => 'English'];
+
     public const DEFAULT_LOCALE = 'pl';
 
     /** Middleware stron pod tokenem z maila i strony łączenia konta — odpowiedzi z danymi wędkarza bez cache. */

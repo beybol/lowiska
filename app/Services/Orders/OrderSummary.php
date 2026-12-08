@@ -7,7 +7,7 @@ use App\Models\Fishery;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ReservationTerms;
-use App\Services\AnglerAccount;
+use App\Services\AnglerReservationView;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -17,7 +17,7 @@ use Carbon\CarbonInterface;
  * wycenia i nie sprawdza — cena z zamówienia obowiązuje do płatności (073 R50).
  *
  * Pozycja rezerwacji niesie warunki w kształcie `reservation_terms` (`snapshot.terms`), więc rozbicie ceny liczy ta
- * sama funkcja co w „Moich rezerwacjach" (`AnglerAccount::priceLines()`); pozycja pozwolenia — to, co zwróciło
+ * sama funkcja co w „Moich rezerwacjach" (`AnglerReservationView::priceLines()`); pozycja pozwolenia — to, co zwróciło
  * `PermitSale::reserve()`. Nowy rodzaj pozycji = nowa gałąź w `line()` i `refundRule()`, bez zmian w widoku.
  */
 final class OrderSummary
@@ -165,7 +165,7 @@ final class OrderSummary
             return [];
         }
 
-        $price = AnglerAccount::priceLines((new ReservationTerms)->forceFill($terms));
+        $price = AnglerReservationView::priceLines((new ReservationTerms)->forceFill($terms));
         $details = [];
 
         foreach ($price['nights'] as $night) {

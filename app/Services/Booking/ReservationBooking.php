@@ -384,7 +384,8 @@ final class ReservationBooking
             'created_by' => $buyer?->getKey(),
         ]);
 
-        StayHold::transfer($item, $reservation);
+        // Odmowa (`OrderItemRefused`), gdy rezerwacja nie przejęła kompletu slotów z migawki — wycofuje całą realizację.
+        StayHold::takeOver($item, $reservation);
 
         $terms = (array) ($item->snapshot['terms'] ?? []);
 

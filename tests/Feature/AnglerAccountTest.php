@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AnglerLinkStatus;
+use App\Enums\BookingProblem;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\ConsentChannel;
@@ -15,9 +16,11 @@ use App\Mail\ReservationCancelledMail;
 use App\Mail\ReservationRequestMail;
 use App\Models\ConsentEvent;
 use App\Models\Reservation;
+use App\Models\ReservationTerms;
 use App\Models\User;
 use App\Services\AnglerDetails;
 use App\Services\AnglerLinking;
+use App\Services\AnglerReservationView;
 use App\Services\ConsentRegistry;
 use App\Services\NotificationPreferences;
 use App\Services\OrganizationProvisioner;
@@ -161,6 +164,106 @@ test('resigning from the account takes the same path as the mail link', function
     }
 
     expect($account->payment_status)->toBe($mail->payment_status);
+});
+
+test('resigning and confirming from the account re-check under the lock that the relation is still linked with this account', function () {
+    $user = angler066();
+    $other = angler066(['email' => 'inny@example.com']);
+    $reservation = linkedReservation066($user, overrides: ['confirmBy' => CarbonImmutable::now()->addDays(2)]);
+    $linking = app(AnglerLinking::class);
+
+    // Cudze konto — także wtedy, gdy kontroler by je przepuścił.
+    $foreign = $linking->resignFromAccount($reservation, $other, 'Nie moja');
+
+    expect($foreign->succeeded)->toBeFalse()
+        ->and($foreign->problem)->toBe(BookingProblem::NotActive)
+        ->and($linking->confirmFromAccount($reservation, $other))->toBeFalse();
+
+    // Relacja odłączona między wczytaniem strony a kliknięciem.
+    $reservation->angler->forceFill(['status' => AnglerLinkStatus::Unlinked, 'user_id' => null])->save();
+
+    $unlinked = $linking->resignFromAccount($reservation, $user);
+
+    expect($unlinked->succeeded)->toBeFalse()
+        ->and($unlinked->problem)->toBe(BookingProblem::NotActive)
+        ->and($linking->confirmFromAccount($reservation, $user))->toBeFalse();
+
+    $fresh = $reservation->fresh();
+
+    expect($fresh->status)->toBe(ReservationStatus::Pending)
+        ->and($fresh->confirmation_source)->toBeNull()
+        ->and($fresh->cancel_reason)->toBeNull()
+        ->and($fresh->slots()->count())->toBe(2);
+
+    // Ta sama relacja połączona ponownie z kontem — obie czynności działają.
+    $reservation->angler->forceFill(['status' => AnglerLinkStatus::Linked, 'user_id' => $user->id])->save();
+
+    expect($linking->confirmFromAccount($reservation, $user))->toBeTrue()
+        ->and($linking->resignFromAccount($reservation->fresh(), $user, 'Zmiana planów')->succeeded)->toBeTrue()
+        ->and($reservation->fresh()->status)->toBe(ReservationStatus::Cancelled);
+});
+
+test('the price lines list the reservation fee, the rates, the holder discount and the discount of every night', function () {
+    $terms = (new ReservationTerms)->forceFill([
+        'price_breakdown' => ['nights' => [
+            [
+                'night' => '2026-05-13',
+                'total_cents' => 9500,
+                'reservation_fee_cents' => 1000,
+                'items' => [
+                    ['label' => 'Wędkarz', 'people' => 2, 'amount_cents' => 14000],
+                    ['label' => 'Osoba towarzysząca', 'people' => 1, 'amount_cents' => 2000],
+                ],
+                'holder_discount_cents' => 7000,
+                'discount_cents' => -500,
+            ],
+            // Doba bez opłaty i bez zniżek — pozycje zerowe znikają.
+            ['night' => '2026-05-14', 'total_cents' => 7000, 'items' => [['label' => 'Wędkarz', 'amount_cents' => 7000]], 'holder_discount_cents' => 0],
+        ]],
+        'services' => [['name' => 'Łódka', 'quantity' => 2, 'amount_cents' => 6000]],
+        'total_cents' => 22500,
+        'agreed_total_cents' => null,
+    ]);
+
+    App::setLocale('pl');
+    $price = AnglerReservationView::priceLines($terms);
+
+    expect($price['nights'])->toHaveCount(2)
+        ->and($price['nights'][0]['total_cents'])->toBe(9500)
+        ->and($price['nights'][0]['lines'])->toBe([
+            ['label' => __('Reservation fee'), 'amount_cents' => 1000],
+            ['label' => 'Wędkarz × 2', 'amount_cents' => 14000],
+            ['label' => 'Osoba towarzysząca', 'amount_cents' => 2000],
+            ['label' => __('Permit holder'), 'amount_cents' => -7000],
+            ['label' => __('Discount'), 'amount_cents' => -500],
+        ])
+        ->and($price['nights'][1]['lines'])->toBe([['label' => 'Wędkarz', 'amount_cents' => 7000]])
+        ->and($price['services'])->toBe([['label' => 'Łódka × 2', 'amount_cents' => 6000]])
+        ->and($price['total_cents'])->toBe(22500)
+        ->and($price['agreed'])->toBeFalse()
+        ->and(AnglerReservationView::priceLines($terms->forceFill(['agreed_total_cents' => 20000]))['agreed'])->toBeTrue()
+        ->and(AnglerReservationView::priceLines(new ReservationTerms))->toBe(['nights' => [], 'services' => [], 'total_cents' => 0, 'agreed' => false]);
+});
+
+test('the position features read as words: option, yes/no, value with unit, list — and nothing for an empty one', function () {
+    $terms = (new ReservationTerms)->forceFill(['position_snapshot' => ['name' => 'Stanowisko 1', 'attributes' => [
+        ['name' => 'Dno', 'option' => 'muliste', 'value' => 3],
+        ['name' => 'Pomost', 'value' => true],
+        ['name' => 'Prąd', 'value' => false],
+        ['name' => 'Głębokość', 'value' => 3, 'unit' => 'm'],
+        ['name' => 'Metody', 'value' => ['spławik', 'grunt']],
+        ['name' => 'Opis', 'value' => 'zatoka'],
+        ['name' => 'Brak', 'value' => null],
+        ['name' => 'Pusta', 'value' => ''],
+    ]]]);
+
+    expect(AnglerReservationView::positionFeatures($terms))->toBe([
+        'Dno: muliste',
+        'Pomost',
+        'Głębokość: 3 m',
+        'Metody: spławik, grunt',
+        'Opis: zatoka',
+    ])->and(AnglerReservationView::positionFeatures(new ReservationTerms))->toBe([]);
 });
 
 test('the refund preview warns about no refund and the button disappears once the stay started', function () {

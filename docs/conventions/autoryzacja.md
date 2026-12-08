@@ -408,6 +408,8 @@ braku, bo pusty kod traktuje jako „brak oczekującego wyzwania".
 - **Konto łowiska zakłada** strona „Załóż konto łowiska" (`FisheryRegistrationController`, `FisheryAccountRegistration`
   — gość albo zalogowane konto wędkarza, które zachowuje relacje z łowiskami) albo administrator akcją „Nadaj dostęp
   do panelu łowiska" w `UserResource` (`update` na koncie). Obie drogi przez `OrganizationProvisioner::forOwner()`.
+  `FisheryAccountRegistration::grant()` blokuje wiersz konta i dopiero pod blokadą sprawdza, czy konto ma organizację
+  — dwa równoległe żądania nie zakładają dwóch organizacji ani dwóch kompletów zgód.
 
 - ⚠️ **Token prośby o powiązanie jest związany z adresem z chwili wysyłki** (`fishery_anglers.link_email`,
   zadanie 047 D2): link działa tylko, gdy adres relacji (efektywny) jest wciąż tym, na który poszedł mail.
@@ -431,8 +433,8 @@ Zadania źródłowe: 012, 028, 043, 047, 049, 055; security-review 2026-09-20.
 - **`DocumentTemplatePolicy`** odpowiada zasobowi szablonów w `/admin`. ⚠️ **Rola `owner` dostaje
   wyłącznie `view_any:document_template` i `view:document_template`** (lista przy nowej wersji
   i podgląd); tworzenie, edycja i usuwanie zostają przy administratorze.
-  ⚠️ `provisionRole()` ustawia uprawnienia tylko roli, której nie ma (§4 — „Rola nadawana przy
-  zakładaniu konta"), więc istniejącej roli `owner` dokłada je migracja przez
+  ⚠️ `provisionRole()` ustawia uprawnienia tylko roli, której nie ma (§4 — „Rola nadawana z członkostwem, uprawnienia
+  definiowane osobno"), więc istniejącej roli `owner` dokłada je migracja przez
   `OwnerRoleProvisioner::grantDocumentTemplateReading()` — bez ruszania pozostałych uprawnień.
   Kolejne uprawnienie dla istniejącej roli idzie tą samą drogą, nie przez `syncPermissions()`.
 - **`Document` nie ma polityki** — nie ma zasobu (§5). Stronę „Dokumenty" i każdą jej akcję

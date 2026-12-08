@@ -305,16 +305,22 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
   transakcji (`WriteTransaction`) — „To nie ja" i poprawka adresu nie przegrywają z równoległym potwierdzeniem (047, D2/D3).
 - **Konflikt telefonu** (konto ma inny numer niż podany łowisku): wybór „z profilu" / „nowy i zapisz w profilu" /
   „nowy tylko dla tego łowiska" (`phone_override`) — wyłącznie w kroku połączenia, po zalogowaniu. Profil bez
-  telefonu dostaje numer podany łowisku.
+  telefonu dostaje numer podany łowisku (`AnglerLinking::settlePhone()`). Porównanie numerów ma jeden dom —
+  `FisheryAngler::samePhone()` (same cyfry).
+  ⚠️ **Wyjątek — połączenie z poziomu konta, bez tokenu (`linkFromAccount()`, R167):** formularz ma tylko DWIE opcje
+  (`profile` / `fishery`), numeru podanego łowisku nie pokazuje, a profil bez telefonu go NIE dostaje
+  (`AnglerLinkAttempt::$adoptsFisheryPhone = false`) — numer wpisał operator, konto dowiodło wyłącznie adresu e-mail.
 - **Limity** (ADR-024 pkt 8): `MAX_PENDING_PER_EMAIL` oczekujących próśb na adres w całym portalu,
   `MAX_SENDS_PER_FISHERY_PER_DAY` wysyłek z łowiska na dobę i `MAX_SENDS_PER_EMAIL_PER_DAY` wysyłek na adres na dobę
   w całym portalu — wspólne dla maili o rezerwacjach i pozwoleniach, liczone przy każdej wysyłce
   (`AnglerLinking::recordSend()`), także powiadomienia bez prośby o powiązanie. Klucz limitu adresu to skrót adresu,
   nie adres. Przekroczenie: rekord powstaje, mail nie wychodzi, rekord → „Do kontaktu".
 - **Z „Mojego konta" (zadanie 066)** wędkarz rezygnuje **tą samą ścieżką co z maila** — `AnglerLinking::resign()`
-  (anulacja `angler`, zwrot z zamrożonej polityki, token zarządzania zerowany); konto pokazuje przed tym podgląd
-  procentu i kwoty zwrotu z `BookingRefund` (`AnglerAccount::refundPreview()`), przy 0% z ostrzeżeniem. Przycisk
-  tylko przed rozpoczęciem pobytu (`AnglerAccount::canResign()`). „Potwierdź" z konta (`confirmFromAccount()`)
+  (anulacja `angler`, zwrot z zamrożonej polityki, token zarządzania zerowany), ale wejściem jest
+  `AnglerLinking::resignFromAccount()`: pod blokadą relacji sprawdza ponownie, że jest `linked` z TYM kontem (inaczej
+  `BookingProblem::NotActive`) — kontroler nie woła `resign()` wprost; konto pokazuje przed tym podgląd
+  procentu i kwoty zwrotu z `BookingRefund` (`AnglerReservationView::refundPreview()`), przy 0% z ostrzeżeniem. Przycisk
+  tylko przed rozpoczęciem pobytu (`AnglerReservationView::canResign()`). „Potwierdź" z konta (`confirmFromAccount()`)
   potwierdza JEDNĄ oczekującą rezerwację (`confirmation_source = account`) po sprawdzeniu pod blokadą relacji, że
   jest wciąż `linked` z tym kontem. Zakres i widoki konta — [`strona-publiczna.md`](strona-publiczna.md) §11.
 - **Połączenie z poziomu konta, bez tokenu (zadanie 067, ADR-024 akt. 2026-12-08).** Reguła „co proponujemy kontu” ma jeden
@@ -336,7 +342,7 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
   połączenia. Ekran połączenia (049 w trybie „link” i 067) wymienia te pola wśród danych, które łowisko zobaczy
   (`portal.account.partials.required-data`, `AnglerDataSharing::linkPreview()`).
 - **Z rezerwacji opłaconej online wędkarz nie rezygnuje sam** (zadanie 076, wersja demonstracyjna): reguła ma jeden
-  dom — `Reservation::isOnlinePurchase()` w `AnglerAccount::canResign()` (brak przycisku w koncie) i na początku
+  dom — `Reservation::isOnlinePurchase()` w `AnglerReservationView::canResign()` (brak przycisku w koncie) i na początku
   `AnglerLinking::resign()` (odmowa `BookingProblem::OnlineResignation`, także dla linku z maila). Tekst odsyła do
   łowiska. Rezerwacja online powstaje wyłącznie przez `ReservationBooking::fulfil()`
   ([`zakup-online.md`](zakup-online.md) §4) — od razu potwierdzona, bez tokenu i bez maila z prośbą o potwierdzenie.

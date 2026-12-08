@@ -21,6 +21,7 @@ use App\Services\PortalRoutes;
 use App\Services\WriteTransaction;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * JEDYNA ścieżka zapisu pozwoleń wędkarzy (zadanie 062, ADR-033): wpis, potwierdzenie, anulacja i zwrot,
@@ -394,6 +395,10 @@ final class PermitSale
 
         if ($photoCopy !== null) {
             $copy['holder_photo_path'] = $photoCopy;
+            // Plik powstaje w trakcie transakcji (kopia musi istnieć, zanim pozwolenie ją wskaże — pozwolenie nigdy
+            // nie jest widoczne „bez zdjęcia"); gdy transakcja się wycofa (odmowa dalszej reguły, nieudana realizacja
+            // zamówienia), plik bez wiersza jest sprzątany.
+            DB::afterRollBack(fn () => AnglerPhotos::delete($photoCopy));
         }
 
         return $copy;

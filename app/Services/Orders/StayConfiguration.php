@@ -7,7 +7,7 @@ use App\Models\Fishery;
 use App\Models\PermitPurchase;
 use App\Models\Position;
 use App\Models\ReservationTerms;
-use App\Services\AnglerAccount;
+use App\Services\AnglerReservationView;
 use App\Services\Permits\PermitEntitlement;
 use App\Services\Permits\PermitOfferCard;
 use App\Services\ReservationTermsSnapshot;
@@ -57,10 +57,21 @@ final readonly class StayConfiguration
         return $this->entitlement->permit;
     }
 
-    /** Stanowisko wymaga pozwolenia, wędkarz go nie ma, a jest z czego wybrać — „Dalej" czeka na wybór (R38). */
+    /**
+     * Stanowisko wymaga pozwolenia, wędkarz go nie ma, a jest z czego wybrać — „Dalej" czeka na wybór (R38).
+     *
+     * ⚠️ Tylko odmowa, którą wybór USUNIE: nic nie jest wybrane albo wymóg stanowiska nadal niespełniony. Odmowa
+     * z limitu WYBRANEGO pozwolenia (pobyt dłuższy niż limit dób rodzaju) nie jest „wybierz pozwolenie" — to odmowa
+     * z nazwą rodzaju (`refusal()`); inaczej ekran prosiłby o wybór, który już został dokonany.
+     */
     public function needsPermitChoice(): bool
     {
-        return $this->entitlement->refusal !== null && $this->cards !== [];
+        return $this->cards !== []
+            && $this->entitlement->refusal !== null
+            && ($this->selected === null || in_array($this->entitlement->refusal, [
+                SaleUnavailabilityReason::PermitHoldersOnly,
+                SaleUnavailabilityReason::PermitNotCoveringStay,
+            ], true));
     }
 
     /**
@@ -111,7 +122,7 @@ final readonly class StayConfiguration
             return null;
         }
 
-        return AnglerAccount::priceLines((new ReservationTerms)->forceFill([
+        return AnglerReservationView::priceLines((new ReservationTerms)->forceFill([
             'price_breakdown' => ReservationTermsSnapshot::breakdown($breakdown),
             'services' => ReservationTermsSnapshot::services($this->quote),
             'total_cents' => $this->stayTotalCents() + $this->quote->totalInCents(),

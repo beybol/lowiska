@@ -163,6 +163,11 @@ Decyzje implementacyjne (08.12.2026) — do potwierdzenia przez autora:
   z pozwoleń w konfiguratorze daje wyłącznie relacja połączona z kontem (jak w `OrderPlacement::relationOf()`); gość
   i konto bez relacji widzą listę pozwoleń do kupienia.
 
+Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
+
+- **R257 — odmowa z limitu WYBRANEGO pozwolenia to komunikat z nazwą rodzaju, nie „wybierz pozwolenie” (poprawka po przeglądzie — decyzja do potwierdzenia)** `StayConfiguration::needsPermitChoice()` jest prawdą tylko wtedy, gdy wybór usunie odmowę: nic nie jest wybrane albo odmowa to `PermitHoldersOnly` / `PermitNotCoveringStay`. Pobyt dłuższy niż limit jedynego (zaznaczonego) rodzaju pokazuje odmowę limitu — na ekranie i po POST.
+- **R258 — limity pozwolenia liczą pobyty trzymane przez zamówienia w toku (poprawka po przeglądzie — decyzja do potwierdzenia)** `PermitLimits::count()` dolicza pozycje rezerwacji zamówień `holding()` z `snapshot.permit_purchase_id` tego pozwolenia — limit zajmuje blokada, nie dopiero opłacenie. Podgląd konfiguratora pomija zamówienia własnego konta (`excludingOrdersOfUserId`), bo „Dalej” i tak je zamknie (R113); wpis operatora i zapis zamówienia liczą wszystkie.
+
 ## Powiązane ADR-y
 
 - [ADR-024](../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md), [ADR-026](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md), [ADR-033](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)

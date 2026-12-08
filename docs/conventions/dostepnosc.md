@@ -429,7 +429,7 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   zapyta o zajętość. Reguły pobytu dla zamówienia sprawdza ta sama klasa: `ReservationBooking::hold()` (kroki 1–7
   wspólne z `write()` w `prepare()`), wołana wewnątrz transakcji `OrderPlacement`; czwarty argument niesie rodzaje
   pozwoleń kupowanych w tym samym zamówieniu (krok 4a liczy je jak posiadane). Opłacone zamówienie zapisuje
-  `ReservationBooking::fulfil()` — rezerwacja z migawki pozycji, sloty przejęte przez `StayHold::transfer()`, **bez
+  `ReservationBooking::fulfil()` — rezerwacja z migawki pozycji, sloty przejęte przez `StayHold::takeOver()`, **bez
   kroków 1–7 i bez wyceny** ([`zakup-online.md`](zakup-online.md) §4); woła ją wyłącznie realizator pozycji, wewnątrz
   transakcji `OrderFulfilment`. `unique(position_id, starts_at)` w bazie to
   siatka bezpieczeństwa, nie gwarancja — MySQL nie ma ograniczenia wykluczającego przedziały.

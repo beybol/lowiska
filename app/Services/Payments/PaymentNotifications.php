@@ -48,13 +48,30 @@ final class PaymentNotifications
             return new PaymentNotificationResult($payment, $applied);
         }
 
+        return new PaymentNotificationResult($payment, $applied, $this->settle($payment));
+    }
+
+    /**
+     * Domknięcie realizacji zamówienia, którego płatność jest JUŻ opłacona (awaria między zapisem płatności
+     * a realizacją) — bez powiadomienia operatora i bez zmiany stanu płatności; ta sama droga, którą idzie powtórzone
+     * powiadomienie. Woła `PaymentCheckout::begin()`, gdy wędkarz wraca do „Przejdź do płatności". Płatność w innym
+     * stanie niczego nie realizuje.
+     */
+    public function resume(Payment $payment): ?OrderOutcome
+    {
+        return $payment->status === PaymentState::Paid ? $this->settle($payment) : null;
+    }
+
+    /** Realizacja zamówienia opłaconej płatności (idempotentna) i zdarzenie `OrderPaid`, gdy właśnie się dokonała. */
+    private function settle(Payment $payment): OrderOutcome
+    {
         $fulfilment = $this->fulfilment->fulfil($payment->order()->firstOrFail());
 
         if (self::justFulfilled($fulfilment)) {
             event(new OrderPaid($fulfilment->order, $payment));
         }
 
-        return new PaymentNotificationResult($payment, $applied, $fulfilment);
+        return $fulfilment;
     }
 
     /**

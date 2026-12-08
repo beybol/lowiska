@@ -54,6 +54,9 @@ final class PermitEntitlements
      * @param  list<LongTermPermit>  $purchasing  „pozwolenia przyszłe" (zadanie 076, R145): RODZAJE kupowane w tym samym
      *                                            zamówieniu co pobyt. Podaje je wyłącznie ścieżka zakupu online
      *                                            (`ReservationBooking::hold()`) i podgląd konfiguratora
+     * @param  int|null  $excludingOrdersOfUserId  konto, którego zamówień w toku limity nie liczą — podaje je WYŁĄCZNIE
+     *                                             podgląd konfiguratora (nowe zamówienie zamknie poprzednie tego konta);
+     *                                             ścieżka zapisu liczy wszystkie trzymane pobyty (`PermitLimits`)
      */
     public static function resolve(
         ?int $personId,
@@ -63,6 +66,7 @@ final class PermitEntitlements
         ?int $excludingReservationId = null,
         ?CarbonInterface $now = null,
         array $purchasing = [],
+        ?int $excludingOrdersOfUserId = null,
     ): PermitEntitlement {
         [$from, $to] = self::stay($first, $nights);
         $candidates = self::candidates($personId, (int) $position->fishery_id, $from, $nights);
@@ -75,7 +79,7 @@ final class PermitEntitlements
             ...array_map(fn (LongTermPermit $kind): int => (int) $kind->getKey(), $boughtWhole),
         ]));
         $required = $position->requiredPermits()->pluck('long_term_permits.id')->map(fn ($id): int => (int) $id)->all();
-        $limits = new PermitLimits(PermitLimits::nightsPerMonth($from, $nights), $excludingReservationId, CarbonImmutable::instance($now ?? now()));
+        $limits = new PermitLimits(PermitLimits::nightsPerMonth($from, $nights), $excludingReservationId, CarbonImmutable::instance($now ?? now()), $excludingOrdersOfUserId);
 
         // Stanowisko bez wymogu: pozwolenie z wolnym limitem daje cenę posiadacza, bez niego — cena bez zniżki.
         if ($required === []) {

@@ -57,8 +57,9 @@ final class OrderFulfilment
             return OrderOutcome::refused(OrderProblem::NotAwaitingPayment, $locked);
         }
 
-        $now = CarbonImmutable::now();
         $permits = $this->lockResources($locked->items);
+        // Czas czytany PO blokadach: zapis czekający na wiersz stanowiska mógł w tym czasie doczekać terminu blokady.
+        $now = CarbonImmutable::now();
 
         if (! $locked->isHolding($now)) {
             $this->retake($locked, $permits, $now);

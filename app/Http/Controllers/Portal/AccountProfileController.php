@@ -6,6 +6,7 @@ use App\Enums\ConsentContext;
 use App\Enums\ConsentSender;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\PhoneNumber;
 use App\Services\AnglerAccount;
 use App\Services\ConsentRegistry;
 use App\Services\NotificationPreferences;
@@ -61,7 +62,7 @@ class AccountProfileController extends Controller
         $data = $request->validateWithBag('details', [
             'name' => ['required', 'string', 'max:255'],
             'surname' => ['required', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30', new PhoneNumber],
             'locale' => ['required', Rule::in(PortalRoutes::LOCALES)],
         ]);
 

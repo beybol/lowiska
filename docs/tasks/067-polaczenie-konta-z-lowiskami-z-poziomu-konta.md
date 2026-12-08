@@ -140,6 +140,18 @@ Rozstrzygnięcia z `/implement-task` (08.12.2026):
   każde wydanie tokenu prośby; samo powiadomienie o aktywnym pozwoleniu (bez prośby o potwierdzenie) go nie zeruje
   (decyzja implementacyjna — do potwierdzenia).
 
+Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
+
+- **R249 — połączenie z poziomu konta nie przenosi numeru podanego łowisku do profilu (poprawka po przeglądzie — decyzja do potwierdzenia)** Profil bez telefonu dostaje numer łowiska WYŁĄCZNIE na ścieżce z tokenem z maila. Na ścieżce z konta (`linkFromAccount()`, `AnglerLinkAttempt::$adoptsFisheryPhone = false`) numer wpisał operator, a konto dowiodło tylko adresu e-mail (spójnie z R167: formularz numeru nie pokazuje). Zapis `attach()` i `registerAndLink()` przez `WriteTransaction::run()`.
+
+Poprawki po przeglądzie dotyczące kodu zadań 065 i 066 (zadania zamrożone — wpisy przeniesione tutaj, 08.12.2026):
+
+- **R244 — podwójne „Załóż konto łowiska” szereguje się na wierszu konta (poprawka po przeglądzie — decyzja do potwierdzenia)** `FisheryAccountRegistration::grant()` blokuje wiersz konta i dopiero pod blokadą (po `forgetOrganizationIds()`) sprawdza członkostwo — drugie żądanie nie zapisuje drugiego kompletu zgód ani drugiej organizacji. `register()` i `grant()` otwierają transakcję przez `WriteTransaction::run()`.
+- **R245 — rezygnacja z konta ma własne wejście ze sprawdzeniem relacji pod blokadą (poprawka po przeglądzie — decyzja do potwierdzenia)** `AnglerLinking::resignFromAccount(Reservation, User)` blokuje relację i odmawia (`BookingProblem::NotActive`), gdy nie jest już `linked` z tym kontem; kontroler nie woła `resign()` wprost. Symetrycznie do `confirmFromAccount()`.
+- **R246 — nazwy języków konta to endonimy z jednej listy (poprawka po przeglądzie — decyzja do potwierdzenia)** `PortalRoutes::LOCALE_NAMES` („Polski”, „English”) — wspólna dla profilu portalu, profilu paneli i `PlatformDocumentResource`. Skutek uboczny: administrator widzi w zasobie dokumentów platformy „Polski / English” zamiast nazw tłumaczonych; klucze „Polish” / „English” usunięte z `lang/pl.json`.
+- **R247 — prezentacja rezerwacji w koncie wydzielona z `AnglerAccount` (poprawka po przeglądzie — decyzja do potwierdzenia)** Statyczne metody widoku (etykiety, podgląd zwrotu, `priceLines()`, `positionFeatures()`, dokumenty, telefon łowiska) żyją w `App\Services\AnglerReservationView`; `AnglerAccount` zostaje zakresem odczytu konta (`find*`, listy).
+- **R248 — telefon konta walidowany jedną regułą w każdym formularzu (poprawka po przeglądzie — decyzja do potwierdzenia)** `App\Rules\PhoneNumber` w profilu portalu, profilu paneli (`EditProfile`), na podsumowaniu zamówienia i w „Załóż konto łowiska”. Numery zapisane wcześniej nie są ruszane — reguła działa przy następnym zapisie pola.
+
 ## Powiązane ADR-y
 
 - [ADR-024](../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md) — do aktualizacji

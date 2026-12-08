@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AnglerLinkStatus;
 use App\Filament\Resources\FisheryResource;
 use App\Mail\AnglerLinkRejectedMail;
+use App\Models\Fishery;
 use App\Models\FisheryAngler;
 use App\Models\PermitPurchase;
 use App\Models\Reservation;
@@ -156,7 +157,10 @@ final class AnglerLinkProposals
         $angler->reservations()->active()->where('ends_at', '>', $now->utc()->format('Y-m-d H:i:s'))->get()
             ->each(fn (Reservation $reservation) => $this->booking->markNeedsContact($reservation));
 
-        $angler->permitPurchases()->live()->whereDate('valid_to', '>=', $now->toDateString())->get()
+        // „Dziś" w strefie łowiska relacji — ważność pozwolenia to daty lokalne łowiska, nie serwera.
+        $today = $now->setTimezone($angler->fishery?->timezoneName() ?? Fishery::DEFAULT_TIMEZONE)->toDateString();
+
+        $angler->permitPurchases()->live()->whereDate('valid_to', '>=', $today)->get()
             ->each(fn (PermitPurchase $purchase) => $this->permits->markNeedsContact($purchase));
     }
 

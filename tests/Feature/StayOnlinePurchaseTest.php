@@ -24,8 +24,8 @@ use App\Models\ReservationSlot;
 use App\Models\User;
 use App\Services\AdditionalServiceSync;
 use App\Services\AmountFormatter;
-use App\Services\AnglerAccount;
 use App\Services\AnglerLinking;
+use App\Services\AnglerReservationView;
 use App\Services\Orders\OrderPermitRequest;
 use App\Services\Orders\OrderPlacement;
 use App\Services\Orders\OrderRequest;
@@ -419,8 +419,8 @@ test('a reservation paid online can not be cancelled by the angler', function ()
     payDemo076($angler, OrderFixtures::place($angler, $fishery, OrderFixtures::stay($position)));
     $reservation = Reservation::query()->sole();
 
-    expect(AnglerAccount::canResign($reservation))->toBeFalse()
-        ->and(AnglerAccount::resignBlockedMessage($reservation))->toBe(BookingProblem::OnlineResignation->label())
+    expect(AnglerReservationView::canResign($reservation))->toBeFalse()
+        ->and(AnglerReservationView::resignBlockedMessage($reservation))->toBe(BookingProblem::OnlineResignation->label())
         ->and((new AnglerLinking)->resign($reservation)->problem)->toBe(BookingProblem::OnlineResignation);
 
     $page = PortalRoutes::accountUrl('reservation', 'pl', $reservation->id);
@@ -555,4 +555,71 @@ test('a permit bought in the same order counts as held: requirement, holder pric
         // Rodzaj niewymagany przez stanowisko wymogu nie spełnia.
         ->and($resolve(2, [$summer], '2026-06-10')->refusal)->toBe(SaleUnavailabilityReason::PermitHoldersOnly)
         ->and($resolve(3, [$annual])->refusal)->toBe(SaleUnavailabilityReason::PermitLimitReached);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Poprawki po przeglądzie: odmowa z limitu wybranego pozwolenia, limit liczony z blokadami zamówień
+// ---------------------------------------------------------------------------------------------------------------
+
+test('a stay longer than the limit of the only permit to buy is refused with the permit name, not with "choose a permit"', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    $angler = OrderFixtures::angler();
+    $annual = OrderFixtures::permit($fishery, ['max_nights_per_month' => 1]);
+    PositionPermitRequirement::sync($position, [$annual->id]);
+
+    $refusal = 'Limit rezerwacji pozwolenia „Roczne 2026” nie pozwala na ten pobyt.';
+
+    // Jedyne pasujące pozwolenie jest zaznaczone, a jego limit (1 doba w miesiącu) nie mieści 2 dób: wybór niczego
+    // nie zmieni, więc ekran mówi, DLACZEGO nie da się zarezerwować, zamiast prosić o wybór już dokonany.
+    $this->actingAs($angler)->get(stayUrl076($fishery, $position))
+        ->assertOk()
+        ->assertSee('data-stay-refusal', false)
+        ->assertSee($refusal)
+        ->assertDontSee('data-stay-needs-permit', false)
+        ->assertDontSee('data-stay-next', false);
+
+    $response = book076($angler, $fishery, $position, ['permit' => $annual->id]);
+
+    $response->assertRedirect(stayUrl076($fishery, $position, ['permit' => $annual->id]));
+    expect(session('order_notice'))->toContain($refusal)
+        ->and(Order::query()->count())->toBe(0);
+
+    // Pobyt mieszczący się w limicie przechodzi z tym samym pozwoleniem.
+    $this->actingAs($angler)->get(stayUrl076($fishery, $position, ['nights' => 1]))
+        ->assertOk()
+        ->assertSee('data-stay-next', false)
+        ->assertDontSee('data-stay-refusal', false);
+});
+
+test('a stay held by an online order counts in the limits of the permit until the hold ends', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    $angler = OrderFixtures::angler();
+    $annual = OrderFixtures::permit($fishery, ['max_active_reservations' => 1]);
+    PositionPermitRequirement::sync($position, [$annual->id]);
+
+    payDemo076($angler, OrderFixtures::place($angler, $fishery, null, [$annual]));
+    $purchase = PermitPurchase::query()->with('angler')->sole();
+    $person = (int) $purchase->angler->organization_angler_id;
+
+    // Zamówienie w toku: pobyt 13–15.05 na posiadanym pozwoleniu, jeszcze nieopłacony.
+    $order = OrderFixtures::place($angler, $fishery, OrderFixtures::stay($position));
+    $resolve = fn (?int $excluding = null) => PermitEntitlements::resolve($person, $position->fresh(), '2026-05-20', 2, excludingOrdersOfUserId: $excluding);
+
+    expect($order->items[0]->snapshot['permit_purchase_id'])->toBe($purchase->id)
+        ->and(Reservation::query()->count())->toBe(0)
+        // Wpis operatora (i każdy inny zapis) widzi limit „1 naraz" jako zajęty przez blokadę.
+        ->and($resolve()->refusal)->toBe(SaleUnavailabilityReason::PermitLimitReached)
+        ->and(ReservationFixtures::attempt($position, '2026-05-20', 2, ['angler' => $purchase->angler])->succeeded)->toBeFalse()
+        // Podgląd konfiguratora pomija zamówienia własnego konta — nowe zamówienie i tak zamknie poprzednie.
+        ->and($resolve((int) $angler->id)->refusal)->toBeNull()
+        ->and($resolve((int) $angler->id)->permit?->id)->toBe($purchase->id);
+
+    $this->actingAs($angler)->get(stayUrl076($fishery, $position, ['from' => '2026-05-20']))
+        ->assertOk()
+        ->assertSee('data-stay-next', false);
+
+    // Po terminie blokady zamówienie niczego nie zajmuje — także w limicie.
+    Date::setTestNow(CarbonImmutable::parse('2026-04-01 12:16', 'Europe/Warsaw'));
+
+    expect($resolve()->refusal)->toBeNull();
 });

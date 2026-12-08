@@ -164,6 +164,11 @@ Rozstrzygnięcia z `/implement-task` (08.12.2026):
 - **R189 — pliki zdjęć nie są sprzątane przy usunięciu konta** (wiersz danych znika kaskadowo) — okres przechowywania
   rozstrzygnie TODO-3 / zadanie 069. **(decyzja implementacyjna — do potwierdzenia)**
 
+Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
+
+- **R250 — plik, którego nie da się odczytać jako zdjęcia, to błąd pola, nie błąd serwera (poprawka po przeglądzie — decyzja do potwierdzenia)** `AnglerDataSharing::savePhoto()` zamienia błąd przetwarzania obrazu na `ValidationException` pola `photo` (z `report()`), a świeżo zapisany plik usuwa, gdy zapis profilu się nie uda. `remove()` i `write()` biegną przez `WriteTransaction::run()`; profil powstaje (`firstOrCreate`) przed transakcją.
+- **R251 — kopia zdjęcia posiadacza nie zostaje po wycofanej transakcji (poprawka po przeglądzie — decyzja do potwierdzenia)** `PermitSale::holderCopy()` rejestruje usunięcie kopii pliku przez `DB::afterRollBack()` — odmowa dalszej pozycji zamówienia albo błąd zapisu nie zostawia osieroconego pliku na dysku prywatnym.
+
 ## Powiązane ADR-y
 
 - [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)

@@ -188,6 +188,10 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   więc wspólnie dla całego zakresu łowisk. „Naraz" — oczekujące i potwierdzone, których pobyt się nie skończył; „doby
   w miesiącu" — doby oczekujących i potwierdzonych w miesiącu dnia rozpoczęcia doby. Zmieniana rezerwacja nie liczy się
   sama ze sobą. Progi czyta z RODZAJU (nie są zamrażane w zakupie).
+  ⚠️ **Liczą się też pobyty trzymane przez zamówienia online w toku** (`PermitLimits::heldStays()`: pozycje rezerwacji
+  zamówień `Order::holding()` z `snapshot.permit_purchase_id` tego pozwolenia) — zamówienie zajmuje limit od blokady,
+  nie dopiero od opłacenia. Podgląd w konfiguratorze portalu pomija zamówienia WŁASNEGO konta
+  (`excludingOrdersOfUserId`), bo nowe zamówienie i tak zamknie poprzednie; zapis zamówienia liczy już po tym zamknięciu.
   - stanowisko z wymogiem i wszystkie pasujące pozwolenia bez wolnego limitu → odmowa `PermitLimitReached`;
   - ⚠️ stanowisko bez wymogu i wyczerpany limit → rezerwacja **bez pozwolenia**, po cenie bez zniżki — nie odmowa
     (bez pozwolenia to stanowisko i tak wolno zarezerwować).
@@ -219,7 +223,8 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   więc zmiana albo usunięcie zdjęcia w koncie kopii nie rusza. Zapis w `PermitSale::write()` (`holderCopy()`): pola
   wymagane DZIŚ przez łowisko sprzedaży; numer — wartość z wpisu; zdjęcie — z konta, wyłącznie gdy łowisko sprzedaży
   je widzi (relacja `linked` i udostępnienie, `AnglerDataSharing::visibleValue()`). Pozwolenie dla dziecka — bez kopii
-  (R24).
+  (R24). Kopia pliku powstaje wewnątrz transakcji zapisu, więc `holderCopy()` rejestruje jej usunięcie na wypadek
+  wycofania (`DB::afterRollBack()`) — odmowa dalszej pozycji zamówienia nie zostawia osieroconego pliku.
 - **Zakup online** (zadanie 077): kopia powstaje przy REALIZACJI zamówienia, z danych konta — numer karty i zdjęcie,
   które łowisko sprzedaży widzi po połączeniu relacji i udostępnieniu pól wymaganych (`PurchaseRelation` →
   `AnglerDataSharing::shareRequired()`). Brak danych wymaganych blokuje płatność wcześniej, na podsumowaniu

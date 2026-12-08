@@ -7,7 +7,6 @@ use App\Enums\PlatformAudience;
 use App\Models\Document;
 use App\Models\Organization;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -39,7 +38,7 @@ final class FisheryAccountRegistration
      */
     public function register(array $data, iterable $documents, ?string $ipAddress = null): User
     {
-        return DB::transaction(function () use ($data, $documents, $ipAddress): User {
+        return WriteTransaction::run(function () use ($data, $documents, $ipAddress): User {
             $user = User::query()->create([
                 'name' => $data['name'],
                 'surname' => $data['surname'],
@@ -62,7 +61,13 @@ final class FisheryAccountRegistration
      */
     public function grant(User $user, iterable $documents, ?string $ipAddress = null): Organization
     {
-        return DB::transaction(function () use ($user, $documents, $ipAddress): Organization {
+        return WriteTransaction::run(function () use ($user, $documents, $ipAddress): Organization {
+            // Blokada wiersza konta PRZED sprawdzeniem członkostwa: podwójne „Załóż konto łowiska" (dwuklik, dwie karty)
+            // szereguje się tutaj, a drugie żądanie widzi organizację założoną przez pierwsze — bez drugiego kompletu
+            // zgód. Członkostwa zapamiętane na instancji sprzed blokady są nieaktualne.
+            User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+            $user->forgetOrganizationIds();
+
             if (! $user->hasOrganization()) {
                 $this->consents->recordDocuments($user, $documents, ConsentContext::FisheryRegistration, null, $ipAddress);
             }

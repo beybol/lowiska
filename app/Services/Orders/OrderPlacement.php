@@ -12,6 +12,7 @@ use App\Models\FisheryAngler;
 use App\Models\LongTermPermit;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PermitPurchase;
 use App\Models\Position;
 use App\Models\User;
 use App\Services\AnglerDetails;
@@ -19,6 +20,8 @@ use App\Services\Booking\BookingRefused;
 use App\Services\Booking\BookingRequest;
 use App\Services\Booking\PreparedBooking;
 use App\Services\Booking\ReservationBooking;
+use App\Services\Permits\PermitEntitlements;
+use App\Services\Permits\PermitGuardians;
 use App\Services\Permits\PermitSale;
 use App\Services\Permits\PermitSaleRefused;
 use App\Services\Permits\SameOrderPermits;
@@ -89,11 +92,13 @@ final class OrderPlacement
 
     private function write(OrderRequest $request): Order
     {
+        $user = User::query()->whereKey($request->user->getKey())->lockForUpdate()->firstOrFail();
+        // Czas czytany po blokadzie konta — termin blokady liczy się od chwili, gdy zamówienie naprawdę powstaje.
         $now = CarbonImmutable::now();
         $until = $now->addMinutes((int) config('orders.hold_minutes'));
-        $user = User::query()->whereKey($request->user->getKey())->lockForUpdate()->firstOrFail();
 
-        $this->lifecycle->closePendingOf($user, $now);
+        // Stanowisko nowego pobytu blokowane razem ze stanowiskami zamykanych zamówień, PRZED zwolnieniem ich slotów.
+        $this->lifecycle->closePendingOf($user, $now, $request->stay === null ? [] : [(int) $request->stay->position->getKey()]);
 
         $order = Order::query()->create([
             'number' => OrderNumber::unique($now),
@@ -106,7 +111,7 @@ final class OrderPlacement
         ]);
 
         $relation = self::relationOf($user, $request->fishery);
-        $kinds = $this->lockResources($request);
+        $kinds = $this->lockResources($request, $relation);
         $total = 0;
 
         if ($request->stay !== null) {
@@ -130,7 +135,7 @@ final class OrderPlacement
      *
      * @return Collection<int, LongTermPermit> rodzaje pozwoleń żądania, świeżo odczytane pod blokadą, kluczowane id
      */
-    private function lockResources(OrderRequest $request): Collection
+    private function lockResources(OrderRequest $request, ?FisheryAngler $relation): Collection
     {
         if ($request->stay !== null) {
             Position::query()->whereKey($request->stay->position->getKey())->lockForUpdate()->first();
@@ -138,9 +143,41 @@ final class OrderPlacement
 
         $ids = array_values(array_unique(array_map(fn (OrderPermitRequest $permit): int => (int) $permit->permit->getKey(), $request->permits)));
 
-        return $ids === []
+        $kinds = $ids === []
             ? new Collection
             : LongTermPermit::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+        $this->lockGuardianPermits($request, $relation, $kinds);
+
+        return $kinds;
+    }
+
+    /**
+     * Zamówienie z pozycją „dla dziecka": pozwolenia opiekuna blokuje się Z GÓRY, razem z pozwoleniami-kandydatami
+     * pobytu — jednym zapytaniem, rosnąco po id. Bez tego pobyt zablokowałby usługi, a dopiero potem
+     * `PermitSale::reserve()` sięgnęłoby po pozwolenia opiekuna — odwrotnie niż zapis rezerwacji tej samej osoby
+     * (pozwolenia-kandydaci → usługi), czyli zakleszczenie. Obie ścieżki blokują te wiersze ponownie, w tej samej
+     * transakcji. Zamówienie bez pozycji „dla dziecka" niczego tu nie blokuje — kandydatów blokuje `hold()`.
+     *
+     * @param  Collection<int, LongTermPermit>  $kinds
+     */
+    private function lockGuardianPermits(OrderRequest $request, ?FisheryAngler $relation, Collection $kinds): void
+    {
+        $person = $relation?->organization_angler_id;
+        $children = $kinds->filter(fn (LongTermPermit $kind): bool => (bool) $kind->is_for_child);
+
+        if ($person === null || $children->isEmpty()) {
+            return;
+        }
+
+        $fisheryId = (int) $request->fishery->getKey();
+        $ids = $request->stay === null ? [] : PermitEntitlements::candidateIds((int) $person, $fisheryId, $request->stay->startsOn, $request->stay->nights);
+
+        foreach ($children as $kind) {
+            $ids = [...$ids, ...PermitGuardians::justifying((int) $person, $fisheryId, $kind->valid_from, $kind->valid_to)->pluck('id')->all()];
+        }
+
+        PermitPurchase::query()->whereKey(array_unique($ids))->orderBy('id')->lockForUpdate()->get();
     }
 
     /**

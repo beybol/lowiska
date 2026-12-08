@@ -13,6 +13,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Szczegóły zamówienia — tylko do odczytu (zadanie 075): pozycje, płatności (operator, stan, znacznik „symulowana")
@@ -26,6 +27,12 @@ use Filament\Schemas\Schema;
 class ViewOrder extends ViewRecord
 {
     protected static string $resource = OrderResource::class;
+
+    /** Relacje ekranu ładowane raz — pozycje, płatności i zdarzenia każdej płatności czytane są wierszami. */
+    protected function resolveRecord(int|string $key): Model
+    {
+        return parent::resolveRecord($key)->loadMissing(['items', 'payments.events', 'fishery', 'user']);
+    }
 
     public function getTitle(): string
     {

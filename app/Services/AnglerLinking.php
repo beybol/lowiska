@@ -20,7 +20,6 @@ use App\Services\Booking\ReservationBooking;
 use App\Services\Permits\PermitSale;
 use Carbon\CarbonImmutable;
 use Closure;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -253,7 +252,7 @@ final class AnglerLinking
         return $account !== null
             && filled($account->phone)
             && filled($angler->given_phone)
-            && self::digits((string) $account->phone) !== self::digits((string) $angler->given_phone);
+            && ! FisheryAngler::samePhone($account->phone, $angler->given_phone);
     }
 
     /**
@@ -381,7 +380,7 @@ final class AnglerLinking
     ): ?FisheryAngler {
         return $this->attach(
             $angler,
-            new AnglerLinkAttempt($user, $fisheryDocuments, $phoneChoice, $ipAddress, 'linked_from_account', ConfirmationSource::Account),
+            new AnglerLinkAttempt($user, $fisheryDocuments, $phoneChoice, $ipAddress, 'linked_from_account', ConfirmationSource::Account, adoptsFisheryPhone: false),
             fn (FisheryAngler $locked): bool => AnglerLinkProposals::stillProposed($locked, $user),
         );
     }
@@ -416,9 +415,11 @@ final class AnglerLinking
     private function attach(FisheryAngler $angler, AnglerLinkAttempt $attempt, Closure $allowed): ?FisheryAngler
     {
         $user = $attempt->user;
-        $phoneChoice = $attempt->phoneChoice;
 
-        $linked = DB::transaction(function () use ($angler, $attempt, $allowed, $user, $phoneChoice): ?FisheryAngler {
+        // `WriteTransaction`, nie `DB::transaction()` (dostepnosc.md §6): połączenie blokuje wiersz relacji i w tej samej
+        // transakcji czyta to, co zapisały inne (osoba w organizacji, dane udostępniane łowisku). Wołane z realizacji
+        // zakupu (`linkFromPurchase()`) zagnieżdża się w jej transakcji i dziedziczy jej poziom izolacji.
+        $linked = WriteTransaction::run(function () use ($angler, $attempt, $allowed, $user): ?FisheryAngler {
             /** @var FisheryAngler $locked */
             $locked = FisheryAngler::query()->whereKey($angler->getKey())->lockForUpdate()->firstOrFail();
 
@@ -426,23 +427,11 @@ final class AnglerLinking
                 return null;
             }
 
-            $override = null;
-
-            if ($this->hasPhoneConflict($locked, $user)) {
-                if ($phoneChoice === 'save') {
-                    $user->forceFill(['phone' => $locked->given_phone])->save();
-                } elseif ($phoneChoice === 'fishery') {
-                    $override = $locked->given_phone;
-                }
-            } elseif (blank($user->phone) && filled($locked->given_phone)) {
-                $user->forceFill(['phone' => $locked->given_phone])->save();
-            }
-
             $locked->forceFill([
                 'user_id' => $user->getKey(),
                 'status' => AnglerLinkStatus::Linked,
                 'linked_at' => CarbonImmutable::now(),
-                'phone_override' => $override,
+                'phone_override' => $this->settlePhone($locked, $attempt),
                 'link_token_hash' => null,
                 'link_expires_at' => null,
                 'link_email' => null,
@@ -473,6 +462,34 @@ final class AnglerLinking
     }
 
     /**
+     * Rozstrzygnięcie telefonu przy połączeniu (ADR-024 pkt 5) — zwraca numer nadpisany dla TEGO łowiska albo `null`.
+     *
+     * - konflikt (konto i relacja mają różne numery): `save` zapisuje numer relacji w profilu, `fishery` zostawia go
+     *   wyłącznie temu łowisku (`phone_override`), `profile` — obowiązuje numer z profilu;
+     * - konto bez numeru, relacja z numerem: numer trafia do profilu TYLKO tam, gdzie wędkarz go widział i mógł
+     *   odrzucić (`AnglerLinkAttempt::$adoptsFisheryPhone` — link z maila). ⚠️ Wejście z konta (067) numeru podanego
+     *   łowisku nie pokazuje, więc go nie przejmuje: numer wpisany przez operatora nie staje się po cichu numerem konta.
+     */
+    private function settlePhone(FisheryAngler $locked, AnglerLinkAttempt $attempt): ?string
+    {
+        $user = $attempt->user;
+
+        if (! $this->hasPhoneConflict($locked, $user)) {
+            if ($attempt->adoptsFisheryPhone && blank($user->phone) && filled($locked->given_phone)) {
+                $user->forceFill(['phone' => $locked->given_phone])->save();
+            }
+
+            return null;
+        }
+
+        if ($attempt->phoneChoice === 'save' && $attempt->adoptsFisheryPhone) {
+            $user->forceFill(['phone' => $locked->given_phone])->save();
+        }
+
+        return $attempt->phoneChoice === 'fishery' ? $locked->given_phone : null;
+    }
+
+    /**
      * Założenie konta hasłem ze strony łączenia i od razu połączenie (049). Adres konta to adres z prośby —
      * NIGDY wartość z żądania; kliknięcie w link go zweryfikowało, więc konto ma `email_verified_at` bez
      * osobnego maila. Konto wędkarza nie dostaje roli. Akceptacje Fisherya zapisują się z kontekstem
@@ -490,7 +507,7 @@ final class AnglerLinking
         array $fisheryDocuments,
         ?string $ipAddress = null,
     ): ?User {
-        return DB::transaction(function () use ($angler, $tokenHash, $data, $platformDocuments, $fisheryDocuments, $ipAddress): ?User {
+        return WriteTransaction::run(function () use ($angler, $tokenHash, $data, $platformDocuments, $fisheryDocuments, $ipAddress): ?User {
             $locked = FisheryAngler::query()->whereKey($angler->getKey())->lockForUpdate()->firstOrFail();
             $email = self::linkEmail($locked);
 
@@ -534,6 +551,25 @@ final class AnglerLinking
         $reservation->forceFill(['manage_token_hash' => null])->save();
 
         return $outcome;
+    }
+
+    /**
+     * „Zrezygnuj" w „Moich rezerwacjach" (zadanie 066) — reguła i zapis jak z linku (`resign()`), ale relacja
+     * sprawdzona POD blokadą wiersza: wciąż `linked` z TYM kontem. Odłączenie albo cofnięcie dostępu równoległe
+     * z kliknięciem wygrywa — zakres odczytu konta (`AnglerAccount::find()`) sprawdził relację przed blokadą.
+     * Kolejność blokad jak w `confirmFromAccount()`: relacja → rezerwacja. Wzór: `PermitLinking::resignFromAccount()`.
+     */
+    public function resignFromAccount(Reservation $reservation, User $user, ?string $reason = null): BookingOutcome
+    {
+        return WriteTransaction::run(function () use ($reservation, $user, $reason): BookingOutcome {
+            $locked = FisheryAngler::query()->whereKey($reservation->fishery_angler_id)->lockForUpdate()->first();
+
+            if ($locked === null || $locked->status !== AnglerLinkStatus::Linked || (int) $locked->user_id !== (int) $user->getKey()) {
+                return BookingOutcome::problem(BookingProblem::NotActive);
+            }
+
+            return $this->resign($reservation, $reason);
+        });
     }
 
     /**
@@ -620,11 +656,6 @@ final class AnglerLinking
     public static function emailKey(string $email): string
     {
         return 'angler-link-requests:email:'.hash('sha256', $email);
-    }
-
-    private static function digits(string $phone): string
-    {
-        return (string) preg_replace('/\D+/', '', $phone);
     }
 
     private function log(FisheryAngler $angler, string $event): void

@@ -206,11 +206,13 @@ class PlatformDocumentResource extends Resource
     }
 
     /**
+     * Nazwy języków — z jedynej listy portalu (`PortalRoutes::LOCALE_NAMES`), tej samej co wybór języka konta.
+     *
      * @return array<string, string>
      */
     public static function localeOptions(): array
     {
-        return ['pl' => __('Polish'), 'en' => __('English')];
+        return PortalRoutes::LOCALE_NAMES;
     }
 
     public static function getModelLabel(): string

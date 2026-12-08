@@ -64,7 +64,7 @@ flowchart LR
 | Termin wygaśnięcia | `ReservationConfirmation::deadlineFor()` | ADR-024 pkt 7, akt. 2026-10-11 |
 | Wygaszanie | `reservations:expire` → `ReservationBooking::expire()` (co 5 min) | zadanie 045 |
 | Potwierdzenie | `ReservationBooking::confirm()` (`ConfirmationSource`); z konta — `AnglerLinking::confirmFromAccount()` | ADR-024, zadanie 066 M2 |
-| Rezygnacja wędkarza (mail i konto) | `AnglerLinking::resign()`; podgląd zwrotu `AnglerAccount::refundPreview()` | zadanie 066 R1 |
+| Rezygnacja wędkarza (mail i konto) | `AnglerLinking::resign()`; podgląd zwrotu `AnglerReservationView::refundPreview()` | zadanie 066 R1 |
 | Płatność potwierdza | `ReservationBooking::setPaymentStatus()` | ADR-024 akt. (047) |
 | Anulacja i zwrot | `ReservationBooking::cancel()` | ADR-026, ADR-027 pkt 5 |
 | Zmiana warunków | `ReservationBooking::rebook()` / `updateContact()` | ADR-026 pkt 3, zadanie 047 C2 |

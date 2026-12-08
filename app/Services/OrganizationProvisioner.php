@@ -43,7 +43,7 @@ final class OrganizationProvisioner
 
             $organization = Organization::query()->create();
             $organization->users()->attach($user->getKey(), ['role' => Organization::ROLE_OWNER]);
-            // ⚠️ Samo przypisanie roli — bez `syncPermissions()` (`autoryzacja.md` §6).
+            // ⚠️ Samo przypisanie roli — bez `syncPermissions()` (`autoryzacja.md` §4, „Rola nadawana z członkostwem, uprawnienia definiowane osobno").
             OwnerRoleProvisioner::addOwnerRole($user);
 
             return $organization;
