@@ -387,7 +387,7 @@ test('a fishery without permits books as before: no permit, no exception, the ne
 
     expect($reservation->permit_purchase_id)->toBeNull()
         ->and($reservation->terms->permit)->toBeNull()
-        ->and($reservation->terms->schema_version)->toBe(3)
+        ->and($reservation->terms->schema_version)->toBe(4)
         ->and($reservation->terms->stay_total_cents)->toBe(14000);
 });
 

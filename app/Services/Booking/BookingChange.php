@@ -4,6 +4,7 @@ namespace App\Services\Booking;
 
 use App\Models\Reservation;
 use App\Services\StayServicesQuote;
+use InvalidArgumentException;
 
 /**
  * Zmiana warunków istniejącej rezerwacji (ADR-026 pkt 3): zablokowana rezerwacja, jej pola kształtujące
@@ -21,6 +22,12 @@ final readonly class BookingChange
         public Reservation $reservation,
         public string $reason,
     ) {
+        // Zmiana warunków przelicza POBYT w dobach — dniówka i wejściówka nie mają tu jeszcze swojej ścieżki
+        // (zadanie 084); bez tej bramki zmiana zapisałaby dzień jako doby.
+        if ($reservation->isDay()) {
+            throw new InvalidArgumentException('The terms of a day reservation can not change through the stay write path.');
+        }
+
         $this->before = $reservation->only(self::TERMS_DRIVERS);
     }
 

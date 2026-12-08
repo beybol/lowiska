@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Enums\ReservationKind;
 use App\Enums\ReservationSource;
 use App\Enums\ServiceScope;
 use App\Models\AdditionalService;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Services\AnglerDetails;
 use App\Services\Booking\BookingOutcome;
 use App\Services\Booking\BookingRequest;
+use App\Services\Booking\DayBookingRequest;
 use App\Services\Booking\ReservationBooking;
 use LogicException;
 
@@ -97,5 +99,68 @@ final class ReservationFixtures
         $position->additionalServices()->attach($service->id, ['is_required' => $required]);
 
         return $service;
+    }
+
+    /**
+     * Łowisko jak `bookableFishery()`, sprzedające dniówki i wejściówki (zadanie 084): dzień 5:00–22:00, dniówka
+     * 50 zł za łowiącego + 20 zł za osobę towarzyszącą + 10 zł opłaty rezerwacyjnej, wejściówka 30 zł (towarzysząca 0 zł).
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array{0: Fishery, 1: Position, 2: User}
+     */
+    public static function dayFishery(array $attributes = []): array
+    {
+        return self::bookableFishery(array_merge([
+            'day_ticket_sale_enabled' => true,
+            'day_pass_sale_enabled' => true,
+            'day_sale_start_time' => '05:00:00',
+            'day_sale_end_time' => '22:00:00',
+            'day_ticket_angler_price' => 50,
+            'day_ticket_companion_price' => 20,
+            'day_ticket_reservation_fee' => 10,
+            'day_pass_angler_price' => 30,
+        ], $attributes));
+    }
+
+    /**
+     * Żądanie zapisu dnia — dniówka na stanowisku albo wejściówka (`$position === null`).
+     *
+     * @param  array<string, mixed>  $overrides  nazwane argumenty `DayBookingRequest`
+     */
+    public static function dayRequest(Fishery $fishery, ?Position $position, string $date, array $overrides = []): DayBookingRequest
+    {
+        return new DayBookingRequest(...array_merge([
+            'kind' => $position === null ? ReservationKind::DayPass : ReservationKind::DayTicket,
+            'fishery' => $fishery->fresh(),
+            'position' => $position?->fresh(),
+            'date' => $date,
+            'angler' => new AnglerDetails('Jan Kowalski', 'jan@example.com', '+48500100200'),
+            'source' => ReservationSource::Operator,
+            'actor' => $fishery->organization?->owner(),
+        ], $overrides));
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    public static function attemptDay(Fishery $fishery, ?Position $position, string $date, array $overrides = []): BookingOutcome
+    {
+        return (new ReservationBooking)->bookDay(self::dayRequest($fishery, $position, $date, $overrides));
+    }
+
+    /**
+     * Dniówka albo wejściówka, która MUSI się udać.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    public static function bookDay(Fishery $fishery, ?Position $position, string $date, array $overrides = []): Reservation
+    {
+        $outcome = self::attemptDay($fishery, $position, $date, $overrides);
+
+        if (! $outcome->succeeded || $outcome->reservation === null) {
+            throw new LogicException('Fixture day booking failed: '.$outcome->message());
+        }
+
+        return $outcome->reservation;
     }
 }

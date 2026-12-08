@@ -2014,5 +2014,13 @@
     "Day pass": "Wejściówka",
     "at a position": "na stanowisku",
     "reservation fee :price": "opłata rezerwacyjna :price",
-    "without a position — it does not guarantee a place": "bez stanowiska — nie gwarantuje miejsca"
+    "without a position — it does not guarantee a place": "bez stanowiska — nie gwarantuje miejsca",
+    ":day from :start until :end": ":day od :start do :end",
+    "Day tickets are not sold at this position": "Na tym stanowisku nie sprzedaje się dniówek",
+    "Permit holder — angler price waived": "Posiadacz pozwolenia — opłata za łowiącego zniesiona",
+    "Permit holder — no charges": "Posiadacz pozwolenia — bez opłat",
+    "The fishery has no day hours defined": "Łowisko nie ma określonych godzin dnia",
+    "The sale for that day is already closed": "Sprzedaż na ten dzień jest już zamknięta",
+    "This fishery does not sell this kind of day reservation": "To łowisko nie sprzedaje tego rodzaju rezerwacji dziennej",
+    "This fishery has no price for that day": "To łowisko nie ma ceny na ten dzień"
 }

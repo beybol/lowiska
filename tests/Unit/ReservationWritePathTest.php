@@ -9,7 +9,7 @@ use Symfony\Component\Finder\Finder;
  * wyłącznie `ReservationBooking`, a blokady zamówień zakupu online — `StayHold` (ADR-036). Zapis gdzie indziej ominąłby blokadę wiersza stanowiska i ponowne
  * sprawdzenie dostępności — a działałby, więc żaden test funkcjonalny by tego nie zauważył.
  */
-test('only ReservationBooking and StayHold write slots, service items and terms', function () {
+test('only ReservationBooking, its day writer and StayHold write slots, service items and terms', function () {
     $patterns = [
         '/(ReservationSlot|ReservationServiceItem|ReservationTerms)::(query\(\)\s*->\s*)?(create|insert|update|delete|upsert|forceCreate|updateOrCreate|firstOrCreate)\b/',
         '/->\s*(slots|serviceItems|terms|reservationSlots)\(\)\s*->\s*(create|createMany|insert|update|delete|updateOrCreate|firstOrCreate|save)\b/',
@@ -21,7 +21,9 @@ test('only ReservationBooking and StayHold write slots, service items and terms'
     foreach ((new Finder)->files()->in(dirname(__DIR__, 2).'/app')->name('*.php') as $file) {
         // `StayHold` pisze wyłącznie BLOKADY zamówień (wiersze z `order_item_id`, ADR-036) — po krokach 1–7
         // `ReservationBooking::hold()`, pod tą samą blokadą wiersza stanowiska.
-        if (in_array($file->getFilename(), ['ReservationBooking.php', 'StayHold.php'], true)) {
+        // `DayBooking` to zapis dnia wydzielony z `ReservationBooking` (zadanie 084) — woła go wyłącznie `bookDay()`
+        // i `holdDay()`, w transakcji i z obsługą odmowy `ReservationBooking`.
+        if (in_array($file->getFilename(), ['ReservationBooking.php', 'StayHold.php', 'DayBooking.php'], true)) {
             continue;
         }
 

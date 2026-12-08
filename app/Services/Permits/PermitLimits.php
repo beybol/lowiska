@@ -3,6 +3,7 @@
 namespace App\Services\Permits;
 
 use App\Enums\OrderItemKind;
+use App\Enums\ReservationKind;
 use App\Models\LongTermPermit;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -169,8 +170,10 @@ final class PermitLimits
             return null;
         }
 
+        // Wyłącznie pobyty w dobach — dniówki i wejściówki nie zużywają limitów pozwolenia (084-R9, ustalenie 25).
         $reservations = Reservation::query()
             ->active()
+            ->where('kind', ReservationKind::Stay->value)
             ->where('permit_purchase_id', $purchase->getKey())
             ->when($this->excludingReservationId !== null, fn ($query) => $query->whereKeyNot($this->excludingReservationId))
             ->get(['id', 'ends_at', 'first_night_on', 'nights']);

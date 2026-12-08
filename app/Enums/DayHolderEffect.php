@@ -17,7 +17,7 @@ enum DayHolderEffect: string
     /** Znika cena łowiącego; zostaje opłata rezerwacyjna dniówki (i cena osoby towarzyszącej). */
     case ReservationFeeOnly = 'reservation_fee_only';
 
-    /** Posiadacz nie płaci za dzień nic wynikającego z ustawień łowiska. */
+    /** Posiadacz nie płaci za dzień nic: znika jego stawka łowiącego i opłata rezerwacyjna (pozostałe osoby płacą). */
     case Waived = 'waived';
 
     public function label(): string
@@ -26,6 +26,20 @@ enum DayHolderEffect: string
             self::None => __('None — the holder pays the full price'),
             self::ReservationFeeOnly => __('Only the reservation fee'),
             self::Waived => __('No charges'),
+        };
+    }
+
+    /**
+     * Jak duża jest ulga — wyższa liczba to tańszy dzień dla posiadacza, przy KAŻDYCH kwotach łowiska (zawsze
+     * „bez opłat" ≤ „tylko opłata" ≤ „brak"). Porządek dla wyboru najkorzystniejszego pozwolenia (084-R6,
+     * `MostFavourablePermit`), żeby wybór nie zależał od bieżących stawek.
+     */
+    public function benefit(): int
+    {
+        return match ($this) {
+            self::None => 0,
+            self::ReservationFeeOnly => 1,
+            self::Waived => 2,
         };
     }
 

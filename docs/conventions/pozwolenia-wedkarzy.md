@@ -185,7 +185,8 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 - **Dobór:** pierwsze z wolnym limitem, przy równych — wcześniejszy koniec ważności (potem starsze). Ręcznego wyboru
   nie ma; formularz pokazuje wynik reguły i limit pozostały po rezerwacji.
 - **Limity rodzaju** (`PermitLimits`) liczą się po rezerwacjach zapisanych na pozwoleniu (`reservations.permit_purchase_id`),
-  więc wspólnie dla całego zakresu łowisk. „Naraz" — oczekujące i potwierdzone, których pobyt się nie skończył; „doby
+  więc wspólnie dla całego zakresu łowisk — **wyłącznie pobytów w dobach** (`kind = stay`; dniówki i wejściówki limitów
+  nie zużywają, 084-R9). „Naraz" — oczekujące i potwierdzone, których pobyt się nie skończył; „doby
   w miesiącu" — doby oczekujących i potwierdzonych w miesiącu dnia rozpoczęcia doby. Zmieniana rezerwacja nie liczy się
   sama ze sobą. Progi czyta z RODZAJU (nie są zamrażane w zakupie).
   ⚠️ **Liczą się też pobyty trzymane przez zamówienia online w toku** (`PermitLimits::heldStays()`: pozycje rezerwacji
@@ -213,6 +214,10 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   sezon; `SCHEMA_VERSION` 3). Zmiana warunków bez zmiany ceny (`BookingChange::keepsPrice()`) zachowuje pozwolenie,
   status posiadacza i wyjątki `Permit` razem z ceną, którą wyznaczyło — bez ponownego doboru, także gdy pozwolenie
   anulowano po rezerwacji albo wędkarz kupił pozwolenie później.
+- **Pozwolenie w DNIU (dniówka, wejściówka — zadanie 084)** ustala `PermitEntitlements::forDay()`: te same kandydaty,
+  ważne w tym dniu; wymóg stanowiska tylko przy dniówce; spośród pasujących — **najkorzystniejsze dla wędkarza**
+  (`MostFavourablePermit`, jedyny dom tej reguły), bez limitów i bez blokady wierszy. Szczegóły:
+  [`dniowki.md`](dniowki.md) §4.
 - **Panel:** pasek kalendarza ma ikonę posiadacza (`ReservationCalendarBar::permitLabel()`), lista rezerwacji — filtr
   „Posiadacz pozwolenia", szczegóły — wiersz „Pozwolenie", rozbicie ceny — nazwę pozwolenia przy zniżce.
 

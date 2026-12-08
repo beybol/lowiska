@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\DayHolderEffect;
 use App\Enums\HolderPriceMode;
 use App\Enums\ParticipantRole;
 use App\Enums\PriceRuleKind;
@@ -90,9 +91,47 @@ final readonly class StayPriceExplanation
         );
     }
 
+    /**
+     * Rozbicie ceny DNIA — dniówki albo wejściówki (zadanie 084): opłata rezerwacyjna, łowiący × osoby, osoba
+     * towarzysząca (tylko płatna) i ulga posiadacza pozwolenia (kwota ujemna). Bez dób i bez obniżki przedsprzedażowej.
+     * Te same nazwy składników co pobyt (`componentLabel()`), więc ekran obsługuje oba jednym kodem.
+     *
+     * @param  string|null  $permitName  nazwa pozwolenia, z którego idzie ulga — dopisek linii
+     */
+    public static function ofDay(DayPriceBreakdown $breakdown, ?string $permitName = null): self
+    {
+        $lines = [];
+
+        if ($breakdown->reservationFeeInCents > 0) {
+            $lines[] = ['label' => __('Reservation fee'), 'cents' => $breakdown->reservationFeeInCents];
+        }
+
+        $lines[] = ['label' => self::people(self::componentLabel(ParticipantRole::Angler, PriceRuleKind::Rate), $breakdown->anglers), 'cents' => $breakdown->anglersInCents()];
+
+        if ($breakdown->companionsInCents() > 0) {
+            $lines[] = ['label' => self::people(self::componentLabel(ParticipantRole::Companion, PriceRuleKind::Rate), $breakdown->companions), 'cents' => $breakdown->companionsInCents()];
+        }
+
+        if ($breakdown->holderDiscountInCents > 0) {
+            $lines[] = ['label' => self::dayHolderLabel($breakdown->holderEffect, $permitName), 'cents' => -$breakdown->holderDiscountInCents];
+        }
+
+        return new self($lines, 0, $breakdown->totalInCents(), [], 0);
+    }
+
     public function totalInCents(): int
     {
         return $this->stayTotalInCents + $this->servicesTotalInCents;
+    }
+
+    /** „Posiadacz pozwolenia — bez opłat" albo „… cena łowiącego zniesiona" (dzień, zadanie 084), z nazwą pozwolenia. */
+    public static function dayHolderLabel(?DayHolderEffect $effect, ?string $permitName = null): string
+    {
+        $label = $effect === DayHolderEffect::Waived
+            ? __('Permit holder — no charges')
+            : __('Permit holder — angler price waived');
+
+        return $label.(filled($permitName) ? ' ('.$permitName.')' : '');
     }
 
     /** Nazwa pozycji pobytu: dopłata pod nazwą z cennika, stawka pod rolą uczestnika („Łowiący", „Osoba towarzysząca"). */
@@ -148,6 +187,11 @@ final readonly class StayPriceExplanation
         }
 
         return [['label' => self::holderLabel($breakdown->holderMode, $permitName), 'cents' => -$cents]];
+    }
+
+    private static function people(string $label, int $people): string
+    {
+        return $label.($people > 1 ? ' × '.$people : '');
     }
 
     private static function nights(int $count): string

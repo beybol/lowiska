@@ -117,6 +117,43 @@ final class PermitEntitlements
     }
 
     /**
+     * Co pozwolenia dają w JEDNYM DNIU — dniówka albo wejściówka (zadanie 084, 084-R6, R7).
+     *
+     * - kandydaci: te same co dla doby (`candidates()` — aktywne, nie „dla dziecka", obejmujące łowisko), ważne w tym dniu
+     *   (dzień rozpoczęcia doby = data dnia, ta sama reguła sezonu);
+     * - dniówka na stanowisku z wymogiem (058, ustalenie 24): wyłącznie wymagane rodzaje; brak — odmowa `PermitHoldersOnly`;
+     * - wejściówka (`$position === null`) — bez wymogu stanowiska (R7);
+     * - spośród pasujących — NAJKORZYSTNIEJSZE dla wędkarza (`MostFavourablePermit`, R6), nie „pierwsze z wolnym limitem":
+     *   dni nie zużywają limitów rodzaju (R9), więc wybór niczego wędkarzowi nie zabiera;
+     * - rodzaj kupowany w tym samym zamówieniu (076) — dopiero, gdy żadne posiadane nie pasuje.
+     *
+     * ⚠️ Bez blokady wierszy pozwoleń: bez limitów nie ma czego liczyć pod blokadą (inaczej niż `resolve()`).
+     *
+     * @param  list<LongTermPermit>  $purchasing  rodzaje kupowane w tym samym zamówieniu (zakup online dnia, 086)
+     */
+    public static function forDay(?int $personId, int $fisheryId, CarbonInterface|string $date, ?Position $position = null, array $purchasing = []): DayPermitEntitlement
+    {
+        [$day] = self::stay($date, 1);
+        $candidates = self::candidates($personId, $fisheryId, $day, 1);
+        $bought = self::purchased($purchasing, $day, $day);
+        $required = $position === null ? [] : $position->requiredPermits()->pluck('long_term_permits.id')->map(fn ($id): int => (int) $id)->all();
+
+        if ($required !== []) {
+            $candidates = $candidates->filter(fn (PermitPurchase $purchase): bool => in_array((int) $purchase->long_term_permit_id, $required, true));
+            $bought = array_filter($bought, fn (LongTermPermit $kind): bool => in_array((int) $kind->getKey(), $required, true));
+        }
+
+        $permit = MostFavourablePermit::forDay($candidates);
+        $future = $permit === null ? MostFavourablePermit::kindForDay($bought) : null;
+
+        return new DayPermitEntitlement(
+            permit: $permit,
+            future: $future,
+            refusal: $required !== [] && $permit === null && $future === null ? SaleUnavailabilityReason::PermitHoldersOnly : null,
+        );
+    }
+
+    /**
      * Wynik dla stanowiska z wymogiem spełnianym przez pozwolenie kupowane w tym samym zamówieniu: pierwsze, którego
      * limity rodzaju mieszczą pobyt (nowe pozwolenie nie ma jeszcze żadnej rezerwacji); żadne się nie mieści — odmowa
      * z limitu. `null` — zamówienie nie niesie pozwolenia spełniającego wymóg.

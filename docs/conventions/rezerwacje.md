@@ -69,6 +69,12 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063, 067. Decyzje: 
   rezerwacji są zamrożone, a cena przelicza się tylko przy zmianie tego, co ją kształtuje. Kontakt zmienia się
   w tej samej transakcji co termin; adres zajęty przez inną relację łowiska to komunikat (`EmailTaken`).
   Pusta notatka czyści notatkę.
+- **Typy rezerwacji (zadanie 084):** pobyt w dobach, dniówka i wejściówka — jeden model, kolumna `kind`
+  (`ReservationKind`); wejściówka nie ma stanowiska (`position_id` = `null`). Ekrany i maile czytające rezerwację znoszą
+  oba typy dnia — pilnuje tego dymny test `DayReservationViewsSmokeTest` (lista, „Do kontaktu", szczegóły, kalendarz,
+  „Moje rezerwacje", maile); termin dnia opisuje `Reservation::stayLabel()` / `StayDescription` („pt 11.12.2026 od 5:00
+  do 22:00 · Dniówka"). Zapis, oferta i licznik wejściówek (`DayPassCounter`) — [`dniowki.md`](dniowki.md).
+  ⚠️ Zmiana warunków dniówki i wejściówki nie ma jeszcze ścieżki: `rebook()` odrzuca rezerwację dnia (`BookingChange`).
 - **Zamrożone warunki w wersji schematu 2** (`ReservationTerms::SCHEMA_VERSION`, zadanie 060): rozbicie ceny niesie
   opłatę rezerwacyjną i zniżkę posiadacza pozwolenia — per doba (`reservation_fee_cents`, `holder_discount_cents`)
   i dla pobytu (plus `holder_price_mode`, `null` = wycena bez pozwolenia). Rezerwacje w wersji 1 tych kluczy nie mają

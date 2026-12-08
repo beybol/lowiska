@@ -16,7 +16,7 @@ use Carbon\CarbonImmutable;
  * dobę, rolę i obsadę, dla których zabrakło stawki. Sam powód bez wskazania jest bezużyteczny
  * przy pobycie wielodobowym i wieloosobowym: operator nie wie, którą regułę dopisać.
  */
-final readonly class StayOfferVerdict
+final readonly class StayOfferVerdict implements SaleOfferVerdict
 {
     private function __construct(
         public bool $available,
@@ -43,6 +43,26 @@ final readonly class StayOfferVerdict
     public static function permitHoldersOnly(): self
     {
         return new self(false, null, SaleUnavailabilityReason::PermitHoldersOnly);
+    }
+
+    public function isAvailable(): bool
+    {
+        return $this->available;
+    }
+
+    public function refusalReason(): ?SaleUnavailabilityReason
+    {
+        return $this->reason;
+    }
+
+    public function totalInCents(): ?int
+    {
+        return $this->available ? $this->breakdown?->totalInCents() : null;
+    }
+
+    public function priceExplanation(?string $permitName = null): ?StayPriceExplanation
+    {
+        return $this->available && $this->breakdown !== null ? StayPriceExplanation::of($this->breakdown, permitName: $permitName) : null;
     }
 
     /** Pobyt sprzedawalny, ale bez ceny — jedyna odmowa, którą może zastąpić cena uzgodniona. */

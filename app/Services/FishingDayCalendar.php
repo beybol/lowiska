@@ -115,6 +115,51 @@ final class FishingDayCalendar
             return FishingDayAvailability::refused(SaleUnavailabilityReason::FishingDayNotConfigured);
         }
 
+        return $this->salePeriodVerdict($day);
+    }
+
+    /**
+     * Dzień łowiska (zadanie 084) — przedział godzin dnia sprzedaży w danej dacie, w strefie łowiska — albo `null`, gdy
+     * łowisko nie ma godzin dnia. Jedyne miejsce, które składa godziny dnia z datą (`dostepnosc.md` §1).
+     */
+    public function daySaleWindowOn(CarbonInterface|string $date): ?DaySaleWindow
+    {
+        if (blank($this->fishery->day_sale_start_time) || blank($this->fishery->day_sale_end_time)) {
+            return null;
+        }
+
+        $on = CarbonImmutable::parse($date instanceof CarbonInterface ? $date->format('Y-m-d') : $date, $this->fishery->timezoneName())->startOfDay();
+
+        return new DaySaleWindow(
+            date: $on,
+            startsAt: $this->atTime($on, (string) $this->fishery->day_sale_start_time),
+            endsAt: $this->atTime($on, (string) $this->fishery->day_sale_end_time),
+        );
+    }
+
+    /**
+     * Godzina graniczna zakupu na dzień bieżący jako chwila w dacie dnia (082 R301) — `null`, gdy łowisko jej nie ustawiło
+     * (zakup na dziś do końca dnia).
+     */
+    public function daySaleCutoffOn(DaySaleWindow $day): ?CarbonImmutable
+    {
+        return blank($this->fishery->day_sale_cutoff_time) ? null : $this->atTime($day->date, (string) $this->fishery->day_sale_cutoff_time);
+    }
+
+    /**
+     * Czy dzień leży w okresie sprzedaży (zadanie 084, ustalenie 27: dni sprzedają się w TYCH SAMYCH okresach co doby).
+     * Ta sama reguła zawierania i te same powody odmowy co dla doby — jedna implementacja (`salePeriodVerdict()`).
+     */
+    public function daySaleAvailability(DaySaleWindow $day): FishingDayAvailability
+    {
+        return $this->salePeriodVerdict($day);
+    }
+
+    /**
+     * Doba albo dzień w oknach okresów sprzedaży: przedział musi mieścić się W CAŁOŚCI w oknie któregoś okresu.
+     */
+    private function salePeriodVerdict(FishingDay|DaySaleWindow $day): FishingDayAvailability
+    {
         $periods = $this->salePeriods();
 
         if ($periods === []) {

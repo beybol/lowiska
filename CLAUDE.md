@@ -87,6 +87,7 @@ da się odtworzyć z samego kodu.
 | `routes/**`, widoki Breeze, `resources/views/**` (poza `filament/`), portal wędkarza (w tym komponenty `app/Livewire/Portal/**`) | `docs/conventions/strona-publiczna.md` |
 | Ekrany i przepływy rezerwacji: `ReservationResource/**`, `ManageReservations`, `ManageAnglers`, warstwa „Rezerwacje" kalendarza (z `app/Support/CalendarBarShape.php`, wspólnym z kalendarzem portalu), `app/Services/Reservation*`, `AnglerLinking`, `AnglerLinkSession`, `OrganizationAnglers`, `FisheryAnglerResolver`, maile o rezerwacjach (rdzeń zapisu → `dostepnosc.md` §6) | `docs/conventions/rezerwacje.md` |
 | Pozwolenia wędkarzy: `PermitPurchase`, `app/Services/Permits/**`, `PermitPurchaseResource*`, `ManagePermitPurchases`, `ManageToContact`, `PermitLinkController`, maile o pozwoleniach (rodzaje pozwoleń → `konfiguracja-lowiska.md` §11) | `docs/conventions/pozwolenia-wedkarzy.md` |
+| Dniówki i wejściówki: `ReservationKind`, `app/Services/Day*` (`DayOffer`, `DaySellability`, `DayPricing`, `DaySaleWindow`, `DayPassCounter`), `SaleOfferVerdict`, `Booking\Day*`, `Permits\MostFavourablePermit`, każde miejsce pytające o sprzedaż albo cenę dnia (rdzeń dostępności → `dostepnosc.md`, cennik dób → `cennik.md`) | `docs/conventions/dniowki.md` |
 | Zakup online: `Order`, `OrderItem`, `app/Services/Orders/**`, `Booking\StayHold`, `PermitSalesCount`, `OrderResource*`, `config/orders.php`, płatności (`Payment`, `app/Services/Payments/**`, `OrderPaymentController`, `config/payments.php`), każde miejsce czytające zajętość, stan usług albo limit pozwoleń (blokady zamówień) | `docs/conventions/zakup-online.md` |
 
 **Dokumentacja projektu** - znajduje się w katalogu docs
@@ -277,7 +278,7 @@ klasa 80**. Przekroczenia zastane przy jej włączeniu żyją w osobnym `phpstan
 z **dokładną wartością** — ten sam ratchet: wzrost metody lub klasy ponad zamrożoną wartość czerwieni CI
 (naprawa = uproszczenie kodu, nie podbicie liczby), spadek daje „not matched” (naprawa = zmniejszenie
 wpisu). Migracje są z reguły wyłączone (`phpstan.neon`). Klasy już ponad progiem — m.in.
-`ReservationBooking`, `PortalCalendar`, `ManageCalendar` — **czerwienią CI przy każdym dołożeniu gałęzi**,
+`PortalCalendar`, `ManageCalendar` — **czerwienią CI przy każdym dołożeniu gałęzi**,
 dopóki logika nie zostanie wydzielona. **CRAP** (złożoność × brak pokrycia) jest wyłącznie doradczy:
 liczy go `/review-implementation` (Krok 1B, `scripts/crap-report.php`), bez bramki w CI.
 

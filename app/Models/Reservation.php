@@ -7,8 +7,10 @@ use App\Enums\BookingProblem;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\PaymentStatus;
+use App\Enums\ReservationKind;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
+use App\Services\StayDescription;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -42,6 +44,7 @@ class Reservation extends Model
         'fishery_id',
         'position_id',
         'fishery_angler_id',
+        'kind',
         'permit_purchase_id',
         'status',
         'payment_status',
@@ -68,7 +71,17 @@ class Reservation extends Model
         'manage_token_hash',
     ];
 
+    /**
+     * Typ domyślny także w modelu przed zapisem — kolumna ma tę samą wartość domyślną (zadanie 084).
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'kind' => 'stay',
+    ];
+
     protected $casts = [
+        'kind' => ReservationKind::class,
         'status' => ReservationStatus::class,
         'payment_status' => PaymentStatus::class,
         'confirmation_source' => ConfirmationSource::class,
@@ -105,6 +118,8 @@ class Reservation extends Model
     }
 
     /**
+     * Stanowisko rezerwacji — `null` przy wejściówce (zadanie 084, ADR-039: dzień bez stanowiska).
+     *
      * @return BelongsTo<Position, $this>
      */
     public function position(): BelongsTo
@@ -276,9 +291,22 @@ class Reservation extends Model
         return $moment?->setTimezone($this->fishery?->timezoneName() ?? Fishery::DEFAULT_TIMEZONE);
     }
 
-    /** „13.05.2026 15:00 → 15.05.2026 15:00 · 2 doby" — w strefie łowiska. */
+    /** Dniówka albo wejściówka — termin to dzień łowiska, nie doby (zadanie 084). */
+    public function isDay(): bool
+    {
+        return $this->kind->isDay();
+    }
+
+    /**
+     * „13.05.2026 15:00 → 15.05.2026 15:00 · 2 doby" — w strefie łowiska; dniówka i wejściówka — opis dnia
+     * („pt 11.12.2026 od 5:00 do 22:00", `StayDescription`, zadanie 084).
+     */
     public function stayLabel(): string
     {
+        if ($this->isDay()) {
+            return (string) StayDescription::ofReservation($this)?->line();
+        }
+
         return sprintf(
             '%s → %s · %s',
             $this->local($this->starts_at)?->format('d.m.Y H:i'),

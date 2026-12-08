@@ -36,8 +36,13 @@ class ReservationTerms extends Model
      * 3 (zadanie 064): kolumna `permit` — pozwolenie długookresowe użyte w rezerwacji (`purchase_id`, `permit_id`,
      * `name`, `number`, `valid_from`, `valid_to`) albo `null` = rezerwacja bez pozwolenia. W wersjach 1–2 `null`
      * znaczy „sprzed sprawdzania pozwoleń przy rezerwacji".
+     *
+     * 4 (zadanie 084): kolumna `day` — typ i godziny dnia dniówki i wejściówki (`kind`, `date`, `starts_at`, `ends_at`;
+     * `null` = pobyt w dobach), a rozbicie ceny dnia ma własny kształt (`kind`, `lines`, `reservation_fee_cents`,
+     * `holder_effect`, `holder_discount_cents`, `total_cents` — bez `nights`). Wejściówka nie ma `position_snapshot`.
+     * Rozbicie pobytu bez zmian względem wersji 3.
      */
-    public const SCHEMA_VERSION = 3;
+    public const SCHEMA_VERSION = 4;
 
     protected $table = 'reservation_terms';
 
@@ -60,6 +65,7 @@ class ReservationTerms extends Model
         'exceptions',
         'contact_snapshot',
         'permit',
+        'day',
     ];
 
     protected $casts = [
@@ -79,6 +85,7 @@ class ReservationTerms extends Model
         'exceptions' => 'array',
         'contact_snapshot' => 'array',
         'permit' => 'array',
+        'day' => 'array',
     ];
 
     public function getActivitylogOptions(): LogOptions

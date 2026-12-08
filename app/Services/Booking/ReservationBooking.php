@@ -5,6 +5,7 @@ namespace App\Services\Booking;
 use App\Enums\BookingProblem;
 use App\Enums\ConfirmationSource;
 use App\Enums\PaymentStatus;
+use App\Enums\ReservationKind;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\SaleUnavailabilityReason;
@@ -67,6 +68,27 @@ final class ReservationBooking
     public function book(BookingRequest $request): BookingOutcome
     {
         return $this->attempt(fn (): Reservation => $this->write($request));
+    }
+
+    /**
+     * Zapis DNIA — dniówki albo wejściówki (zadanie 084). Kroki i zapis wykonuje `DayBooking` wewnątrz tej samej
+     * transakcji i z tą samą obsługą odmowy; wydzielony, bo ta klasa jest ponad progiem złożoności.
+     */
+    public function bookDay(DayBookingRequest $request): BookingOutcome
+    {
+        return $this->attempt(fn (): Reservation => (new DayBooking)->book($request));
+    }
+
+    /**
+     * Blokada zasobów dnia dla pozycji zamówienia (zakup online, ADR-036) — odpowiednik `hold()` dla dnia; woła się
+     * WEWNĄTRZ transakcji zamówienia, odmowa to `BookingRefused` (zadanie 084; pozycję dnia definiuje 086).
+     *
+     * @param  callable(PreparedDayBooking): OrderItem  $item
+     * @param  list<LongTermPermit>  $purchasedPermits
+     */
+    public function holdDay(DayBookingRequest $request, callable $item, CarbonInterface $until, array $purchasedPermits = []): OrderItem
+    {
+        return (new DayBooking)->hold($request, $item, $until, $purchasedPermits);
     }
 
     /**
@@ -366,10 +388,13 @@ final class ReservationBooking
     public function fulfil(OrderItem $item, FisheryAngler $angler, ?User $buyer, ?PermitPurchase $permit): Reservation
     {
         $now = CarbonImmutable::now();
+        $terms = (array) ($item->snapshot['terms'] ?? []);
 
         $reservation = Reservation::query()->create([
             'fishery_id' => $angler->fishery_id,
             'position_id' => $item->position_id,
+            // Typ z zamrożonych warunków pozycji — pobyt nie niesie bloku dnia (zadanie 084).
+            'kind' => ReservationKind::ofTerms($terms),
             'fishery_angler_id' => $angler->getKey(),
             'permit_purchase_id' => $permit?->getKey(),
             'starts_at' => $item->starts_at,
@@ -386,8 +411,6 @@ final class ReservationBooking
 
         // Odmowa (`OrderItemRefused`), gdy rezerwacja nie przejęła kompletu slotów z migawki — wycofuje całą realizację.
         StayHold::takeOver($item, $reservation);
-
-        $terms = (array) ($item->snapshot['terms'] ?? []);
 
         $reservation->terms()->create([
             ...$terms,
@@ -620,12 +643,13 @@ final class ReservationBooking
         }
     }
 
-    /** Krok 4: pojemność — walidacja składu, nie zajętość (ADR-025 pkt 8). */
+    /** Krok 4: pojemność — walidacja składu, nie zajętość (ADR-025 pkt 8; `BookingCapacity`). */
     private function assertCapacity(Position $position, BookingRequest $request): void
     {
-        if (($position->max_anglers !== null && $request->anglers > (int) $position->max_anglers)
-            || ($position->max_people !== null && $request->anglers + $request->companions > (int) $position->max_people)) {
-            $this->refuseWith(BookingOutcome::problem(BookingProblem::CapacityExceeded));
+        $refusal = BookingCapacity::refusal($position, $request->anglers, $request->companions);
+
+        if ($refusal !== null) {
+            $this->refuseWith($refusal);
         }
     }
 
@@ -668,17 +692,7 @@ final class ReservationBooking
         ];
 
         if ($existing === null) {
-            $confirmed = $request->confirmBy === null;
-
-            return Reservation::query()->create(array_merge($attributes, [
-                'status' => $confirmed ? ReservationStatus::Confirmed : ReservationStatus::Pending,
-                'payment_status' => PaymentStatus::Unpaid,
-                'confirm_by' => $request->confirmBy,
-                'confirmed_at' => $confirmed ? CarbonImmutable::now() : null,
-                'confirmation_source' => $confirmed ? ConfirmationSource::Operator : null,
-                'source' => $request->source,
-                'created_by' => $request->actor?->getKey(),
-            ]));
+            return Reservation::query()->create(array_merge($attributes, BookingStatus::initial($request->confirmBy, $request->source, $request->actor)));
         }
 
         // Niepotwierdzona rezerwacja przeniesiona na wcześniej nie może mieć terminu potwierdzenia po starcie

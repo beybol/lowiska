@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Enums\DocumentType;
+use App\Enums\ParticipantRole;
+use App\Enums\ReservationKind;
 use App\Enums\TermsExceptionKind;
+use App\Models\Fishery;
 use App\Models\PermitPurchase;
 use App\Models\Position;
 use App\Models\PositionAttributeValue;
@@ -58,10 +61,109 @@ final class ReservationTermsSnapshot
             'refund_policy' => (new RefundPolicy($fishery))->tiers(),
             'position_snapshot' => self::position($position, $nights),
             'services' => self::services($services),
-            'documents' => self::documents($position),
+            'documents' => self::documents($fishery),
             'exceptions' => $exceptions,
             'contact_snapshot' => $contact,
             'permit' => self::permit($permit),
+        ];
+    }
+
+    /**
+     * Zamrożone warunki DNIA — dniówki albo wejściówki (zadanie 084, `SCHEMA_VERSION` 4): te same pola co pobyt, plus
+     * blok `day` (typ i godziny dnia), rozbicie ceny dnia (`dayBreakdown()`), bez usług. Wejściówka nie ma stanowiska,
+     * więc `position_snapshot` jest pusty.
+     *
+     * ⚠️ Polityka zwrotu dnia: pusta lista = bez zwrotu przy rezygnacji wędkarza — osobną politykę dni wprowadza 086
+     * (086-R4, R7: „brak ustawionej = bez zwrotu"). Anulacja przez łowisko zwraca zawsze całość (G8).
+     *
+     * @param  array<int, array<string, mixed>>  $exceptions
+     * @param  array<string, mixed>  $contact
+     * @return array<string, mixed>
+     */
+    public static function buildDay(
+        Fishery $fishery,
+        ?Position $position,
+        ReservationKind $kind,
+        DaySaleWindow $window,
+        int $anglers,
+        int $companions,
+        ?DayPriceBreakdown $breakdown,
+        ?int $agreedTotalCents,
+        array $exceptions,
+        array $contact,
+        ?PermitPurchase $permit = null,
+    ): array {
+        $computed = $breakdown?->totalInCents();
+
+        return [
+            'schema_version' => ReservationTerms::SCHEMA_VERSION,
+            'currency' => $fishery->currency?->name,
+            'anglers' => $anglers,
+            'companions' => $companions,
+            'stay_total_cents' => $computed,
+            'services_total_cents' => 0,
+            'computed_total_cents' => $computed,
+            'agreed_total_cents' => $agreedTotalCents,
+            'total_cents' => $agreedTotalCents ?? (int) $computed,
+            'price_breakdown' => $breakdown === null ? null : self::dayBreakdown($breakdown),
+            'refund_policy' => [],
+            'position_snapshot' => $position === null ? null : self::position($position, []),
+            'services' => [],
+            'documents' => self::documents($fishery),
+            'exceptions' => $exceptions,
+            'contact_snapshot' => $contact,
+            'permit' => self::permit($permit),
+            'day' => self::day($kind, $window),
+        ];
+    }
+
+    /**
+     * Typ i godziny dnia (`reservation_terms.day`) — chwile w strefie łowiska, ISO 8601.
+     *
+     * @return array{kind: string, date: string, starts_at: string, ends_at: string}
+     */
+    public static function day(ReservationKind $kind, DaySaleWindow $window): array
+    {
+        return [
+            'kind' => $kind->value,
+            'date' => $window->date->toDateString(),
+            'starts_at' => $window->startsAt->toIso8601String(),
+            'ends_at' => $window->endsAt->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Rozbicie ceny dnia w kształcie `reservation_terms.price_breakdown` (wersja 4) — linie osób, opłata rezerwacyjna,
+     * ulga posiadacza z wpływem pozwolenia i suma.
+     *
+     * @return array<string, mixed>
+     */
+    public static function dayBreakdown(DayPriceBreakdown $breakdown): array
+    {
+        $lines = [[
+            'role' => ParticipantRole::Angler->value,
+            'people' => $breakdown->anglers,
+            'amount_per_person_cents' => $breakdown->anglerRateInCents,
+            'amount_cents' => $breakdown->anglersInCents(),
+        ]];
+
+        if ($breakdown->companions > 0) {
+            $lines[] = [
+                'role' => ParticipantRole::Companion->value,
+                'people' => $breakdown->companions,
+                'amount_per_person_cents' => $breakdown->companionRateInCents,
+                'amount_cents' => $breakdown->companionsInCents(),
+            ];
+        }
+
+        return [
+            'kind' => $breakdown->kind->value,
+            'lines' => $lines,
+            'subtotal_cents' => $breakdown->subtotalInCents(),
+            'reservation_fee_cents' => $breakdown->reservationFeeInCents,
+            'holder_effect' => $breakdown->holderEffect?->value,
+            'holder_discount_cents' => $breakdown->holderDiscountInCents,
+            'total_cents' => $breakdown->totalInCents(),
         ];
     }
 
@@ -238,9 +340,9 @@ final class ReservationTermsSnapshot
      *
      * @return array<string, int|null>
      */
-    private static function documents(Position $position): array
+    private static function documents(Fishery $fishery): array
     {
-        $documents = new FisheryDocuments($position->fishery);
+        $documents = new FisheryDocuments($fishery);
         $ids = [];
 
         foreach (DocumentType::cases() as $type) {

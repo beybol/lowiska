@@ -10,6 +10,7 @@ use App\Models\Position;
 use App\Models\Reservation;
 use App\Models\ReservationServiceItem;
 use App\Models\ReservationSlot;
+use App\Services\DaySaleWindow;
 use App\Services\FishingDay;
 use App\Services\Orders\Fulfilment\OrderItemRefused;
 use App\Services\ServiceStock;
@@ -60,6 +61,22 @@ final class StayHold
                 'hold_expires_at' => $until,
             ]);
         }
+    }
+
+    /**
+     * Blokada slotu DNIOWKI dla pozycji zamówienia (zadanie 084) — po krokach 1–6 `DayBooking::hold()`, pod blokadą wiersza
+     * stanowiska. Wejściówka nie ma stanowiska i niczego nie blokuje.
+     */
+    public static function placeDay(OrderItem $item, Position $position, DaySaleWindow $window, CarbonInterface $until): void
+    {
+        ReservationSlot::query()->create([
+            'order_item_id' => $item->getKey(),
+            'position_id' => $position->getKey(),
+            'slot_type' => SlotType::DayTicket,
+            'starts_at' => $window->startsAt,
+            'ends_at' => $window->endsAt,
+            'hold_expires_at' => $until,
+        ]);
     }
 
     /** Zwolnienie blokady zamówienia: sloty i egzemplarze usług jego pozycji znikają, zamówienie zostaje. */

@@ -117,11 +117,11 @@ final class PositionAvailability
      * Semantyka nakładania jak przy blokadach (`FishingDay::overlaps()`), nie zawierania: przyleganie
      * 13–15 i 15–17 nie koliduje, częściowe nakładanie 13–15 i 14–16 — tak.
      */
-    public function isOccupied(FishingDay|CarbonInterface|string $day): bool
+    public function isOccupied(FishingDay|DaySaleWindow|CarbonInterface|string $day): bool
     {
-        $fishingDay = $day instanceof FishingDay ? $day : $this->calendar()->dayStartingOn($day);
+        $fishingDay = $this->window($day);
 
-        if (! $fishingDay instanceof FishingDay) {
+        if ($fishingDay === null) {
             return false;
         }
 
@@ -135,10 +135,10 @@ final class PositionAvailability
      * Operator widzi oba powody osobno (blokada minie sama), portal oba pokazuje jako „Zajęte" (R54) —
      * `SaleUnavailabilityReason::isOccupancy()`.
      */
-    public function occupancyReason(FishingDay|CarbonInterface|string $day): ?SaleUnavailabilityReason
+    public function occupancyReason(FishingDay|DaySaleWindow|CarbonInterface|string $day): ?SaleUnavailabilityReason
     {
-        $fishingDay = $day instanceof FishingDay ? $day : $this->calendar()->dayStartingOn($day);
-        $slots = $fishingDay instanceof FishingDay ? $this->slotsOn($fishingDay) : collect();
+        $fishingDay = $this->window($day);
+        $slots = $fishingDay !== null ? $this->slotsOn($fishingDay) : collect();
 
         if ($slots->isEmpty()) {
             return null;
@@ -153,11 +153,11 @@ final class PositionAvailability
      * Do kiedy dobę trzyma blokada zakupu online — `null`, gdy doba jest wolna albo zajęta rezerwacją.
      * Rozpoczęta płatność może ten termin jeszcze przesunąć (R116).
      */
-    public function heldUntil(FishingDay|CarbonInterface|string $day): ?CarbonImmutable
+    public function heldUntil(FishingDay|DaySaleWindow|CarbonInterface|string $day): ?CarbonImmutable
     {
-        $fishingDay = $day instanceof FishingDay ? $day : $this->calendar()->dayStartingOn($day);
+        $fishingDay = $this->window($day);
 
-        if (! $fishingDay instanceof FishingDay) {
+        if ($fishingDay === null) {
             return null;
         }
 
@@ -174,7 +174,7 @@ final class PositionAvailability
      *
      * @return Collection<int, ReservationSlot>
      */
-    private function slotsOn(FishingDay $day): Collection
+    private function slotsOn(FishingDay|DaySaleWindow $day): Collection
     {
         $now = CarbonImmutable::now();
 
@@ -276,7 +276,7 @@ final class PositionAvailability
      *
      * @return Collection<int, AvailabilityBlock>
      */
-    private function blocksIntersecting(FishingDay $day, BlockEffect $effect): Collection
+    private function blocksIntersecting(FishingDay|DaySaleWindow $day, BlockEffect $effect): Collection
     {
         return $this->blocksWithEffect($effect)
             ->filter(function (AvailabilityBlock $block) use ($day): bool {
@@ -328,11 +328,11 @@ final class PositionAvailability
      * Czy dobę przecina blokada sprzedaży — NIEZALEŻNIE od trwalszych przyczyn (jak `isOccupied()`).
      * Kalendarz rezerwacji kreskuje zablokowane doby także na stanowisku wycofanym (zadanie 042).
      */
-    public function isBlocked(FishingDay|CarbonInterface|string $day): bool
+    public function isBlocked(FishingDay|DaySaleWindow|CarbonInterface|string $day): bool
     {
-        $fishingDay = $day instanceof FishingDay ? $day : $this->calendar()->dayStartingOn($day);
+        $fishingDay = $this->window($day);
 
-        return $fishingDay instanceof FishingDay
+        return $fishingDay !== null
             && $this->blocksIntersecting($fishingDay, BlockEffect::SaleBlocked)->isNotEmpty();
     }
 
@@ -342,13 +342,22 @@ final class PositionAvailability
      *
      * @return Collection<int, AvailabilityBlock>
      */
-    public function saleBlocksOn(FishingDay|CarbonInterface|string $day): Collection
+    public function saleBlocksOn(FishingDay|DaySaleWindow|CarbonInterface|string $day): Collection
     {
-        $fishingDay = $day instanceof FishingDay ? $day : $this->calendar()->dayStartingOn($day);
+        $fishingDay = $this->window($day);
 
-        return $fishingDay instanceof FishingDay
+        return $fishingDay !== null
             ? $this->blocksIntersecting($fishingDay, BlockEffect::SaleBlocked)
             : new Collection;
+    }
+
+    /**
+     * Przedział, o który pyta wołający: doba, dzień łowiska (dniówka, zadanie 084) albo doba rozpoczynająca się
+     * danego dnia. Zajętość i blokady mają JEDNĄ regułę przecięcia dla obu (ADR-025 pkt 3) — dzień nie ma własnej kopii.
+     */
+    private function window(FishingDay|DaySaleWindow|CarbonInterface|string $day): FishingDay|DaySaleWindow|null
+    {
+        return $day instanceof FishingDay || $day instanceof DaySaleWindow ? $day : $this->calendar()->dayStartingOn($day);
     }
 
     private function calendar(): FishingDayCalendar

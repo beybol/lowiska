@@ -6,6 +6,10 @@ Obowiązuje przy zmianach w `app/Services/FishingDay*.php`, `app/Services/Positi
 modelach `Reservation`, `ReservationSlot`, `ReservationServiceItem`, `SalePeriod`, `AvailabilityBlock` i `WholeTermPeriod` oraz w **każdym miejscu, które pyta,
 czy dobę albo pobyt można sprzedać** — w panelu, w portalu wędkarza, w cenniku i w kalendarzu.
 
+**Dzień łowiska — dniówki i wejściówki** (zadanie 084) stoi na tych samych klockach (czas łowiska, zajętość, jedna
+ścieżka zapisu), a jego własne reguły — oferta dnia, pozwolenie w dniu, zapis, licznik — mieszkają w
+[`dniowki.md`](dniowki.md).
+
 ⚠️ Ten plik nie należy do żadnego panelu. Reguły niżej wiążą tak samo zasób Filamenta, przyszły
 portal, sprzedaż wpisywaną ręcznie i zadania 017–019. Dlatego mieszkają osobno, a nie w pliku
 o panelu właściciela.
@@ -64,8 +68,11 @@ i [ADR-025](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md).
   przedrostek `day_sale_` / `day_ticket_` / `day_pass_` (`day_sale_start_time`, `day_sale_end_time`,
   `day_sale_horizon_hours`, `day_sale_cutoff_time`, …) — dzień kończy się po swoim początku tego samego dnia, bez
   północy, a doba zawsze przez nią przechodzi. Gołe `day_*` w nowej kolumnie albo klasie to pomyłka. Zapisuje je ekran
-  „Sprzedaż i sezony" ([`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §6); liczenie „dnia łowiska" i jego
-  sprzedawalności należy do warstwy oferty dnia ([`DNIOWKI-I-WEJSCIOWKI.md`](../project/DNIOWKI-I-WEJSCIOWKI.md)).
+  „Sprzedaż i sezony" ([`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §6). **„Dzień łowiska" (`DaySaleWindow`)
+  składa wyłącznie `FishingDayCalendar::daySaleWindowOn()`**, a jego okres sprzedaży — te same okresy co doby
+  (`daySaleAvailability()`); sprzedawalność dnia należy do warstwy oferty dnia ([`dniowki.md`](dniowki.md) §2–§3).
+  ⚠️ Godziny zapisanej dniówki są zamrożone — zmiana godzin dnia jej nie rusza i nie jest sprawdzana pod kątem kolizji
+  (znane ograniczenie, 084-R5).
   Godziny porównuj jako minuty doby (`TimeOfDay::minutes()`), nigdy jako teksty — „9:00" jest tekstowo późniejsze
   niż „10:00".
 
@@ -433,7 +440,8 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
 [ADR-027](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md) pkt 7.
 
 - **Zajętość to sloty `[starts_at, ends_at)` w UTC** (`reservation_slots`), po jednym na dobę pobytu,
-  typ `fishing_day`. Kolizja to **nakładanie** (`FishingDay::overlaps()`) niezależnie od typu slotu —
+  typ `fishing_day`, albo jeden na dniówkę, typ `day_ticket` (godziny dnia; wejściówka slotu nie ma —
+  [`dniowki.md`](dniowki.md) §1). Kolizja to **nakładanie** (`FishingDay::overlaps()`, `DaySaleWindow::overlaps()`) niezależnie od typu slotu —
   przyleganie 13–15 / 15–17 jest dozwolone, częściowe nakładanie 13–15 / 14–16 nie.
   ⚠️ Kolumny momentów rezerwacji czyta i pisze rzut `App\Casts\UtcDateTime` — strefą aplikacji jest
   `Europe/Warsaw`, a wbudowany rzut `datetime` przesunąłby moment o różnicę stref.
@@ -459,7 +467,9 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   pozwoleń kupowanych w tym samym zamówieniu (krok 4a liczy je jak posiadane). Opłacone zamówienie zapisuje
   `ReservationBooking::fulfil()` — rezerwacja z migawki pozycji, sloty przejęte przez `StayHold::takeOver()`, **bez
   kroków 1–7 i bez wyceny** ([`zakup-online.md`](zakup-online.md) §4); woła ją wyłącznie realizator pozycji, wewnątrz
-  transakcji `OrderFulfilment`. `unique(position_id, starts_at)` w bazie to
+  transakcji `OrderFulfilment`. **Dzień** (dniówka, wejściówka) zapisuje ta sama klasa — `bookDay()` i `holdDay()` —
+  a kroki i zapis wykonuje wydzielony `Booking\DayBooking` w jej transakcji i z jej obsługą odmowy; to jedyny
+  trzeci plik dopuszczony przez `ReservationWritePathTest` ([`dniowki.md`](dniowki.md) §5). `unique(position_id, starts_at)` w bazie to
   siatka bezpieczeństwa, nie gwarancja — MySQL nie ma ograniczenia wykluczającego przedziały.
 - ⚠️ **Transakcje zapisu rezerwacji i pozwoleń biegną w READ COMMITTED** (`App\Services\WriteTransaction`).
   Wzorzec „blokada wiersza → ponowne liczenie" (limit pozwolenia, egzemplarze usług, zajętość) wymaga, żeby odczyt PO
@@ -471,7 +481,7 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   `DB::transaction()` — poziom izolacji ustawia się tylko przed transakcją najwyższego poziomu, więc zapis w środku
   cudzej transakcji biegłby w REPEATABLE READ.
 - ⚠️ **Ścieżka zapisu żyje w `app/Services/Booking/`; zapisy, blokady i odmowy wyłącznie w
-  `ReservationBooking`.** Decyzje kroków zapisu podejmują klasy bez efektów ubocznych: `BookingPricing`
+  `ReservationBooking`** (dla dnia — w jego części `DayBooking`). Decyzje kroków zapisu podejmują klasy bez efektów ubocznych: `BookingPricing`
   (oferta z wyjątkami, cena uzgodniona), `BookingServiceCheck` (usługi niedostępne; limit egzemplarzy
   sprawdza `ReservationBooking` pod blokadą) i `BookingExceptions` — **jedyny dom reguły wyjątków
   operatora** (co przechodzi z poprzednich warunków, kiedy potrzebny jest powód, kiedy dopisać nowy).
@@ -499,7 +509,9 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   zapisać rezerwację wbrew odmowie sprzedaży (sezon, reguły pobytu, wycofane stanowisko, blokada) —
   wyłącznie z powodem, jako wyjątek w `reservation_terms.exceptions` (rodzaj, reguła, doba, powód, kto,
   kiedy). Zapisuje się pierwszy powód odmowy. Kanał wędkarza (`Online`, etap 4) nie zapisuje wyjątków nigdy.
-- **Pojemność stanowiska jest walidacją składu** (`BookingProblem::CapacityExceeded`), nie zajętością.
+- **Pojemność stanowiska jest walidacją składu** (`BookingProblem::CapacityExceeded`), nie zajętością — jedna reguła
+  dla pobytu i dniówki (`BookingCapacity`); stan nowej rezerwacji (oczekująca z terminem potwierdzenia, inaczej
+  potwierdzona) — `BookingStatus::initial()`.
   **Usługi z limitem** sprawdza się pod blokadą wiersza usługi, po jej założeniu (`ServiceStock`) — egzemplarze
   trzymane przez zakupy online w toku liczą się do limitu, także przy zmianie innej rezerwacji.
 - **Zwolnienie zasobu usuwa sloty i egzemplarze usług**; rezerwacja i warunki zostają. Dlatego przedział

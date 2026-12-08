@@ -180,8 +180,10 @@ Dla jednej doby:
   dniówki" rodzaju pozwolenia — `LongTermPermit::dayHolderEffect()` (`DayHolderEffect`: brak / tylko opłata
   rezerwacyjna / bez opłat), w każdym łowisku zakresu pozwolenia, domyślnie „brak" (istniejące rodzaje nie zmieniają
   ceny). Dotyczy dniówki i wejściówki; przy wejściówce „tylko opłata rezerwacyjna" daje 0 zł za łowiącego, bo wejściówka
-  opłaty nie ma. Dni nie liczą się do limitów pozwolenia. Pola tylko zapisują wybór — ulgę wybiera i wycenia warstwa
-  oferty dnia (084).
+  opłaty nie ma. Dni nie liczą się do limitów pozwolenia. Pola tylko zapisują wybór — **cenę dnia liczy `DayPricing`**
+  (zadanie 084): za osobę plus opłata rezerwacyjna dniówki, a ulga dotyczy JEDNEGO łowiącego — posiadacza (`Waived`
+  znosi też opłatę rezerwacyjną); pozwolenie o największej uldze wybiera `MostFavourablePermit`
+  ([`dniowki.md`](dniowki.md) §3–§4).
 
 ---
 
@@ -209,9 +211,12 @@ StaySellability           ciąg dób: spoiwo, długość, horyzont     (ADR-013)
   `agreed_total_cents`, `total_cents` = uzgodniona albo wyliczona), JSON dla rozbicia, usług, polityki
   zwrotu, parametrów stanowiska, id wersji dokumentów, wyjątków i kontaktu. Cena wyliczona nie jest
   nadpisywana ceną uzgodnioną — stoją obok siebie. Zmiana kształtu JSON podnosi
-  `ReservationTerms::SCHEMA_VERSION`.
+  `ReservationTerms::SCHEMA_VERSION` (dziś 4: dzień — blok `day` i rozbicie ceny dnia z `buildDay()`/`dayBreakdown()`,
+  [`dniowki.md`](dniowki.md) §5).
 - **`StayOffer` jest JEDYNYM wejściem dla kalendarza (019), koszyka i portalu.** Panel
-  konfiguracyjny nadal woła to, co odpowiada na jego pytanie — sam cennik albo samą sprzedawalność.
+  konfiguracyjny nadal woła to, co odpowiada na jego pytanie — sam cennik albo samą sprzedawalność. Dla dnia
+  (dniówka, wejściówka) tę samą rolę ma `DayOffer`; oba werdykty odpowiadają przez wspólny interfejs
+  `SaleOfferVerdict` (dostępne, powód, suma, rozbicie — [`dniowki.md`](dniowki.md) §3).
 - **Kolejność: najpierw sprzedawalność, potem cena.** Pobyt niesprzedawalny **nie jest wyceniany**,
   więc odmowa niesie przyczynę trwalszą („stanowisko wycofane" przed „brak ceny").
 - **Cennik może przyjść GOTOWY od wołającego** — `StayOffer`, `StayPricing`
@@ -308,6 +313,8 @@ pakietu działają **same z siebie**. Odmowa ze spoiwa niesie zakres pakietu, wi
   Korzystają z niej panel zaznaczenia w kalendarzu portalu (`PortalSelectionPanel`) i formularze rezerwacji panelu
   (`ReservationFormQuote`). Kwoty w groszach — formatuje widok (portal `forVisitor`, panel `cents`).
   ⚠️ Warstwa oferty nie przejmuje prezentacji (granica ADR-015) — nie dokładaj linii rozbicia do `StayOffer`.
+  Rozbicie dnia składa ta sama klasa — `StayPriceExplanation::ofDay()` (opłata, łowiący × osoby, towarzysząca, ulga
+  posiadacza `dayHolderLabel()`), z tymi samymi nazwami składników (zadanie 084).
 - **Rozbicie NA DOBY dla wędkarza** (podsumowanie zamówienia, „Moje rezerwacje", konfigurator rezerwacji) składa
   `AnglerReservationView::priceLines()` z kształtu zamrożonych warunków. Konfigurator nie ma jeszcze warunków, więc buduje ten
   sam kształt z oferty przez publiczne `ReservationTermsSnapshot::breakdown()` i `services()` — nie pisz drugiego

@@ -47,6 +47,15 @@ także kupione w innym łowisku tego samego właściciela:
 Rezerwacja zapamiętuje użyte pozwolenie. Anulacja pozwolenia nie zmienia rezerwacji na nim — obsługa dostaje
 ostrzeżenie z ich listą.
 
+**Trzy typy rezerwacji** (zadanie 084): **pobyt w dobach** (wszystko powyżej i niżej), **dniówka** — jeden dzień na
+stanowisku w godzinach dnia łowiska (np. 5:00–22:00, bez noclegu) — i **wejściówka** — dzień bez stanowiska, bez
+gwarancji miejsca. Dniówka i wejściówka przechodzą tę samą ścieżkę zapisu, w uproszczonej kolejności (diagram
+„Dzień" niżej): sprzedają się w tych samych okresach sprzedaży co doby, z wyprzedzeniem i godziną graniczną zakupu na
+dziś; cena jest za osobę, a posiadacz pozwolenia dostaje ulgę wg swojego rodzaju pozwolenia — system sam wybiera
+pozwolenie, które daje mu najwięcej, i nie liczy dni do limitów pozwolenia. Dniówka zajmuje stanowisko na godziny
+dnia, więc wyklucza dobę kończącą się tego dnia i dobę zaczynającą się tego dnia (i odwrotnie). Wejściówka niczego
+nie zajmuje — system tylko liczy, ile osób ma wejściówki na dany dzień. Potwierdzanie i wygasanie — jak przy dobie.
+
 Po zapisie rezerwacja ma **zamrożone warunki**: cenę z rozbiciem, politykę zwrotu, wersje dokumentów i dane
 kontaktowe z tej chwili. Późniejsza zmiana cennika czy regulaminu jej nie zmienia.
 
@@ -108,6 +117,32 @@ flowchart LR
 Zawieszenie cechy stanowiska (np. „prąd chwilowo nie działa") **nie blokuje** sprzedaży — jest tylko
 informacją.
 
+### Dzień — dniówka i wejściówka
+
+```mermaid
+flowchart TD
+    S["Obsługa albo wędkarz: typ (dniówka / wejściówka),<br/>dzień, skład, stanowisko (tylko dniówka), dane wędkarza"] --> L["Blokada stanowiska dniówki<br/>na czas zapisu"]
+    L --> H{"1. Łowisko ma godziny dnia?"}
+    H -- "nie" --> R1["Odmowa: brak godzin dnia"]
+    H -- "tak" --> O{"2. Dniówka: stanowisko zajęte<br/>w godzinach dnia (doba albo dniówka)?"}
+    O -- "tak" --> R2["Odmowa: zajęte (bez wyjątków)"]
+    O -- "nie" --> C{"3. Dniówka: skład mieści się<br/>w pojemności stanowiska?"}
+    C -- "nie" --> R3["Odmowa: za dużo osób"]
+    C -- "tak" --> PM{"4. Pozwolenie: stanowisko „dla posiadaczy”?<br/>(najkorzystniejsze ważne tego dnia)"}
+    PM -- "brak wymaganego" --> PMX{"Kanał obsługi<br/>i podany powód?"}
+    PMX -- "nie" --> R4["Odmowa: tylko dla posiadaczy"]
+    PMX -- "tak" --> OF
+    PM -- "spełniony albo bez wymogu" --> OF{"5. Sprzedaż dnia: włączona, stanowisko wyznaczone,<br/>okres sprzedaży, godzina graniczna, wyprzedzenie, blokada"}
+    OF -- "nie" --> EX{"Kanał obsługi<br/>i podany powód?"}
+    EX -- "nie" --> R5["Odmowa z powodem reguły"]
+    EX -- "tak" --> P
+    OF -- "tak" --> P{"6. Cena za osobę<br/>(ulga posiadacza)"}
+    P -- "brak stawki" --> AG{"Cena uzgodniona z powodem?"}
+    AG -- "nie" --> R6["Odmowa: brak ceny dnia"]
+    AG -- "tak" --> W
+    P -- "jest" --> W["7. Zapis: rezerwacja dnia, zajęty dzień (dniówka),<br/>zamrożone warunki z godzinami dnia"]
+```
+
 ## Dla zespołu
 
 | Krok | Gdzie | Decyzja |
@@ -123,7 +158,8 @@ informacją.
 | Zaznaczanie zakresu w kalendarzu (panel, portal, konfigurator) | `StayRangeSelection` (reguła kliku); „doba wybieralna": `ReservationCalendar` w panelu, `PortalCalendarSelection` w portalu | zadanie 080 |
 | Opis pobytu z godzinami doby | `StayDescription` | zadanie 080 |
 | Rezerwacja wędkarza: reguły przy zamówieniu, zapis z migawki po płatności | `ReservationBooking::hold()` (kroki wspólne z `write()`), `ReservationBooking::fulfil()` | ADR-036, zadanie 076 |
+| Dniówka i wejściówka: zapis, oferta dnia, pozwolenie w dniu, licznik wejściówek | `ReservationBooking::bookDay()` / `holdDay()` → `Booking\DayBooking`; `DayOffer` (`DaySellability`, `DayPricing`); `Permits\PermitEntitlements::forDay()`, `Permits\MostFavourablePermit`; `DayPassCounter` | ADR-039, ADR-040, zadanie 084 |
 | Wędkarz z innego łowiska organizacji (wybór, relacja z łowiskiem zapisu) | `OrganizationAnglers::selectable()` / `adopt()` przez `FisheryAnglerResolver` | zadanie 063, ADR-034 |
 
 Konwencje: [`dostepnosc.md`](../conventions/dostepnosc.md) §2–§6, [`rezerwacje.md`](../conventions/rezerwacje.md) §1,
-[`pozwolenia-wedkarzy.md`](../conventions/pozwolenia-wedkarzy.md) §6.
+[`pozwolenia-wedkarzy.md`](../conventions/pozwolenia-wedkarzy.md) §6, [`dniowki.md`](../conventions/dniowki.md).

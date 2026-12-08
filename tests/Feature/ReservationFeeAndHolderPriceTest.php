@@ -271,8 +271,8 @@ test('a new reservation freezes the reservation fee under the new terms schema',
 
     $terms = ReservationFixtures::book($position, '2026-05-13', 2)->terms;
 
-    expect(ReservationTerms::SCHEMA_VERSION)->toBe(3)
-        ->and($terms->schema_version)->toBe(3)
+    expect(ReservationTerms::SCHEMA_VERSION)->toBe(4)
+        ->and($terms->schema_version)->toBe(4)
         ->and($terms->total_cents)->toBe(18000)
         ->and($terms->stay_total_cents)->toBe(18000)
         ->and($terms->price_breakdown['reservation_fee_cents'])->toBe(4000)

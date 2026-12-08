@@ -12,9 +12,9 @@ namespace App\Enums;
  * ⚠️ Enum jest JEDEN dla całej sprzedaży (`docs/conventions/dostepnosc.md` §2).
  * Pierwsze dziewięć wartości dotyczy pojedynczej DOBY (`PositionAvailability`; zajętość — zadania 039 i 074),
  * kolejne sześć — POBYTU, czyli ciągu dób kupowanego razem (`StaySellability`,
- * zadanie 017, ADR-013), a ostatnia — braku ceny, który też jest odmową sprzedaży
- * (zadanie 018, ADR-014/ADR-015). Nowy warunek dokłada wartość tutaj, nie zakłada
- * własnego słownika komunikatów.
+ * zadanie 017, ADR-013), dalej — braku ceny, który też jest odmową sprzedaży
+ * (zadanie 018, ADR-014/ADR-015), pozwolenia (058, 064), a ostatnie — DNIA (dniówka, wejściówka; zadanie 084).
+ * Nowy warunek dokłada wartość tutaj, nie zakłada własnego słownika komunikatów.
  *
  * ⚠️ Każda nowa wartość wymaga DWÓCH zmian: gałęzi w wyczerpującym `match`
  * w `label()` — brak którejkolwiek to `UnhandledMatchError` dopiero w chwili
@@ -128,6 +128,24 @@ enum SaleUnavailabilityReason: string
      */
     case PermitLimitReached = 'permit_limit_reached';
 
+    /**
+     * Łowisko nie sprzedaje tego produktu dnia — przełącznik „Sprzedawaj dniówki" / „Sprzedawaj wejściówki" wyłączony
+     * (zadanie 084). Odmowy dnia zgłasza warstwa oferty dnia (`DaySellability`), nie warstwa doby.
+     */
+    case DaySaleDisabled = 'day_sale_disabled';
+
+    /** Łowisko nie ma godzin dnia (`day_sale_start_time` / `day_sale_end_time`) — nie wiadomo, kiedy dzień trwa. */
+    case DaySaleHoursNotConfigured = 'day_sale_hours_not_configured';
+
+    /** Łowisko sprzedaje dniówki tylko na wyznaczonych stanowiskach, a to stanowisko nie jest wyznaczone (082). */
+    case DayTicketNotOnPosition = 'day_ticket_not_on_position';
+
+    /** Zakup na ten dzień jest już zamknięty — minęła godzina graniczna dnia bieżącego (082 R301) albo dzień się skończył. */
+    case DaySaleClosed = 'day_sale_closed';
+
+    /** Łowisko nie ma stawki łowiącego dla tego produktu dnia (083-R3 — puste pole to brak ceny, nie 0 zł). */
+    case NoDayPrice = 'no_day_price';
+
     /** Zajętość stanowiska — rezerwacja albo blokada zakupu online. Jedyna odmowa bez wyjątku operatora. */
     public function isOccupancy(): bool
     {
@@ -157,6 +175,11 @@ enum SaleUnavailabilityReason: string
             self::PermitHoldersOnly => __('This position is for long-term permit holders only'),
             self::PermitNotCoveringStay => __('The permit of the angler does not cover the whole stay'),
             self::PermitLimitReached => __('The permit of the angler has reached its reservation limit'),
+            self::DaySaleDisabled => __('This fishery does not sell this kind of day reservation'),
+            self::DaySaleHoursNotConfigured => __('The fishery has no day hours defined'),
+            self::DayTicketNotOnPosition => __('Day tickets are not sold at this position'),
+            self::DaySaleClosed => __('The sale for that day is already closed'),
+            self::NoDayPrice => __('This fishery has no price for that day'),
         };
     }
 }
