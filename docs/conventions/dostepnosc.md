@@ -201,7 +201,8 @@ Zadanie źródłowe: 017. Uzasadnienie i odrzucone warianty:
   |---|---|
   | doby sezonu, bez stanowiska | `FishingDayCalendar` |
   | jedną dobę na stanowisku | `PositionAvailability` |
-  | ciąg dób kupowany razem | `StaySellability` |
+  | ciąg dób kupowany razem | `StaySellability::verdict()` |
+  | czy doba SAMA nadaje się do pobytu (zaznaczanie zakresu) | `StaySellability::nightVerdict()` |
   | **ile ten pobyt kosztuje** | `StayPricing` ([`cennik.md`](cennik.md)) |
   | **czy pobyt jest w ofercie** | `StayOffer` ([`cennik.md`](cennik.md) §5) |
   | **jakie usługi ma stanowisko** | `PositionServices` (§5) |
@@ -209,6 +210,14 @@ Zadanie źródłowe: 017. Uzasadnienie i odrzucone warianty:
   ⚠️ **`StaySellability` NIE jest już bezpośrednim wejściem dla cennika, kalendarza ani portalu** —
   zostaje jedynym źródłem prawdy o **sprzedawalności pobytu**, a wołającym jest warstwa oferty
   (ADR-015). Decyzja ADR-013 zostaje w mocy; zmieniła się wyłącznie lista wołających.
+
+  ⚠️ **Pytania o jedną dobę nie zastępuj `verdict()` o pobyt jednodobowy.** Kroki werdyktu zapadają
+  w ustalonej kolejności, więc przy `min_nights` ≥ 2 albo dobie w pakiecie odmowa długości i spoiwa
+  ZASŁANIA horyzont sprzedaży — doba poza horyzontem wygląda wtedy na „odmowę dotyczącą pobytu".
+  `nightVerdict()` odpowiada wyłącznie warunkami o jednej dobie (dostępność, horyzont z wyjątkiem
+  otwartej przedsprzedaży); woła go warstwa oferty (`StayOffer::nightCanJoinStay()`, która dokłada
+  cenę doby). Podział „doba czy pobyt" nie jest cechą powodu odmowy — nie odtwarzaj go metodą
+  na `SaleUnavailabilityReason`.
 
 - ⚠️ **Brak reguły pobytu znaczy BRAK OGRANICZENIA** — odwrotnie niż przy okresach sprzedaży,
   gdzie brak wpisu jest odmową (§1). Asymetria jest zamierzona: okres sprzedaży mówi, co
@@ -400,7 +409,9 @@ Zadanie źródłowe: 020. Jednostka rozliczenia i cena usług: [`cennik.md`](cen
   globalny" nie ma i mieć nie ma — pula globalna nie odpowiada na pytanie „czy w tę dobę jest wolna
   łódka". **Ile egzemplarzy zostało, liczy wyłącznie
   [`ServiceStock`](../../app/Services/ServiceStock.php)** — limit minus największa suma zajętych
-  egzemplarzy w którejkolwiek dobie zakresu (`reservation_service_items`).
+  egzemplarzy w którejkolwiek dobie zakresu (`reservation_service_items`). Publiczny widok bez zajętości
+  (`StayOffer` z `includeOccupancy = false`) dostaje sam limit (`ServiceStock::limit()`); zapis rezerwacji
+  liczy zawsze z zajętością, pod blokadą wiersza usługi (§6).
 - **Usługi, przypięcia i wartości cech wczytuje się RAZ na instancję**, dla wszystkich stanowisk
   łowiska — to odczyt w obrębie jednego pytania, nie bufor werdyktu (§2).
 

@@ -360,3 +360,93 @@ test('a fishery without a sale horizon sells nights far in the future', function
 
     Date::setTestNow();
 });
+
+/*
+ * Doba SAMA w sobie — pytanie zaznaczania zakresu w kalendarzu portalu (zadanie 080, R282).
+ */
+
+/**
+ * ⚠️ Sedno metody: reguły o CIĄGU dób (minimum, pakiet) nie zasłaniają odmowy samej doby. `verdict()` pytane
+ * o jedną dobę odpowiada przy `min_nights = 2` „za krótki" jeszcze PRZED horyzontem — stąd osobne pytanie.
+ *
+ * 2026: 10.06 środa, 13.06 sobota, 01.07 środa, 02.07 czwartek.
+ */
+test('a night verdict ignores the stay rules but still refuses a night beyond the horizon', function () {
+    Date::setTestNow(CarbonImmutable::parse('2026-06-01 09:00', 'Europe/Warsaw'));
+
+    [, $position] = StayFixtures::fisheryWithPosition([
+        'min_nights' => 2,
+        'weekend_days' => [5, 6],
+        'sale_horizon_days' => 30,
+    ]);
+    $stay = StayFixtures::stay($position);
+
+    // Środa sama nie jest pobytem (minimum 2), ale do pobytu należeć może.
+    expect($stay->verdict('2026-06-10', 1)->reason)->toBe(SaleUnavailabilityReason::StayTooShort)
+        ->and($stay->nightVerdict('2026-06-10')->sellable)->toBeTrue()
+        // Sobota leży w pakiecie weekendowym — pakiet też nie ma tu głosu.
+        ->and($stay->verdict('2026-06-13', 1)->reason)->toBe(SaleUnavailabilityReason::WeekendBroken)
+        ->and($stay->nightVerdict('2026-06-13')->sellable)->toBeTrue()
+        // 01.06 + 30 dni = 01.07 — granica horyzontu jest domknięta.
+        ->and($stay->nightVerdict('2026-07-01')->sellable)->toBeTrue();
+
+    $beyond = $stay->nightVerdict('2026-07-02');
+
+    expect($beyond->sellable)->toBeFalse()
+        ->and($beyond->reason)->toBe(SaleUnavailabilityReason::BeyondSaleHorizon)
+        ->and($beyond->day?->startsOn->toDateString())->toBe('2026-07-02')
+        // Kontrola: pytanie o pobyt jednodobowy tej odmowy NIE widzi.
+        ->and($stay->verdict('2026-07-02', 1)->reason)->toBe(SaleUnavailabilityReason::StayTooShort);
+
+    Date::setTestNow();
+});
+
+test('a night verdict passes the refusal of the night itself, with the night', function () {
+    [$fishery, $position] = StayFixtures::fisheryWithPosition(['min_nights' => 3]);
+    StayFixtures::blockSale($fishery, $position, '2026-06-15', '2026-06-15');
+
+    $blocked = StayFixtures::stay($position)->nightVerdict('2026-06-15');
+
+    expect($blocked->sellable)->toBeFalse()
+        ->and($blocked->reason)->toBe(SaleUnavailabilityReason::SaleBlocked)
+        ->and($blocked->day?->startsOn->toDateString())->toBe('2026-06-15')
+        ->and(StayFixtures::stay($position)->nightVerdict('2026-06-14')->sellable)->toBeTrue()
+        ->and(StayFixtures::stay($position)->nightVerdict('2026-06-16')->sellable)->toBeTrue();
+});
+
+/**
+ * Otwarte okno przedsprzedaży wpuszcza doby swojego okresu dalej niż horyzont; jego minimum jest regułą
+ * o POBYCIE, więc samej doby nie wyklucza.
+ */
+test('an open presale lets a night beyond the horizon join a stay', function () {
+    Date::setTestNow(CarbonImmutable::parse('2026-01-10 09:00', 'Europe/Warsaw'));
+
+    [$fishery, $position] = StayFixtures::fisheryWithPosition(['sale_horizon_days' => 30]);
+
+    expect(StayFixtures::stay($position)->nightVerdict('2026-05-06')->reason)
+        ->toBe(SaleUnavailabilityReason::BeyondSaleHorizon);
+
+    $fishery->salePeriods()->update([
+        'presale_opens_on' => '2026-01-01',
+        'presale_closes_on' => '2026-01-31',
+        'presale_min_nights' => 4,
+    ]);
+    // Masowy zapis omija zdarzenia modeli — magazyn odczytów czyści się jawnie (ADR-029, reguła 4).
+    FisheryReadCache::instance()->forget($fishery);
+
+    expect(StayFixtures::stay($position)->nightVerdict('2026-05-06')->sellable)->toBeTrue()
+        ->and(StayFixtures::stay($position)->verdict('2026-05-06', 1)->reason)
+        ->toBe(SaleUnavailabilityReason::BelowPresaleMinimum);
+
+    Date::setTestNow();
+});
+
+test('a night of a fishery without a fishing day cannot join a stay', function () {
+    [, $position] = StayFixtures::fisheryWithPosition(['day_start_time' => null, 'day_end_time' => null]);
+
+    $verdict = StayFixtures::stay($position)->nightVerdict('2026-06-10');
+
+    expect($verdict->sellable)->toBeFalse()
+        ->and($verdict->reason)->toBe(SaleUnavailabilityReason::FishingDayNotConfigured)
+        ->and($verdict->day)->toBeNull();
+});

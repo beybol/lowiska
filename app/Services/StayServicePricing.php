@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ServiceBillingUnit;
+use App\Models\AdditionalService;
 use App\Models\Position;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -24,10 +25,13 @@ final class StayServicePricing
 
     /**
      * @param  array<int, int>  $heldPermitIds  rodzaje pozwoleń pytającego (zadanie 064) — wymóg pozwolenia usług (059)
+     * @param  bool  $includeOccupancy  `false` wyłącznie dla publicznego widoku bez zajętości (zadanie 046) —
+     *                                  ten sam tryb, w którym `StayOffer` pyta o stanowisko
      */
     public function __construct(
         private readonly Position $position,
         private readonly array $heldPermitIds = [],
+        private readonly bool $includeOccupancy = true,
     ) {
         if ($position->fishery === null) {
             throw new InvalidArgumentException(
@@ -82,8 +86,8 @@ final class StayServicePricing
                 quantity: $quantity,
                 nights: count($days),
                 unitPriceInCents: $service->priceInCents() ?? 0,
-                availableCount: $service->available_count === null ? null : (int) $service->available_count,
-                remaining: ServiceStock::remaining($service, $days, $excludingReservationId),
+                availableCount: ServiceStock::limit($service),
+                remaining: $this->remaining($service, $days, $excludingReservationId),
             );
         }
 
@@ -109,8 +113,8 @@ final class StayServicePricing
                 quantity: max(1, (int) ($quantities[(int) $service->getKey()] ?? 1)),
                 nights: count($days),
                 unitPriceInCents: $service->priceInCents() ?? 0,
-                availableCount: $service->available_count === null ? null : (int) $service->available_count,
-                remaining: ServiceStock::remaining($service, $days, $excludingReservationId),
+                availableCount: ServiceStock::limit($service),
+                remaining: $this->remaining($service, $days, $excludingReservationId),
                 offered: false,
             );
         }
@@ -124,5 +128,21 @@ final class StayServicePricing
     private function services(): PositionServices
     {
         return $this->services ??= new PositionServices($this->position->fishery, $this->heldPermitIds);
+    }
+
+    /**
+     * Ile egzemplarzy usługi zostało w dobach pobytu — z `ServiceStock`, jedynego miejsca, które to liczy.
+     *
+     * ⚠️ Publiczny widok bez zajętości (`includeOccupancy = false`) dostaje sam limit łowiska: cudze rezerwacje
+     * i blokady zamówień nie mogą przeciekać przez stan usług, tak jak nie przeciekają przez dostępność stanowiska
+     * (`strona-publiczna.md` §9). Brak egzemplarzy odrzuca wtedy dopiero zapis rezerwacji, pod blokadą wiersza usługi.
+     *
+     * @param  array<int, FishingDay>  $days
+     */
+    private function remaining(AdditionalService $service, array $days, ?int $excludingReservationId): ?int
+    {
+        return $this->includeOccupancy
+            ? ServiceStock::remaining($service, $days, $excludingReservationId)
+            : ServiceStock::limit($service);
     }
 }

@@ -19,8 +19,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Zaznaczanie pobytu w kalendarzu na stronie łowiska: wędkarz klikał dzień przyjazdu, potem dzień wyjazdu — także
   w kolejnym tygodniu — i przy zaznaczeniu widział przyjazd i wyjazd z godzinami doby łowiska, cenę całego pobytu
   z rozbiciem oraz przycisk „Rezerwuj”. Pierwsze kliknięcie zaznaczało od razu najkrótszy sprzedawany pobyt (np. cały
-  pakiet), kliknięcie dnia wyjazdu dokładało dobę, a zaznaczenie nie przechodziło przez termin zajęty, zablokowany
-  ani poza sezonem.
+  pakiet), kliknięcie dnia wyjazdu dokładało dobę, a zaznaczenie nie przechodziło przez termin zajęty, zablokowany,
+  poza sezonem, dalszy niż okres, na który łowisko sprzedaje terminy, ani przez dobę bez ceny.
 - Na telefonie dotknięcie stanowiska w kalendarzu portalu otwierało kartę z wierszem tygodnia tego stanowiska,
   w którym dało się wydłużyć i skrócić pobyt; cena i „Rezerwuj” stały w pasku u dołu ekranu.
 - Pod kalendarzem portalu pojawiło się wyjaśnienie doby łowiska: kolumna to dzień kalendarzowy, a pobyt trwa od
@@ -30,7 +30,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Strona rezerwacji stanowiska: zamiast liczby dób wędkarz podawał daty przyjazdu i wyjazdu (z godzinami doby) albo
   zmieniał termin kliknięciem w wierszu kalendarza stanowiska. Cena przeliczała się od razu po każdej zmianie terminu,
   liczby osób, usług i pozwolenia — bez przycisku „Przelicz cenę”. „Zmień termin” wracał do kalendarza z zaznaczonym
-  pobytem.
+  pobytem. Strona przyjmowała najwyżej 60 dób: dalszy dzień wyjazdu przesuwała na ostatni możliwy i mówiła o tym
+  komunikatem.
 - Podsumowanie zamówienia, potwierdzenie zakupu, maile do wędkarza i do łowiska oraz „Moje rezerwacje” pokazywały
   pobyt z godzinami przyjazdu i wyjazdu, np. „śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby” — z chwili
   zakupu, także po późniejszej zmianie godzin doby łowiska.
@@ -43,8 +44,13 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 ### Poprawione
 - Przełącznik „Pokazuj zajęte doby w portalu” sterował już wyłącznie pokazywaniem zajętości: zakładka „Pozwolenia”,
   zakup pozwoleń (na sezon bieżący i przyszły) oraz przycisk „Rezerwuj” w kalendarzu i strona rezerwacji działały
-  także przy wyłączonym przełączniku. Przy wyłączonym strona rezerwacji nie zdradzała zajętych dób — zajęty termin
-  odrzucało dopiero złożenie zamówienia.
+  także przy wyłączonym przełączniku. Przy wyłączonym strona rezerwacji nie zdradzała zajętych dób ani tego, ile
+  egzemplarzy usługi dodatkowej zostało w wybranym terminie — zajęty termin i brak egzemplarzy odrzucało dopiero
+  złożenie zamówienia, a termin komunikatem „Ten termin nie jest dostępny” (zamiast „został właśnie zajęty”, które
+  zostało dla łowisk pokazujących zajętość).
+- Komunikaty walidacji formularzy portalu i logowania (rejestracja, hasło, profil, łączenie konta) w polskiej wersji
+  były po angielsku albo mieszane — zostały przetłumaczone w całości, z polskimi nazwami pól (imię, nazwisko, adres
+  e-mail, hasło, telefon).
 
 ### Usunięte
 - Podpowiedź z ceną po najechaniu na dzień w kalendarzu portalu — rozbicie ceny było widoczne po zaznaczeniu pobytu.

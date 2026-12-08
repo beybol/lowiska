@@ -109,6 +109,26 @@ final readonly class StayPurchaseState
      */
     public static function nightsUntil(mixed $from, mixed $to): ?int
     {
+        $days = self::daysBetween($from, $to);
+
+        return $days === null ? null : min(self::MAX_NIGHTS, $days);
+    }
+
+    /**
+     * Czy dzień wyjazdu wypada dalej niż najdłuższy pobyt, jaki przyjmuje konfigurator. `nightsUntil()` zwraca wtedy
+     * granicę, a konfigurator mówi wędkarzowi, że wyjazd został przesunięty — zamiast cichego przeskoku pola.
+     */
+    public static function exceedsLongestStay(mixed $from, mixed $to): bool
+    {
+        return (self::daysBetween($from, $to) ?? 0) > self::MAX_NIGHTS;
+    }
+
+    /**
+     * Dni kalendarzowe od pierwszej doby do dnia wyjazdu — `null`, gdy któraś data jest nieczytelna albo wyjazd nie
+     * wypada po przyjeździe.
+     */
+    private static function daysBetween(mixed $from, mixed $to): ?int
+    {
         $first = self::date($from);
         $departure = self::date($to);
 
@@ -119,7 +139,7 @@ final readonly class StayPurchaseState
         // Dni kalendarzowe liczone w UTC — zmiana czasu nie może skrócić ani wydłużyć pobytu o dobę.
         $utc = new DateTimeZone('UTC');
 
-        return min(self::MAX_NIGHTS, (int) (new DateTimeImmutable($first, $utc))->diff(new DateTimeImmutable($departure, $utc))->days);
+        return (int) (new DateTimeImmutable($first, $utc))->diff(new DateTimeImmutable($departure, $utc))->days;
     }
 
     /** Stan z innym terminem (pierwsza doba i liczba dób); obsada, usługi i pozwolenie bez zmian. */

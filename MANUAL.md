@@ -205,6 +205,12 @@ swoim wymaganiem długości; system ostrzeże Cię o tym przy zapisie.
   telefoniczna, trafia do systemu — inaczej wędkarz zobaczy jako wolny termin, który już sprzedałeś.
   Bez tego ustawienia portal pokazuje tylko ceny i blokady.
 
+  ⚠️ **To ustawienie nie wyłącza sprzedaży online.** Steruje wyłącznie tym, co wędkarz *widzi*. Opublikowane
+  łowisko z przypisaną firmą sprzedaje rezerwacje i pozwolenia w portalu także przy wyłączonym przełączniku, a zamówienie
+  sprawdza zajętość tylko wobec tego, co jest w systemie. Rezerwacja telefoniczna, której nie wpisałeś, **nie
+  zablokuje terminu** — portal sprzeda go drugi raz. Wpisuj więc każdą rezerwację niezależnie od tego ustawienia;
+  więcej w [Sprzedaży online](#sprzedaż-online).
+
 ## 5. Reguły sprzedaży
 
 Tutaj mówisz, **jaki pobyt** wolno kupić. Poprzednia zakładka odpowiada, kiedy sprzedajesz; ta —
@@ -759,8 +765,14 @@ godziny doby, kupione pobyty zostają przy swoich.
 
 W jednym zamówieniu jest najwyżej jedna rezerwacja i dowolne pozwolenia — własne i dzieci. Wędkarz bez
 pozwolenia może je kupić razem z rezerwacją i od razu dostaje cenę posiadacza. Zakup online działa w łowisku, które
-jest **opublikowane**, ma włączoną publiczną dostępność i przypisaną firmę; osobnego przełącznika nie ma. Rodzaj
-pozwolenia bez ceny nie jest sprzedawany online — wpisujesz go tylko sam.
+jest **opublikowane** i ma przypisaną firmę; osobnego przełącznika nie ma. Rodzaj pozwolenia bez ceny nie jest
+sprzedawany online — wpisujesz go tylko sam.
+
+⚠️ Ustawienie **„Pokazuj zajęte doby w portalu”** nie jest warunkiem sprzedaży — decyduje tylko o tym, czy wędkarz
+widzi zajęte doby. Gdy jest wyłączone, kalendarz i ekran rezerwacji nie zdradzają zajętości, a zajęty termin odrzuca
+dopiero przejście do podsumowania, komunikatem „Ten termin nie jest dostępny”. To samo dotyczy usług z limitem
+egzemplarzy: wędkarz widzi wtedy limit, a nie to, ile zostało w wybranych dobach. Portal zna wyłącznie rezerwacje
+wpisane do systemu: termin sprzedany telefonicznie i niewpisany zostanie sprzedany online drugi raz.
 
 Jak to przebiega: wędkarz wybiera pobyt albo pozwolenie, loguje się, na **podsumowaniu** uzupełnia brakujące dane
 (telefon, dane wymagane przez łowisko), akceptuje Twoje dokumenty i płaci. Od wejścia na podsumowanie system trzyma

@@ -193,16 +193,19 @@ final class StayOffer
     /**
      * Czy doba może NALEŻEĆ do pobytu — pytanie kalendarza portalu przy przeciąganiu zaznaczenia (zadanie 080, R282).
      *
-     * Odpowiada na nie pobyt jednodobowy: dostępny albo odmówiony z powodu dotyczącego POBYTU (minimum, pakiet,
-     * przedsprzedaż, pozwolenie — `SaleUnavailabilityReason::concernsStay()`), a nie samej doby (poza sezonem,
-     * blokada, zajętość, horyzont, brak ceny). ⚠️ To wygoda zaznaczania, nie werdykt: o tym, czy zakres wolno kupić,
+     * Składa tych samych dwóch dostawców co `offer()` i w tej samej kolejności, ale każdego pyta o SAMĄ dobę:
+     * `StaySellability::nightVerdict()` (dostępność i horyzont sprzedaży), potem cennik o cenę tej jednej doby.
+     * Reguły o pobycie — minimum, pakiet, przedsprzedaż, wymóg pozwolenia — nie mają tu głosu: doba z taką odmową
+     * może należeć do innego pobytu (dłuższego, zaczętego wcześniej albo kupowanego z pozwoleniem).
+     *
+     * ⚠️ Nie pytaj o to `offer()` z jedną dobą: odmowa pobytu zapada tam WCZEŚNIEJ niż horyzont i cena, więc
+     * zasłoniłaby odmowę samej doby. ⚠️ To wygoda zaznaczania, nie werdykt: o tym, czy zakres wolno kupić,
      * rozstrzyga `offer()` pytane o cały pobyt.
      */
     public function nightCanJoinStay(CarbonInterface|string $night, int $anglers = 1, int $companions = 0): bool
     {
-        $verdict = $this->offer($night, 1, $anglers, $companions);
-
-        return $verdict->available || ($verdict->reason?->concernsStay() ?? false);
+        return $this->sellability()->nightVerdict($night)->sellable
+            && $this->pricing()->breakdown($night, 1, $anglers, $companions)->isPriced();
     }
 
     /**
@@ -226,7 +229,7 @@ final class StayOffer
 
     private function servicePricing(): StayServicePricing
     {
-        return $this->servicePricing ??= new StayServicePricing($this->position, $this->heldPermitIds);
+        return $this->servicePricing ??= new StayServicePricing($this->position, $this->heldPermitIds, $this->includeOccupancy);
     }
 
     private function sellability(): StaySellability

@@ -45,6 +45,8 @@ ADR-026 (zamrożenie warunków).
   ⚠️ **Przełącznik „Pokazuj zajęte doby w portalu" (`public_availability_enabled`) nie jest warunkiem sprzedaży**
   (decyzja autora z 08.12.2026, odwraca 074 R55) — steruje wyłącznie pokazywaniem zajętości. Przy wyłączonym kalendarz
   i konfigurator zajętości nie zdradzają, a zajęty termin odrzuca zapis zamówienia neutralnym komunikatem (076 R230).
+  Brzmienie odmowy zajętego terminu ma jeden dom — `StayConfiguration::occupiedNotice()`: „właśnie zajęty" tylko tam,
+  gdzie wędkarz mógł widzieć termin jako wolny; bez pokazywanej zajętości — „nie jest dostępny".
 
 ## 2. Tworzenie zamówienia i blokada
 
@@ -295,11 +297,20 @@ ADR-026 (zamrożenie warunków).
   Pole „Wyjazd" ma `min` (dzień po przyjeździe) i **nie ma `max`** — najdłuższy pobyt zależy od pakietu,
   przedsprzedaży i końca sezonu, więc `max` w widoku byłby drugim domem tej reguły; odmowę daje `StayOffer`.
   Model zamówienia zostaje na pierwszej dobie i liczbie dób: wyjazd przelicza `StayPurchaseState::nightsUntil()`
-  (jedno miejsce — adres `do`/`to` i pole formularza), a `toQuery()` go nie emituje.
+  (jedno miejsce — adres `do`/`to` i pole formularza), a `toQuery()` go nie emituje. Wyjazd dalszy niż
+  `MAX_NIGHTS` daje najdłuższy pobyt i komunikat o przesuniętej dacie (`StayConfiguration::longestStayNotice()`) —
+  o granicy strony, nie o regule sprzedaży: najdłuższy pobyt łowiska zna tylko `StayOffer`.
+  ⚠️ **Daty przelicza `StayPurchase::applyDates()` — raz na żądanie, po wszystkich aktualizacjach, przyjazd przed
+  wyjazdem.** Haki `updated*` tylko notują zmianę: jedno żądanie potrafi nieść oba pola, a wynik nie może zależeć
+  od kolejności, w jakiej Livewire je przypisuje. Bez skryptu formularz wysyła OBIE daty, więc pobyt jest taki, jak
+  stoi w polach — zmiana samego przyjazdu zmienia tam liczbę dób zamiast przesuwać pobyt (świadoma różnica).
 - **Wiersz tygodnia stanowiska — `Orders\StayPurchaseCalendar`**: `PortalCalendar` zawężony do jednego stanowiska,
   z tym samym widokiem częściowym i tą samą regułą kliku co kalendarz strony łowiska. Różnica jedna: klik w dzień
   przyjazdu nie zdejmuje pobytu (konfigurator zawsze ma termin). Termin zmienia się w miejscu — obsada, usługi
-  i pozwolenie zostają, o ile nadal są rozpoznawane.
+  i pozwolenie zostają, o ile nadal są rozpoznawane. Linki dni niosą stan konfiguratora, nie kalendarza: obsada
+  większa niż zakres przełącznika łowiących w kalendarzu (stanowisko bez `max_anglers`) w wierszu nie ginie.
+  ⚠️ Wybieralność dób liczy się wtedy dla liczby łowiących KALENDARZA, więc przy cenniku z warunkiem `anglers_count`
+  wiersz może odbiegać od wyceny konfiguratora — znane ograniczenie (`TODO.md`); rozstrzyga `StayConfiguration`.
 - **Rozbicie ceny** na doby składa `AnglerReservationView::priceLines()` z kształtu
   `ReservationTermsSnapshot::breakdown()` / `services()` — ten sam, co na podsumowaniu i w „Moich rezerwacjach"; nazwy
   składników z `StayPriceExplanation` ([`cennik.md`](cennik.md) §5). Odmowa zajętości brzmi dla wędkarza jednakowo dla

@@ -134,28 +134,6 @@ enum SaleUnavailabilityReason: string
         return $this === self::Occupied || $this === self::HeldByOnlineOrder;
     }
 
-    /**
-     * Powód dotyczy POBYTU (długości, pakietu, przedsprzedaży, pozwolenia), a nie samej doby (zadanie 080, R282).
-     *
-     * Doba z taką odmową może należeć do INNEGO pobytu — dłuższego, zaczętego wcześniej albo kupowanego z pozwoleniem —
-     * więc kalendarz portalu pozwala przez nią przeciągnąć zaznaczenie. Odmowa doby (poza sezonem, blokada, zajętość,
-     * brak ceny, horyzont sprzedaży) zatrzymuje zaznaczenie. ⚠️ To podział dla wygody zaznaczania: czy zakres wolno
-     * kupić, rozstrzyga warstwa oferty, pytana o cały pobyt.
-     */
-    public function concernsStay(): bool
-    {
-        return in_array($this, [
-            self::StayTooShort,
-            self::StayTooLong,
-            self::WeekendBroken,
-            self::WholeTermBroken,
-            self::BelowPresaleMinimum,
-            self::PermitHoldersOnly,
-            self::PermitNotCoveringStay,
-            self::PermitLimitReached,
-        ], true);
-    }
-
     public function label(): string
     {
         return match ($this) {

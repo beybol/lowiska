@@ -7,8 +7,10 @@ use App\Models\Company;
 use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\PositionGroup;
+use App\Models\PriceRule;
 use App\Models\State;
 use App\Services\AnglerDetails;
+use App\Services\FisheryReadCache;
 use App\Services\Orders\StayPurchaseState;
 use App\Services\PortalCalendar;
 use App\Services\PortalFisheryPage;
@@ -197,6 +199,30 @@ test('a night next to a booked one can still join a longer stay, and the booked 
         // Klik w czw = ostatnią dobą byłaby zajęta śr — zakres zatrzymuje się przed nią, na tym samym wyjeździe w środę.
         ->and($selection->click($a->id, day080('2026-05-14'))['state'])
         ->toBe(['position' => (string) $a->id, 'from' => '2026-05-11', 'nights' => '2']);
+});
+
+/**
+ * ⚠️ Przy minimum dwóch dób pobyt jednodobowy odpada jako „za krótki", zanim oferta dojdzie do horyzontu i ceny —
+ * pytanie o samą dobę (`StayOffer::nightCanJoinStay()`) nie może brać tej odmowy za zgodę (R282).
+ */
+test('a selection stops before a night beyond the sale horizon or without a price, whatever the minimum stay', function () {
+    // „Dziś" pon 04.05 + 10 dni = czw 14.05 — ostatnia doba horyzontu.
+    [$fishery, $a] = selectionFishery(['min_nights' => 2, 'sale_horizon_days' => 10]);
+    $beyondHorizon = selectionCalendar($fishery, ['st' => $a->id, 'od' => '2026-05-12', 'doby' => 2]);
+
+    // Klik w nd 17.05: doby pt i sob leżą poza horyzontem — zakres kończy się na czw (wyjazd w piątek).
+    expect($beyondHorizon->selection()->click($a->id, day080('2026-05-17'))['state'])
+        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-12', 'nights' => '3']);
+
+    // Drugie łowisko bez horyzontu, za to z cennikiem do czw 14.05 — ten sam skutek z powodu braku ceny.
+    [$other, $b] = selectionFishery(['name' => 'Zalew Bez Ceny', 'min_nights' => 2]);
+    PriceRule::query()->where('fishery_id', $other->id)->update(['last_day_on' => '2026-05-14']);
+    // Masowy zapis omija zdarzenia modeli — magazyn odczytów czyści się jawnie (ADR-029, reguła 4).
+    FisheryReadCache::instance()->forget($other);
+    $unpriced = selectionCalendar($other, ['st' => $b->id, 'od' => '2026-05-12', 'doby' => 2]);
+
+    expect($unpriced->selection()->click($b->id, day080('2026-05-17'))['state'])
+        ->toBe(['position' => (string) $b->id, 'from' => '2026-05-12', 'nights' => '3']);
 });
 
 test('a selection never grows beyond the longest stay the configurator takes', function () {

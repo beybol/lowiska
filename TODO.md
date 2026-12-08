@@ -159,3 +159,70 @@ z 2026-12-03.
 - czy ręczne włączenie pozwolenia po sezonie ma być potem blokowane.
 
 **Warunek powrotu:** zadanie zakupu pozwoleń (etap 4.2) albo wcześniejsza potrzeba operatora.
+
+---
+
+## Blokada rezerwacji z konta, które ma już pobyt w pokrywającym się terminie
+
+**Stan dziś:** z jednego konta wędkarza da się kupić online **kilka pobytów w tym samym terminie**
+— na różnych stanowiskach tego samego łowiska i na stanowiskach innych łowisk. Ścieżka zapisu
+(`ReservationBooking::hold()` / `write()`) pilnuje zajętości **stanowiska**
+(`PositionAvailability::isOccupied()`), pojemności i limitów usług, ale nie pyta o pozostałe pobyty
+tego samego wędkarza; słownik odmów `BookingProblem` nie ma takiego powodu. Zauważone 2026-12-08
+w testach ręcznych po zadaniu 080.
+
+**Co:** odmowa rezerwacji (zakupu online), gdy konto ma już rezerwację pokrywającą się z wybranym
+terminem — niezależnie od stanowiska i łowiska.
+
+**Do ustalenia przy podjęciu:**
+- zasięg: konto (`user_id` relacji `linked`) we wszystkich łowiskach portalu, czy osobno w obrębie
+  łowiska albo organizacji (`OrganizationAngler`, ADR-034);
+- co liczy się jako „już ma": rezerwacje opłacone, oczekujące na potwierdzenie, wpisane przez operatora
+  dla powiązanego wędkarza, pozycje własnego zamówienia w toku (blokada do płatności — dziś nowe
+  zamówienie konta zastępuje poprzednie, więc samo ze sobą kolidować nie powinno);
+- definicja pokrywania się w modelu połówek doby: wyjazd z jednego pobytu i przyjazd na drugi tego
+  samego dnia to nie kolizja (`dostepnosc.md`);
+- czy istnieje uprawniony przypadek „drugie stanowisko obok dla osób towarzyszących" i jak go
+  wtedy obsłużyć (wyjątek, rezerwacja przez operatora, osobny wariant zakupu);
+- czy reguła obowiązuje też operatora w panelu (twarda odmowa, ostrzeżenie czy wyjątek z powodem,
+  wzorem istniejących `*ReasonRequired`);
+- dom reguły: jedno miejsce w ścieżce zapisu (`app/Services/Booking/**`), nowy powód
+  w `BookingProblem` — nie warunek w widoku ani w komponencie Livewire;
+- gdzie wędkarz dowiaduje się o odmowie: już w panelu zaznaczenia kalendarza i w konfiguratorze,
+  a nie dopiero po „Dalej" (`strona-publiczna.md` §6, §12), oraz treść komunikatu z odsyłaczem
+  do kolidującej rezerwacji w „Moje rezerwacje";
+- ponowne sprawdzenie w chwili realizacji zamówienia (`paid`), bo między blokadą a płatnością
+  operator może wpisać wędkarzowi rezerwację ręcznie (`zakup-online.md`).
+
+**Warunek powrotu:** najbliższe zadanie na ścieżce zakupu online — to kandydat na `/create-task`,
+nie pozycja czekająca na warunek zewnętrzny; najpóźniej przed uruchomieniem prawdziwego operatora
+płatności, bo podwójny zakup oznacza wtedy realny zwrot pieniędzy.
+
+## Wiersz kalendarza w konfiguratorze liczy się dla liczby łowiących kalendarza, nie konfiguratora
+
+**Stan dziś:** kalendarz portalu rozpoznaje liczbę łowiących w zakresie swojego przełącznika
+(`PortalCalendar::maxAnglers()`): największa pojemność `max_anglers` stanowisk w sprzedaży, a stanowisko
+bez limitu podnosi granicę tylko do 2. Konfigurator rezerwacji przyjmuje obsadę do pojemności stanowiska
+(`max_anglers ?? max_people`). Dla stanowiska bez `max_anglers` i obsady większej niż 2:
+
+- wiersz tygodnia w konfiguratorze (`Orders\StayPurchaseCalendar`) liczy komórki i wybieralność dób jak
+  dla 1 łowiącego — przy cenniku z warunkiem liczby łowiących (`PriceRule::anglers_count`, porównanie
+  przez równość) doba z ceną dla obsady konfiguratora może być w wierszu niewybieralna i odwrotnie;
+- „Zmień termin" otwiera kalendarz strony łowiska z 1 łowiącym zamiast z obsadą konfiguratora.
+
+Kupić da się poprawnie — o cenie i sprzedawalności rozstrzyga `StayConfiguration` i zapis zamówienia;
+rozjeżdża się tylko wygoda zmiany terminu w miejscu. Zauważone 2026-12-08 w przeglądzie zadania 080.
+
+**Co:** jedna liczba łowiących dla konfiguratora i jego wiersza kalendarza, także ponad zakres
+przełącznika kalendarza strony.
+
+**Do ustalenia przy podjęciu:**
+- zakres przełącznika łowiących dla stanowisk bez `max_anglers`: zostaje 1–2, sięga `max_people`,
+  czy ma własną granicę — to decyzja o wyglądzie kalendarza strony łowiska, nie tylko konfiguratora;
+- czy wiersz konfiguratora ma dostać obsadę wprost (poza przełącznikiem kalendarza), czy przez
+  poszerzony zakres przełącznika;
+- `PortalCalendar` stoi na ratchecie złożoności kognitywnej (klasa 123) — zmiana wymaga wydzielenia
+  logiki, nie dołożenia gałęzi.
+
+**Warunek powrotu:** pierwsze łowisko ze stanowiskiem bez limitu łowiących i cennikiem zależnym od
+liczby łowiących albo najbliższe zadanie ruszające `PortalCalendar`.

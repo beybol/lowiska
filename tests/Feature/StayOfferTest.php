@@ -225,3 +225,48 @@ test('one offer instance does not reload its dependencies for every question', f
     // Cztery kolejne pytania o to samo stanowisko nie mają czego dociągać.
     expect($queries)->toBe(0);
 });
+
+/*
+ * Doba w zaznaczanym zakresie (zadanie 080, R282).
+ */
+
+/**
+ * ⚠️ Odmowa POBYTU zapada w `offer()` wcześniej niż horyzont i cena, więc pytanie o pobyt jednodobowy zasłania
+ * odmowę samej doby: przy minimum trzech dób każda doba odpowiada „za krótki". `nightCanJoinStay()` pyta
+ * obu dostawców o samą dobę.
+ */
+test('a night joins a stay only when the night itself is within the horizon and priced', function () {
+    Date::setTestNow(CarbonImmutable::parse('2026-04-20 09:00', 'Europe/Warsaw'));
+
+    [$fishery, $position] = StayFixtures::fisheryWithPosition(['min_nights' => 3, 'sale_horizon_days' => 30]);
+    // Cennik kończy się 14.05; horyzont: 20.04 + 30 dni = 20.05.
+    StayFixtures::rate($fishery, 70.00, ['last_day_on' => '2026-05-14']);
+    $offer = StayFixtures::offer($position);
+
+    expect($offer->offer('2026-05-13', 1)->reason)->toBe(SaleUnavailabilityReason::StayTooShort)
+        ->and($offer->nightCanJoinStay('2026-05-13'))->toBeTrue()
+        ->and($offer->nightCanJoinStay('2026-05-14'))->toBeTrue()
+        // Doba bez ceny: pobyt jednodobowy nadal mówi „za krótki", sama doba — nie należy.
+        ->and($offer->offer('2026-05-15', 1)->reason)->toBe(SaleUnavailabilityReason::StayTooShort)
+        ->and($offer->nightCanJoinStay('2026-05-15'))->toBeFalse();
+
+    // Cennik bez końca — zostaje sam horyzont.
+    StayFixtures::rate($fishery, 80.00, ['first_day_on' => '2026-05-15']);
+    $offer = StayFixtures::offer($position);
+
+    expect($offer->nightCanJoinStay('2026-05-15'))->toBeTrue()
+        ->and($offer->nightCanJoinStay('2026-05-20'))->toBeTrue()
+        ->and($offer->offer('2026-05-21', 1)->reason)->toBe(SaleUnavailabilityReason::StayTooShort)
+        ->and($offer->nightCanJoinStay('2026-05-21'))->toBeFalse();
+
+    Date::setTestNow();
+});
+
+test('a night without a companion price joins a stay of anglers only', function () {
+    [$fishery, $position] = StayFixtures::fisheryWithPosition();
+    StayFixtures::rate($fishery, 70.00, ['amount_companion' => null]);
+    $offer = StayFixtures::offer($position);
+
+    expect($offer->nightCanJoinStay('2026-05-13', 2))->toBeTrue()
+        ->and($offer->nightCanJoinStay('2026-05-13', 2, 1))->toBeFalse();
+});

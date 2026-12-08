@@ -47,8 +47,15 @@ class StayPurchaseController extends Controller
 
         // Dzień wyjazdu to parametr wyłącznie wejściowy (R279): stan już go przeliczył na liczbę dób, więc adres
         // wraca do jednej postaci — tej samej, którą niosą linki, powrót po logowaniu i przełącznik języka.
-        if ($request->query(PortalRoutes::STAY_PURCHASE_PARAMS['to'][$locale]) !== null && $state->position !== null && $state->from !== null) {
-            return redirect()->to(PortalRoutes::stayPurchaseUrl($record, $state, $locale));
+        $departure = $request->query(PortalRoutes::STAY_PURCHASE_PARAMS['to'][$locale]);
+
+        if ($departure !== null && $state->position !== null && $state->from !== null) {
+            $canonical = redirect()->to(PortalRoutes::stayPurchaseUrl($record, $state, $locale));
+
+            // Wyjazd dalszy niż najdłuższy pobyt: stan dał najdłuższy — ekran mówi, że data została przesunięta.
+            return StayPurchaseState::exceedsLongestStay($state->from, $departure)
+                ? $canonical->with('order_notice', StayConfiguration::longestStayNotice())
+                : $canonical;
         }
 
         $configuration = StayConfigurator::configure($record, $state, $user instanceof User ? $user : null);
@@ -110,7 +117,7 @@ class StayPurchaseController extends Controller
         $outcome = $this->placement->place(new OrderRequest($user, $record, $configuration->stayRequest(), $configuration->permitRequests(), $request->ip()));
 
         if (! $outcome->succeeded || $outcome->order === null) {
-            return redirect()->to($back)->with('order_notice', self::refusalFor($outcome));
+            return redirect()->to($back)->with('order_notice', self::refusalFor($outcome, $record));
         }
 
         return redirect()->to(PortalRoutes::orderUrl('summary', $outcome->order->routeNumber(), $locale));
@@ -128,12 +135,13 @@ class StayPurchaseController extends Controller
 
     /**
      * Odmowa zamówienia słowami dla wędkarza: termin zajęty przez rezerwację i przez zakup innej osoby brzmi tak samo
-     * (074 R54 — portal nie odróżnia blokady od rezerwacji); reszta ze słownika odmów (G11).
+     * (074 R54 — portal nie odróżnia blokady od rezerwacji), brzmienie z `StayConfiguration::occupiedNotice()`; reszta
+     * ze słownika odmów (G11).
      */
-    private static function refusalFor(OrderOutcome $outcome): ?string
+    private static function refusalFor(OrderOutcome $outcome, Fishery $fishery): ?string
     {
         return $outcome->booking?->reason?->isOccupancy() === true
-            ? __('This term has just been taken. Go back to the calendar and pick another one.')
+            ? StayConfiguration::occupiedNotice($fishery)
             : $outcome->message();
     }
 

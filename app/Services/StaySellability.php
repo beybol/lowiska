@@ -119,26 +119,12 @@ final class StaySellability
         $days = [];
 
         for ($offset = 0; $offset < $nights; $offset++) {
-            $day = $this->calendar()->dayStartingOn($firstDate->addDays($offset));
+            $day = $this->availableDay($firstDate->addDays($offset));
 
-            if (! $day instanceof FishingDay) {
-                // Łowisko bez godzin doby nie wie, co sprzedaje — nie ma nawet czego
-                // wskazać jako doby, która zawiodła.
-                return StaySellabilityVerdict::refusedDay(
-                    SaleUnavailabilityReason::FishingDayNotConfigured,
-                    null,
-                );
+            if ($day instanceof StaySellabilityVerdict) {
+                return $day;
             }
 
-            $verdict = $this->availability()->availability($day);
-
-            if (! $verdict->sellable) {
-                // ⚠️ Powód przepuszczony WRAZ z dobą, która zawiodła: „stanowisko
-                // wycofane" bez daty nic nie mówi przy pobycie ośmiodobowym.
-                return StaySellabilityVerdict::refusedDay($verdict->reason, $day);
-            }
-
-            $this->sellableByDate[$day->startsOn->toDateString()] = true;
             $days[] = $day;
         }
 
@@ -186,6 +172,64 @@ final class StaySellability
     public function isSellable(CarbonInterface|string $startsOn, int $nights): bool
     {
         return $this->verdict($startsOn, $nights)->sellable;
+    }
+
+    /**
+     * Czy doba SAMA nadaje się do pobytu — pytanie zaznaczania zakresu w kalendarzu portalu
+     * (zadanie 080, R282), zadawane przez warstwę oferty (`StayOffer::nightCanJoinStay()`).
+     *
+     * Odpowiadają wyłącznie warunki o JEDNEJ dobie: jej dostępność (punkt 1) i horyzont
+     * sprzedaży z wyjątkiem otwartej przedsprzedaży (punkt 4). Reguły o CIĄGU dób — spoiwo,
+     * długość, minimum przedsprzedaży — nie mają tu głosu, bo doba z taką odmową może
+     * należeć do innego pobytu: dłuższego albo zaczętego wcześniej.
+     *
+     * ⚠️ Nie zastępuj tego pytaniem `verdict()` o pobyt jednodobowy. Przy `min_nights` ≥ 2
+     * albo dobie w pakiecie odmowa długości i spoiwa zapada WCZEŚNIEJ niż horyzont, więc
+     * doba poza horyzontem wyglądałaby na taką, przez którą wolno przeciągnąć zaznaczenie.
+     */
+    public function nightVerdict(CarbonInterface|string $night): StaySellabilityVerdict
+    {
+        $day = $this->availableDay(
+            CarbonImmutable::parse($night, $this->fishery->timezoneName())->startOfDay()
+        );
+
+        if ($day instanceof StaySellabilityVerdict) {
+            return $day;
+        }
+
+        return $this->horizonRefusal([$day]) ?? StaySellabilityVerdict::sellable();
+    }
+
+    /**
+     * Punkt 1 dla jednej doby: doba, którą wolno sprzedać, albo odmowa mówiąca, co ją wyklucza.
+     *
+     * Nie powtarza żadnego z warunków `PositionAvailability` — stan stanowiska, okres
+     * sprzedaży i blokady rozstrzyga ona.
+     */
+    private function availableDay(CarbonImmutable $date): FishingDay|StaySellabilityVerdict
+    {
+        $day = $this->calendar()->dayStartingOn($date);
+
+        if (! $day instanceof FishingDay) {
+            // Łowisko bez godzin doby nie wie, co sprzedaje — nie ma nawet czego
+            // wskazać jako doby, która zawiodła.
+            return StaySellabilityVerdict::refusedDay(
+                SaleUnavailabilityReason::FishingDayNotConfigured,
+                null,
+            );
+        }
+
+        $verdict = $this->availability()->availability($day);
+
+        if (! $verdict->sellable) {
+            // ⚠️ Powód przepuszczony WRAZ z dobą, która zawiodła: „stanowisko
+            // wycofane" bez daty nic nie mówi przy pobycie ośmiodobowym.
+            return StaySellabilityVerdict::refusedDay($verdict->reason, $day);
+        }
+
+        $this->sellableByDate[$day->startsOn->toDateString()] = true;
+
+        return $day;
     }
 
     /**

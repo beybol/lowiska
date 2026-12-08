@@ -20,6 +20,17 @@ use App\Models\ReservationServiceItem;
 final class ServiceStock
 {
     /**
+     * Limit łowiska: liczba egzemplarzy dostępna w każdej dobie, BEZ odejmowania zajętych; `null` = bez limitu.
+     *
+     * Tyle dostaje publiczny widok bez zajętości (zadanie 046) — zużycie egzemplarzy to cudze rezerwacje i blokady,
+     * a tych portal łowiska bez publicznej dostępności nie pokazuje w żadnej postaci (`strona-publiczna.md` §9).
+     */
+    public static function limit(AdditionalService $service): ?int
+    {
+        return $service->available_count === null ? null : (int) $service->available_count;
+    }
+
+    /**
      * Ile egzemplarzy zostało w dobach zakresu; `null` = usługa bez limitu.
      *
      * @param  array<int, FishingDay>  $nights
@@ -27,13 +38,9 @@ final class ServiceStock
      */
     public static function remaining(AdditionalService $service, array $nights, ?int $excludingReservationId = null): ?int
     {
-        if ($service->available_count === null) {
-            return null;
-        }
+        $limit = self::limit($service);
 
-        $limit = (int) $service->available_count;
-
-        if ($nights === []) {
+        if ($limit === null || $nights === []) {
             return $limit;
         }
 

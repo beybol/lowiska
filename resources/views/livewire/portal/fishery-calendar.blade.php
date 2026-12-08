@@ -5,7 +5,7 @@
     ⚠️ Przełączniki i klikalne komórki to PRAWDZIWE linki: `href` niesie stan po kliknięciu (bez skryptu i dla robota
     działają przeładowaniem), a `wire:click.prevent` woła akcję, która prowadzi do tego samego stanu. Wszystkie mają
     `rel="nofollow"` — robot nie mnoży wariantów strony; canonical jest bez parametrów.
-    Klik z klawiszem modyfikującym (nowa karta) omija Livewire — patrz `x-on:click.capture` na korzeniu.
+    Klik z klawiszem modyfikującym (nowa karta) omija Livewire — atrybuty korzenia z `portal.partials.calendar-link-guard`.
 
     ⚠️ Model połówek jak w kalendarzu panelu (`rezerwacje.md` §2): kolumna to dzień kalendarzowy, a zajętość
     i zaznaczony pobyt biegną od połowy dnia przyjazdu do połowy dnia wyjazdu (`CalendarBarShape`).
@@ -54,8 +54,7 @@
 @endphp
 <section id="{{ \App\Services\PortalRoutes::CALENDAR_ANCHOR[app()->getLocale()] }}" data-calendar
          class="group/cal scroll-mt-4 {{ $panel !== null ? 'max-lg:pb-56' : '' }}"
-         x-data
-         x-on:click.capture="if ($event.target.closest('a[data-calendar-link]') && ($event.metaKey || $event.ctrlKey || $event.shiftKey || $event.button !== 0)) $event.stopPropagation()">
+         @include('portal.partials.calendar-link-guard')>
     {{-- Nagłówek: tytuł po lewej; „Łowiących" i nawigacja tygodnia po prawej — na telefonie zawijają się pod tytuł. --}}
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>

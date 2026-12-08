@@ -20,6 +20,13 @@ use Carbon\CarbonImmutable;
  * ⚠️ Prywatność (046): wiersz idzie przez `PortalCalendar`, więc zajętość pokazuje wyłącznie przy publicznej
  * dostępności (`showsOccupancy()`) i tylko jako geometrię paska, bez danych rezerwacji (R289). Konfigurator działa także
  * przy wyłączonej (`OnlineSale::availableIn()` jej nie wymaga) — wtedy wiersz zajętości nie zdradza.
+ *
+ * ⚠️ Liczbę łowiących kalendarz rozpoznaje w zakresie SWOJEGO przełącznika (`PortalCalendar::maxAnglers()` — stanowisko
+ * bez limitu łowiących daje 1–2), a obsada konfiguratora sięga pojemności stanowiska. Linki dni i akcje niosą stan
+ * KONFIGURATORA, więc obsada w wierszu nie ginie — nie czytaj stąd liczby łowiących z kalendarza. Komórki
+ * i wybieralność dób liczą się jednak dla liczby łowiących KALENDARZA: przy obsadzie spoza przełącznika i cenniku
+ * z warunkiem liczby łowiących (`PriceRule::anglers_count`) wiersz może odbiegać od wyceny konfiguratora. Znane
+ * ograniczenie (`TODO.md`); o tym, czy pobyt wolno kupić i za ile, rozstrzyga zawsze `StayConfiguration`.
  */
 final class StayPurchaseCalendar
 {
@@ -117,21 +124,23 @@ final class StayPurchaseCalendar
     /**
      * „Zmień termin" (R293): kalendarz strony łowiska z tygodniem pierwszej doby, stanowiskiem, liczbą łowiących
      * i zaznaczeniem. Osoby towarzyszące, usługi i pozwolenie nie wracają do kalendarza — wybór stamtąd to nowy zakup.
+     *
+     * Adres składa `PortalCalendar::url()` — jedyny dom adresów kalendarza: ten sam widok ma jeden adres (tydzień
+     * domyślny do niego nie trafia), także gdy prowadzi do niego konfigurator. ⚠️ Liczba łowiących idzie taka, jaką
+     * wybrał wędkarz; kalendarz strony przyjmie ją, o ile mieści się w jego przełączniku (`PortalCalendar::maxAnglers()`
+     * po wszystkich stanowiskach) — wartość spoza zakresu spada tam do jednego łowiącego jak każda inna błędna.
      */
     public function changeDatesUrl(): string
     {
         $state = $this->configuration->state;
-        $query = PortalRoutes::calendarQueryFor([
-            'week' => CalendarWindow::Week->startFor($this->configuration->first)->toDateString(),
-            'anglers' => $state->anglers === 1 ? '' : (string) $state->anglers,
-            'position' => (string) $state->position,
-            'from' => (string) $state->from,
-            'nights' => (string) $state->nights,
-        ], $this->locale);
 
-        return (PortalRoutes::fisheryUrl($this->configuration->fishery, $this->locale) ?? PortalRoutes::homeUrl($this->locale))
-            .'?'.http_build_query($query)
-            .'#'.PortalRoutes::CALENDAR_ANCHOR[$this->locale];
+        return $this->calendar->url([
+            'week' => CalendarWindow::Week->startFor($this->configuration->first)->toDateString(),
+            'anglers' => $state->anglers === 1 ? null : $state->anglers,
+            'position' => $state->position,
+            'from' => $state->from,
+            'nights' => $state->nights,
+        ]);
     }
 
     /**

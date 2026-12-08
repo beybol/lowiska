@@ -12,7 +12,7 @@
     wyjazdu (`do` / `to`) jest wyłącznie polem wejściowym — kontroler przelicza go na liczbę dób i wraca do adresu
     kanonicznego (R279). Pole „Wyjazd" ma `min`, nie ma `max` — za długi pobyt to odmowa z warstwy oferty (R291).
 
-    Dane: `$fishery`, `$configuration`, `$calendar`, `$user`.
+    Dane: `$fishery`, `$configuration`, `$calendar`, `$user`, `$departureShortened`.
 --}}
 @use('App\Services\PortalRoutes')
 @use('App\Services\AmountFormatter')
@@ -46,7 +46,9 @@
     $field = 'w-24 rounded-md border border-line bg-white px-3 py-2';
     $dateField = 'rounded-md border border-line bg-white px-3 py-2';
 @endphp
-<section class="group/cal mx-auto max-w-3xl px-4 py-10 sm:px-6" data-stay-purchase="{{ $position->getKey() }}">
+{{-- Linki wiersza kalendarza otwierają się w nowej karcie tak samo jak w kalendarzu strony łowiska (wspólne atrybuty). --}}
+<section class="group/cal mx-auto max-w-3xl px-4 py-10 sm:px-6" data-stay-purchase="{{ $position->getKey() }}"
+         @include('portal.partials.calendar-link-guard')>
     <p class="text-[11px] font-semibold uppercase tracking-[.14em] text-b600">{{ $fishery->name }}</p>
     <h1 class="mt-1 font-display text-[28px] font-semibold leading-tight tracking-tight">{{ __('Book a position') }} · {{ $position->name }}</h1>
     <p class="mt-2 text-[14.5px] text-ink2" data-stay-dates>
@@ -105,6 +107,10 @@
                     <span class="py-2 font-semibold text-ink" data-stay-nights>{{ $state->nights }}</span>
                 </div>
             </div>
+            {{-- Wyjazd dalszy niż najdłuższy pobyt konfiguratora: pole wraca z datą tego pobytu — mówimy dlaczego. --}}
+            @if ($departureShortened)
+                <p class="mt-3 text-[13px] text-warn" role="status" data-stay-shortened>{{ $configuration::longestStayNotice() }}</p>
+            @endif
             <div class="mt-4 flex flex-wrap gap-5 text-[14px]">
                 <label class="flex flex-col gap-1">
                     <span class="font-semibold">{{ __('Anglers') }}</span>

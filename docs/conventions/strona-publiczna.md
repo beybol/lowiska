@@ -220,7 +220,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   - **przełącznik i klikalna komórka to prawdziwy link** — `href` ze stanem PO kliknięciu (`PortalCalendar::url()`),
     `rel="nofollow"`, `data-calendar-link`, a `wire:click.prevent` woła akcję prowadzącą do tego samego stanu. Bez
     skryptu i dla robota działa przeładowaniem. ⚠️ Nie rób przełącznika z przycisku bez `href` ani akcji, której
-    wyniku nie da się otworzyć adresem;
+    wyniku nie da się otworzyć adresem. Klik z Ctrl / Cmd / Shift albo środkowym przyciskiem należy do przeglądarki
+    (nowa karta z `href`): korzeń komponentu dołącza `portal.partials.calendar-link-guard` — jedna kopia atrybutów;
   - **stan żyje w adresie** przez `queryString()` komponentu (nazwy z `PortalRoutes`, wartość domyślna nie trafia do
     adresu). Po każdym żądaniu właściwości niosą stan ROZPOZNANY (`fillState()` w `render()`), nigdy wartość
     przepisaną od klienta — błędna spada do domyślnej. ⚠️ Właściwość powiązana z adresem nie może być `#[Locked]`:
@@ -254,17 +255,19 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   w `title`). **Komórka nie ma dymka ceny po najechaniu** — rozbicie widać po kliknięciu, w panelu zaznaczenia.
 - **Zaznaczanie pobytu — reguła kliku z `StayRangeSelection`**, wspólna z kalendarzem panelu (`rezerwacje.md` §2);
   po stronie portalu (`PortalCalendarSelection`) zostaje źródło „doby wybieralnej" i pierwszy klik. Wybieralna jest
-  doba, której wędkarz nie widzi jako niedostępnej: sprzedawalna, „zacznij wcześniej" i z odmową dotyczącą POBYTU
-  (`SaleUnavailabilityReason::concernsStay()` — długość, pakiet, przedsprzedaż, pozwolenie). Niewybieralna: miniona,
-  „Zajęte", blokada łowiska, poza sezonem, bez ceny. Pierwszy klik: komórka sprzedawalna → jej najkrótszy pobyt,
+  doba, która SAMA nadaje się do pobytu: dostępna na stanowisku, w horyzoncie sprzedaży (albo w otwartej
+  przedsprzedaży) i z ceną. Reguły POBYTU — długość, pakiet, minimum przedsprzedaży, wymóg pozwolenia — jej nie
+  wykluczają: rozstrzyga je dopiero cały zakres. Niewybieralna: miniona, „Zajęte", blokada łowiska, poza sezonem,
+  poza horyzontem, bez ceny. Pierwszy klik: komórka sprzedawalna → jej najkrótszy pobyt,
   „zacznij wcześniej" → cały pakiet od jego początku (także z poprzedniego tygodnia). Dalej: późniejszy dzień wiersza
   = wyjazd (zakres staje przed pierwszą dobą niewybieralną), bieżący dzień wyjazdu = jeszcze jedna doba, wcześniejszy
   = przyjazd, dzień przyjazdu = zdjęcie zaznaczenia, inny wiersz = nowe zaznaczenie. Stan to `st` + `od` + `doby`
   (pierwszy klik bez `doby` — długość dobiera warstwa oferty; najwyżej `StayPurchaseState::MAX_NIGHTS`); zaznaczenie
   przeżywa zmianę tygodnia, liczby łowiących i filtrów, dopóki wiersz stanowiska jest widoczny.
   ⚠️ O to, czy doba może DOŁĄCZYĆ do pobytu, pyta się warstwę oferty (`StayOffer::nightCanJoinStay()`), nie komórkę —
-  komórka odpowiada wyłącznie na „czy pobyt może się tu ZACZĄĆ". Obcięcie zaznaczenia to wygoda; ostateczną odpowiedź
-  o zakresie daje `StayOffer`.
+  komórka odpowiada wyłącznie na „czy pobyt może się tu ZACZĄĆ" — i nie `offer()` o pobyt jednodobowy: odmowa długości
+  albo pakietu zasłoniłaby tam horyzont i brak ceny ([`dostepnosc.md`](dostepnosc.md) §4). Obcięcie zaznaczenia to
+  wygoda; ostateczną odpowiedź o zakresie daje `StayOffer`.
 - **Model połówek, jak w panelu:** kolumna to dzień kalendarzowy, a pasek zaznaczenia (i „Zajęte", §9) biegnie od
   połowy dnia przyjazdu do połowy dnia wyjazdu (`CalendarBarShape`), przycięty do widocznego tygodnia. Pod siatką
   stoi jednozdaniowe wyjaśnienie z godzinami doby — tą samą pozycją „Doba" co w wyciągu zasad.
@@ -365,6 +368,9 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   nie może przeciekać do widoku przy wyłączonym ustawieniu — ani jako odmowa, ani jako inny stan komórki. Dotyczy to
   także konfiguratora rezerwacji (podgląd `StayConfigurator` liczy ofertę bez zajętości) — przełącznik NIE wyłącza
   sprzedaży online ([`zakup-online.md`](zakup-online.md) §1), zajęty termin odrzuca dopiero zapis zamówienia.
+  ⚠️ **Zużycie egzemplarzy usługi też jest zajętością**: w tym trybie usługa z limitem pokazuje limit łowiska, nie
+  liczbę egzemplarzy, które zostały w dobach pobytu (`StayOffer` podaje tryb wycenie usług), a ich brak odrzuca
+  dopiero zapis zamówienia. Nowy odczyt cudzych rezerwacji w widoku publicznym musi iść tym samym przełącznikiem.
   Warunek ma jeden dom: `Fishery::showsOccupancyInPortal()`.
 - **Włączona**: zajętość w siatce to **pasek w modelu połówek, jak w kalendarzu panelu** (`rezerwacje.md` §2,
   kształt z `CalendarBarShape`): kolejne zajęte doby = jeden pasek „Zajęte" od połowy dnia przyjazdu do połowy dnia
@@ -507,7 +513,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   ⚠️ **Dzień wyjazdu (`do` / `to`) jest parametrem wyłącznie WEJŚCIOWYM** — stan i adres kanoniczny to `od` + `doby`;
   adres z dniem wyjazdu kontroler przekierowuje na kanoniczny, a `StayPurchaseState::toQuery()` nigdy go nie emituje.
   „Zmień termin" wraca do kalendarza z tygodniem pierwszej doby, stanowiskiem, liczbą łowiących i zaznaczeniem —
-  bez osób towarzyszących, usług i pozwolenia (wybór z kalendarza to nowy zakup). Reguły ekranu:
+  bez osób towarzyszących, usług i pozwolenia (wybór z kalendarza to nowy zakup); adres składa `PortalCalendar::url()`,
+  więc wartości domyślne do niego nie trafiają. Reguły ekranu:
   [`zakup-online.md`](zakup-online.md) §8.
 - **Wspólne podsumowanie** — jeden widok dla każdego składu zamówienia; co pokazuje i co sprawdza serwer:
   [`zakup-online.md`](zakup-online.md) §7. Termin blokady bez skryptu: godzina w strefie łowiska i `meta refresh`.

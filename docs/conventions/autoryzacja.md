@@ -158,6 +158,11 @@ przeglądu kodu — wyłapał to dopiero audyt czytający oba providery obok sie
 per panel nie dziedziczy się sama; przy każdej zmianie w `AdminPanelProvider` sprawdź
 `OwnerPanelProvider` i odwrotnie.
 
+`TwoFactorMiddleware` jest też **trwałym middleware Livewire** (`AppServiceProvider`, zadanie 080): żądanie
+aktualizacji komponentu ze strony, której trasa je niesie — portalu i **obu paneli** — przechodzi przez tę
+samą bramkę co pierwsze wejście. Zdjęcie go z tej listy otwiera odczyt żądaniem aktualizacji sesji
+z nieprzepisanym kodem ([`strona-publiczna.md`](strona-publiczna.md) §4).
+
 ### Warstwa 4 — relacje wiele-do-wielu mają regułę na WARTOŚCIACH, nie tylko zawężone opcje
 
 ⚠️ **Zawężenie `options()` nie jest walidacją.** Wartość pola wielokrotnego wyboru (`Select

@@ -162,11 +162,15 @@ słabo pokrytego, czyli najryzykowniejszego do zmiany. Metryka jest **doradcza**
    **T3** i przeszło na zielono → uczciwie postaw **Pomiń** jako sensowną opcję.
    Pominąć → zapamiętaj `testy: pominięte (powód)`, przejdź do Kroku 2.
 2. **Sterownik pokrycia — miękki gate**: `docker compose exec -T app php -m | grep -iE 'pcov|xdebug'`. Brak → uruchom zwykły
-   `docker compose exec -T app php artisan test`, zapamiętaj `crap: pominięte (brak sterownika pokrycia)` i powiedz to w podsumowaniu.
-3. Uruchom (przebieg zwykle przekracza timeout narzędzia — puść go w tło i poczekaj na powiadomienie):
+   `docker compose exec -T app php artisan test --parallel`, zapamiętaj `crap: pominięte (brak sterownika pokrycia)` i powiedz to w podsumowaniu.
+3. Uruchom **równolegle** (przebieg i tak zwykle przekracza timeout narzędzia — puść go w tło i poczekaj
+   na powiadomienie):
    ```bash
-   docker compose exec -T app php artisan test --coverage-crap4j=storage/framework/testing/crap4j.xml
+   docker compose exec -T app php artisan test --parallel --coverage-crap4j=storage/framework/testing/crap4j.xml
    ```
+   `--parallel` jest tu celowe: sekwencyjnie pakiet z pokryciem trwa ok. 25 min. Każdy proces pracuje na
+   własnym schemacie `lowiska_test_test_{N}` (`docs/operations/docker.md` §4), więc — jak przy mutacjach —
+   **nie uruchamiaj w tym czasie niczego innego, co dotyka bazy testowej**.
    Po dokończonym przebiegu policz raport dla **plików z Kroku 0**:
    ```bash
    <lista plików z Kroku 0> | docker compose exec -T app php scripts/crap-report.php storage/framework/testing/crap4j.xml 30

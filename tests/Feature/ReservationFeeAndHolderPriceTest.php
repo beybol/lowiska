@@ -218,6 +218,24 @@ test('the offer layer asks the permit requirement only of an angler without a pe
         ->and(PermitHolding::fromView('anything'))->toBe(PermitHolding::None);
 });
 
+/**
+ * Wymóg pozwolenia to reguła o KUPUJĄCYM, nie o dobie (zadanie 080, R282): zaznaczenie przechodzi przez dobę
+ * stanowiska „dla posiadaczy", ale zatrzymuje się na dobie, której sprzedać nie wolno nikomu.
+ */
+test('the permit requirement does not decide whether a night can join a selected stay', function () {
+    [$fishery, $position] = feeFishery();
+    requirePermit($fishery, $position);
+    StayFixtures::blockSale($fishery, $position, '2026-06-12', '2026-06-12');
+
+    $offer = new StayOffer($position->fresh(), null, true, PermitHolding::None);
+
+    expect($offer->offer('2026-06-10', 1)->reason)->toBe(SaleUnavailabilityReason::PermitHoldersOnly)
+        ->and($offer->nightCanJoinStay('2026-06-10'))->toBeTrue()
+        // Zablokowana doba: pobyt jednodobowy nadal mówi „dla posiadaczy", sama doba — nie należy.
+        ->and($offer->offer('2026-06-12', 1)->reason)->toBe(SaleUnavailabilityReason::PermitHoldersOnly)
+        ->and($offer->nightCanJoinStay('2026-06-12'))->toBeFalse();
+});
+
 test('the calendar shows the switch only when the groups differ and prices each view with the fee', function () {
     Filament::setCurrentPanel('owner');
     app()->setLocale('pl');

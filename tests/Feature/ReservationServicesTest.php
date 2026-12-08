@@ -103,6 +103,42 @@ test('cancellation gives the service units back', function () {
     expect((new StayOffer($position->fresh()))->services('2026-05-13', 1)->lines[0]->remaining)->toBe(1);
 });
 
+/**
+ * Publiczny widok bez zajętości (046) pyta warstwę oferty z `includeOccupancy = false`. Zużycie egzemplarzy to cudze
+ * rezerwacje, więc wycena usług dostaje wtedy sam limit łowiska — tak jak dostępność stanowiska pomija zajętość.
+ */
+test('a quote without occupancy gives the limit of the fishery, not the units left on those nights', function () {
+    [$fishery, $position] = ReservationFixtures::bookableFishery();
+    $second = Position::factory()->create(['fishery_id' => $fishery->id, 'status' => 'available']);
+    $boat = ReservationFixtures::service($fishery, $position, ['name' => 'Łódka', 'available_count' => 2]);
+    $wood = ReservationFixtures::service($fishery, $position, ['name' => 'Drewno']);
+    $second->additionalServices()->attach([$boat->id => ['is_required' => false], $wood->id => ['is_required' => false]]);
+
+    ReservationFixtures::book($position, '2026-05-13', 2, ['services' => [$boat->id => 1, $wood->id => 3]]);
+
+    $lines = fn (bool $includeOccupancy): array => collect((new StayOffer($second->fresh(), null, $includeOccupancy))->services('2026-05-13', 2, [$boat->id => 2])->lines)
+        ->mapWithKeys(fn ($line) => [$line->service->id => $line])
+        ->all();
+
+    $withOccupancy = $lines(true);
+    $withoutOccupancy = $lines(false);
+
+    expect($withOccupancy[$boat->id]->remaining)->toBe(1)
+        ->and($withOccupancy[$boat->id]->exceedsStock())->toBeTrue()
+        ->and($withoutOccupancy[$boat->id]->remaining)->toBe(2)
+        ->and($withoutOccupancy[$boat->id]->availableCount)->toBe(2)
+        ->and($withoutOccupancy[$boat->id]->exceedsStock())->toBeFalse()
+        // Usługa bez limitu nie ma go w żadnym trybie.
+        ->and($withOccupancy[$wood->id]->remaining)->toBeNull()
+        ->and($withoutOccupancy[$wood->id]->remaining)->toBeNull();
+
+    // Zapis rezerwacji liczy zawsze z zajętością — drugiej pary łódek nie sprzeda żaden kanał.
+    expect(ReservationFixtures::attempt($second, '2026-05-13', 2, [
+        'services' => [$boat->id => 2],
+        'angler' => new AnglerDetails('Anna', 'anna@example.com'),
+    ])->problem)->toBe(BookingProblem::ServiceLimitExceeded);
+});
+
 // Usługa tego łowiska nieoferowana na stanowisku jest wyjątkiem z powodem (047, B6) — ReservationReviewFixesTest.
 // Usługi spoza łowiska nie dodaje nikt, nawet obsługa z powodem.
 test('a service from outside the fishery is refused even with a reason', function () {

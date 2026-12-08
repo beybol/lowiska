@@ -13,6 +13,8 @@ use App\Services\AnglerDetails;
 use App\Services\Orders\OnlineSale;
 use App\Services\Orders\StayConfigurator;
 use App\Services\Orders\StayPurchaseState;
+use App\Services\PortalCalendar;
+use App\Services\PortalFisheryPage;
 use App\Services\PortalRoutes;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
@@ -211,6 +213,93 @@ test('changing the arrival date moves the stay and keeps the number of nights', 
         ->assertSee(zl($fishery, 14000));
 });
 
+/**
+ * Jedno żądanie może nieść zmianę obu pól (druga zmiana w trakcie pierwszego żądania). Livewire przypisuje je po
+ * kolei, więc wynik liczony w hakach `updated*` zależałby od kolejności — pobyt ustala się raz, po obu.
+ */
+test('both dates changed in one request give the stay exactly as typed, whatever the order of the updates', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+
+    foreach ([
+        ['arrival' => '2026-05-20', 'departure' => '2026-05-25'],
+        ['departure' => '2026-05-25', 'arrival' => '2026-05-20'],
+    ] as $updates) {
+        // `update()` wysyła obie właściwości JEDNYM żądaniem, w tej kolejności (`set([...])` wysłałoby dwa).
+        purchaseComponent($fishery, $position)
+            ->update(updates: $updates)
+            ->assertSet('from', '2026-05-20')
+            ->assertSet('nights', '5')
+            ->assertSet('arrival', '2026-05-20')
+            ->assertSet('departure', '2026-05-25')
+            ->assertSee(zl($fishery, 35000));
+    }
+});
+
+test('a date change sent together with an action is applied first, then the action', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+
+    // Jedno żądanie: przyjazd wraca do tygodnia pobytu, a akcja — wykonana po aktualizacjach — pokazuje wybrany tydzień.
+    purchaseComponent($fishery, $position)
+        ->update(
+            calls: [['method' => 'showWeek', 'params' => ['2026-06-08'], 'path' => '']],
+            updates: ['arrival' => '2026-05-27'],
+        )
+        ->assertSet('from', '2026-05-27')
+        ->assertSet('nights', '2')
+        ->assertSet('week', '2026-06-08');
+
+    // Klik w dzień wiersza razem ze zmianą daty liczy się od pobytu PO zmianie: pt 29.05 na 2 doby wyjeżdża w ndz 31.05,
+    // a klik w bieżący dzień wyjazdu przedłuża pobyt o dobę. Przed zmianą 31.05 nie leżał nawet w wierszu (11–17.05).
+    purchaseComponent($fishery, $position)
+        ->update(
+            calls: [['method' => 'selectDay', 'params' => ['2026-05-31'], 'path' => '']],
+            updates: ['arrival' => '2026-05-29'],
+        )
+        ->assertSet('from', '2026-05-29')
+        ->assertSet('nights', '3');
+});
+
+/**
+ * Pole „Wyjazd" nie ma `max` (R291), a stan przyjmuje najwyżej `MAX_NIGHTS` dób. Wyjazd dalszy niż to daje najdłuższy
+ * pobyt — i komunikat, bo samo przeskoczenie daty w polu wyglądałoby na błąd formularza.
+ */
+test('a departure beyond the longest stay gives the longest stay and says the day was moved', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    $max = StayPurchaseState::MAX_NIGHTS;
+
+    // 13.05 + 60 dób = 12.07 — dokładnie najdłuższy pobyt: nic nie zostało skrócone.
+    purchaseComponent($fishery, $position)
+        ->assertDontSeeHtml('data-stay-shortened')
+        ->set('departure', '2026-07-12')
+        ->assertSet('nights', (string) $max)
+        ->assertDontSeeHtml('data-stay-shortened')
+        ->set('departure', '2026-07-13')
+        ->assertSet('nights', (string) $max)
+        ->assertSet('departure', '2026-07-12')
+        ->assertSeeHtml('data-stay-shortened')
+        ->assertSee('Na tej stronie można wybrać najwyżej '.$max.' dób — przesunęliśmy dzień wyjazdu.')
+        // Komunikat dotyczy tej jednej zmiany — po następnej znika.
+        ->set('departure', '2026-05-16')
+        ->assertSet('nights', '3')
+        ->assertDontSeeHtml('data-stay-shortened');
+
+    // Bez skryptu ten sam dzień przychodzi adresem (`do`) — komunikat jedzie z przekierowaniem na adres kanoniczny.
+    $base = route(PortalRoutes::stayPurchaseRouteName('pl'), ['fishery' => $fishery->slug]).'?st='.$position->id.'&od=2026-05-13&do=';
+
+    $this->get($base.'2026-07-13')
+        ->assertRedirect(purchaseUrl($fishery, $position, ['nights' => $max]))
+        ->assertSessionHas('order_notice', 'Na tej stronie można wybrać najwyżej '.$max.' dób — przesunęliśmy dzień wyjazdu.');
+    $this->get($base.'2026-07-12')
+        ->assertRedirect(purchaseUrl($fishery, $position, ['nights' => $max]))
+        ->assertSessionMissing('order_notice');
+
+    expect(StayPurchaseState::exceedsLongestStay('2026-05-13', '2026-07-12'))->toBeFalse()
+        ->and(StayPurchaseState::exceedsLongestStay('2026-05-13', '2026-07-13'))->toBeTrue()
+        ->and(StayPurchaseState::exceedsLongestStay('2026-05-13', '2026-05-13'))->toBeFalse()
+        ->and(StayPurchaseState::exceedsLongestStay('2026-05-13', 'kiedyś'))->toBeFalse()
+        ->and(StayPurchaseState::exceedsLongestStay(null, '2026-09-01'))->toBeFalse();
+});
+
 test('an unfinished or past arrival date changes nothing and the field is left as typed', function () {
     [$fishery, $position] = OrderFixtures::shop();
 
@@ -334,6 +423,45 @@ test('every clickable day of the row is a real link to the configurator with the
     $this->get(PortalRoutes::stayPurchaseUrl($fishery, purchaseState($position), 'pl', '2026-05-18'))->assertOk()->assertSee('18 maj');
 });
 
+/**
+ * Klik z Ctrl / Cmd / Shift albo środkowym przyciskiem ma otworzyć `href` w nowej karcie, a nie wywołać akcję
+ * komponentu. Zachowanie jest w przeglądarce, więc test pilnuje, że oba korzenie niosą TE SAME atrybuty.
+ */
+test('a modified click on a day of the row is left to the browser, exactly as in the fishery calendar', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    $guard = trim(preg_replace('/\{\{--.*?--\}\}/s', '', (string) file_get_contents(resource_path('views/portal/partials/calendar-link-guard.blade.php'))));
+
+    expect($guard)->toContain('x-on:click.capture=')->toContain('a[data-calendar-link]');
+
+    foreach ([purchaseUrl($fishery, $position), (string) PortalRoutes::fisheryUrl($fishery, 'pl')] as $url) {
+        $html = (string) $this->get($url)->assertOk()->getContent();
+
+        expect(preg_replace('/\s+/', ' ', $html))->toContain(preg_replace('/\s+/', ' ', $guard));
+    }
+});
+
+/**
+ * Kalendarz rozpoznaje liczbę łowiących w zakresie swojego przełącznika (stanowisko bez limitu łowiących daje 1–2),
+ * a konfigurator — w pojemności stanowiska. Wiersz nie może przez to zniknąć ani zgubić obsady: linki dni niosą stan
+ * konfiguratora. (Wybieralność dób liczy się dla liczby łowiących kalendarza — tu cennik nie ma warunku obsady;
+ * rozjazd przy cenniku z takim warunkiem to znane ograniczenie, `TODO.md`.)
+ */
+test('the row stays and keeps the crew when it is larger than the anglers switch of the calendar', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    $position->update(['max_anglers' => null, 'max_people' => 6]);
+
+    $html = (string) $this->get(purchaseUrl($fishery, $position, ['anglers' => 4]))->assertOk()->getContent();
+
+    expect($html)->toContain('data-stay-calendar')
+        ->toContain(e(purchaseUrl($fishery, $position, ['nights' => 3, 'anglers' => 4])).'" rel="nofollow" data-calendar-link data-calendar-cell');
+
+    purchaseComponent($fishery, $position, ['anglers' => 4])
+        ->call('selectDay', '2026-05-16')
+        ->assertSet('nights', '3')
+        ->assertSet('anglers', '4')
+        ->assertSee(zl($fishery, 3 * 4 * 7000));
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // „Zmień termin" (R293)
 // ---------------------------------------------------------------------------------------------------------------
@@ -354,6 +482,17 @@ test('"change the dates" returns to the calendar with the week, the position, th
     $this->get($url)->assertOk()
         ->assertSee('data-selection-panel', false)
         ->assertSee('data-calendar-book', false);
+
+    // Adres składa kalendarz (`PortalCalendar::url()`), więc pobyt w jego tygodniu domyślnym nie niesie `tydzien` —
+    // ten sam widok ma jeden adres, także gdy prowadzi do niego konfigurator.
+    $default = (new PortalCalendar(PortalFisheryPage::load($fishery->fresh()), [], 'pl'))->week();
+    $from = $default->addDays(2)->toDateString();
+    $html = (string) $this->get(purchaseUrl($fishery, $position, ['from' => $from]))->assertOk()->getContent();
+
+    preg_match('/href="([^"]+)" rel="nofollow"[^>]*data-stay-change-dates/', $html, $match);
+
+    expect(html_entity_decode($match[1] ?? ''))
+        ->toBe(PortalRoutes::fisheryUrl($fishery, 'pl').'?st='.$position->id.'&od='.$from.'&doby=2#kalendarz');
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -392,7 +531,8 @@ test('with public availability off the configurator sells and does not reveal a 
     // doba nie wraca jako odmowa ani pasek (046); odmówi dopiero zapis zamówienia, neutralnie (R230).
     $fishery->update(['public_availability_enabled' => false]);
 
-    $this->get(purchaseUrl($fishery, $position))->assertOk()
+    // „Dalej" widzi tylko zalogowany wędkarz z potwierdzonym adresem — gość dostaje zachętę do logowania.
+    $this->actingAs(OrderFixtures::angler())->get(purchaseUrl($fishery, $position))->assertOk()
         ->assertSee(['data-stay-price', 'data-stay-next'], false)
         ->assertDontSee(['data-stay-refusal', 'data-occupied'], false)
         ->assertDontSee('Tajemniczy');

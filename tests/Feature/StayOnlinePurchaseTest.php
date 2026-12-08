@@ -10,6 +10,7 @@ use App\Enums\OrderItemKind;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PermitHolding;
+use App\Enums\PositionStatus;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\SaleUnavailabilityReason;
@@ -204,6 +205,37 @@ test('the term bought by one angler is taken for the next one, with a neutral me
     expect(Order::query()->where('user_id', $other->id)->count())->toBe(0);
 });
 
+/**
+ * Zakup online działa także w łowisku, które nie pokazuje zajętości (`OnlineSale::availableIn()`). Wędkarz nie widział
+ * tam terminu jako wolnego, więc odmowa nie może mówić o wyścigu („właśnie zajęty") — brzmienie ma jeden dom:
+ * `StayConfiguration::occupiedNotice()`.
+ */
+test('a taken term is refused in the words that fit what the angler could see', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    $angler = OrderFixtures::angler();
+    $other = OrderFixtures::angler('inny@example.com');
+
+    payDemo076($angler, OrderFixtures::place($angler, $fishery, OrderFixtures::stay($position)));
+
+    // Zajętość pokazywana: kalendarz pokazywał termin jako wolny jeszcze przed chwilą.
+    book076($other, $fishery, $position)
+        ->assertSessionHas('order_notice', 'Ten termin został właśnie zajęty. Wróć do kalendarza i wybierz inny.');
+
+    $fishery->update(['public_availability_enabled' => false]);
+
+    // Zajętość ukryta: podgląd niczego nie zdradza („Dalej" jest), odmawia dopiero zapis zamówienia — neutralnie.
+    $this->actingAs($other)->get(stayUrl076($fishery, $position))
+        ->assertOk()
+        ->assertSee('data-stay-next', false)
+        ->assertDontSee('data-stay-refusal', false);
+
+    book076($other, $fishery, $position)
+        ->assertRedirect(stayUrl076($fishery, $position))
+        ->assertSessionHas('order_notice', 'Ten termin nie jest dostępny. Wróć do kalendarza i wybierz inny.');
+
+    expect(Order::query()->where('user_id', $other->id)->count())->toBe(0);
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Stanowisko z wymogiem pozwolenia — pozwolenie z tego samego zamówienia (R145)
 // ---------------------------------------------------------------------------------------------------------------
@@ -369,6 +401,57 @@ test('a service requiring a permit is blocked until a permit is chosen', functio
 
     expect($order->total_cents)->toBe(63000)
         ->and(Reservation::query()->sole()->serviceItems()->count())->toBe(1);
+});
+
+/**
+ * Zużycie egzemplarzy usługi to cudze rezerwacje i blokady — też zajętość (046). Łowisko, które jej nie pokazuje,
+ * nie zdradza w konfiguratorze, że ktoś wziął łódkę w tych dobach: usługa wygląda jak wolna, pole przyjmuje limit
+ * łowiska, a brak egzemplarzy odrzuca dopiero zapis zamówienia.
+ */
+test('the units of a service taken by others stay hidden when the fishery hides its occupancy', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    $other = Position::factory()->create(['fishery_id' => $fishery->id, 'status' => PositionStatus::Available]);
+    $boat = ReservationFixtures::service($fishery, $position, ['name' => 'Łódka RC', 'available_count' => 2]);
+    $other->additionalServices()->attach($boat->id, ['is_required' => false]);
+    $next = OrderFixtures::angler();
+    $withBoat = ['services' => [$boat->id => 1]];
+
+    // Linia usługi na stronie konfiguratora drugiego stanowiska — tak, jak widzi ją gość.
+    $line = function () use ($fishery, $other, $boat): string {
+        preg_match('/data-service="'.$boat->id.'".*?<\/li>/s', (string) $this->get(stayUrl076($fishery, $other))->assertOk()->getContent(), $match);
+
+        return $match[0] ?? '';
+    };
+
+    expect($line())->toContain('max="2"')->not->toContain('data-service-blocked');
+
+    // Obie łódki zarezerwowane na te same doby na sąsiednim stanowisku.
+    ReservationFixtures::book($position, '2026-05-13', 2, ['services' => [$boat->id => 2]]);
+
+    // Zajętość pokazywana: usługa stoi z powodem i wypada z wyboru.
+    expect($line())->toContain('data-service-blocked')->not->toContain('max="2"')
+        ->and(StayConfigurator::configure($fishery->fresh(), state076($other, $withBoat), $next)->state->services)->toBe([]);
+
+    $fishery->update(['public_availability_enabled' => false]);
+
+    // Zajętość ukryta: usługa wygląda jak wolna, a pole przyjmuje limit łowiska, nie stan z tych dób.
+    $hidden = StayConfigurator::configure($fishery->fresh(), state076($other, $withBoat), $next);
+
+    expect($line())->toContain('max="2"')->not->toContain('data-service-blocked')
+        ->and($hidden->state->services)->toBe([$boat->id => 1])
+        ->and($hidden->canOrder())->toBeTrue();
+
+    // Brak egzemplarzy odrzuca dopiero „Dalej", pod blokadą wiersza usługi — zamówienie nie powstaje.
+    book076($next, $fishery, $other, $withBoat)
+        ->assertRedirect(stayUrl076($fishery, $other, $withBoat))
+        ->assertSessionHas('order_notice', 'W tych dobach nie zostało tyle egzemplarzy tej usługi');
+
+    expect(Order::query()->count())->toBe(0);
+
+    // Bez łódki ten sam termin przechodzi.
+    book076($next, $fishery, $other)->assertSessionMissing('order_notice');
+
+    expect(Order::query()->count())->toBe(1);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

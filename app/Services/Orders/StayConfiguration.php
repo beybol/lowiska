@@ -88,10 +88,41 @@ final readonly class StayConfiguration
 
         return match (true) {
             $reason === null => null,
-            $reason->isOccupancy() => __('This term has just been taken. Go back to the calendar and pick another one.'),
+            $reason->isOccupancy() => self::occupiedNotice($this->fishery),
             $reason === SaleUnavailabilityReason::PermitLimitReached => $this->limitRefusal(),
             default => $reason->label(),
         };
+    }
+
+    /**
+     * Odmowa zajętego terminu słowami dla wędkarza — jedno brzmienie dla podglądu i dla zapisu zamówienia; rezerwacja
+     * i zakup innej osoby brzmią tak samo (074 R54, 076 R230).
+     *
+     * ⚠️ Łowisko, które nie pokazuje zajętości w portalu, nie mówi „właśnie zajęty": wędkarz nie widział tego terminu
+     * jako wolnego, więc komunikat o wyścigu byłby nieprawdą (zakup online działa także bez pokazywanej zajętości —
+     * `OnlineSale::availableIn()`).
+     */
+    public static function occupiedNotice(Fishery $fishery): string
+    {
+        return $fishery->showsOccupancyInPortal()
+            ? __('This term has just been taken. Go back to the calendar and pick another one.')
+            : __('This term is not available. Go back to the calendar and pick another one.');
+    }
+
+    /**
+     * Wyjazd dalszy niż najdłuższy pobyt konfiguratora został przesunięty — jedno brzmienie dla pola dat komponentu
+     * i dla adresu z dniem wyjazdu (formularz bez skryptu).
+     *
+     * ⚠️ `MAX_NIGHTS` to granica STRONY, nie reguła sprzedaży: brzmienie nie może obiecywać, że tyle dób da się kupić.
+     * O najdłuższym pobycie łowiska mówi odmowa `StayOffer`, która potrafi stać tuż obok tego komunikatu.
+     */
+    public static function longestStayNotice(): string
+    {
+        return trans_choice(
+            'You can pick :count night at most on this page — we moved the departure day.|You can pick :count nights at most on this page — we moved the departure day.',
+            StayPurchaseState::MAX_NIGHTS,
+            ['count' => StayPurchaseState::MAX_NIGHTS],
+        );
     }
 
     public function canOrder(): bool

@@ -57,10 +57,18 @@ class StayPurchase extends Component
     /** Tydzień wiersza kalendarza; pusty = tydzień pierwszej doby pobytu. */
     public ?string $week = '';
 
-    /** Pola „Przyjazd" i „Wyjazd" — formularz, nie stan adresu; pobyt zmieniają przez `updatedArrival()` / `updatedDeparture()`. */
+    /** Pola „Przyjazd" i „Wyjazd" — formularz, nie stan adresu; na pobyt przelicza je `applyDates()`. */
     public ?string $arrival = '';
 
     public ?string $departure = '';
+
+    /** Które pole dat klient zmienił w TYM żądaniu — z obu naraz pobyt ustala `applyDates()`. */
+    private bool $arrivalEdited = false;
+
+    private bool $departureEdited = false;
+
+    /** Wybrany wyjazd wypadał dalej niż najdłuższy pobyt konfiguratora — widok mówi o przesunięciu daty. */
+    private bool $departureShortened = false;
 
     private ?Fishery $fishery = null;
 
@@ -110,29 +118,16 @@ class StayPurchase extends Component
         ];
     }
 
-    /**
-     * Pole „Przyjazd": przesuwa pobyt — liczba dób zostaje. Data niepełna (pole w trakcie pisania) albo miniona
-     * niczego nie zmienia; wiersz kalendarza wraca do tygodnia pobytu.
-     */
+    /** Pole „Przyjazd" zmienione przez klienta — na pobyt przelicza je `applyDates()`. */
     public function updatedArrival(): void
     {
-        $day = StayPurchaseState::fromInput(['from' => $this->arrival])->from;
-        $today = CarbonImmutable::now($this->fishery()->timezoneName())->toDateString();
-
-        if ($day !== null && $day >= $today) {
-            $this->from = $day;
-            $this->week = '';
-        }
+        $this->arrivalEdited = true;
     }
 
-    /** Pole „Wyjazd": zmienia liczbę dób. Dzień nie po przyjeździe (albo data niepełna) niczego nie zmienia. */
+    /** Pole „Wyjazd" zmienione przez klienta — na pobyt przelicza je `applyDates()`. */
     public function updatedDeparture(): void
     {
-        $nights = StayPurchaseState::nightsUntil($this->from, $this->departure);
-
-        if ($nights !== null) {
-            $this->nights = (string) $nights;
-        }
+        $this->departureEdited = true;
     }
 
     /** Klik w dzień wiersza kalendarza — ta sama reguła co w kalendarzu strony łowiska (`StayRangeSelection`). */
@@ -150,6 +145,9 @@ class StayPurchase extends Component
     /** Tydzień wiersza kalendarza — wartość rozpoznaje `StayPurchaseCalendar` (błędna = tydzień pobytu). */
     public function showWeek(string $week): void
     {
+        // Zmiana dat z tego samego żądania najpierw — przesunięty przyjazd wraca do tygodnia pobytu, a akcja jest po niej.
+        $this->applyDates();
+
         $this->week = $week;
         $this->calendar = null;
     }
@@ -181,7 +179,41 @@ class StayPurchase extends Component
             'configuration' => $configuration,
             'calendar' => $calendar,
             'user' => $this->user(),
+            'departureShortened' => $this->departureShortened,
         ]);
+    }
+
+    /**
+     * Pola „Przyjazd" i „Wyjazd" → pobyt. Liczy się RAZ na żądanie, po wszystkich aktualizacjach właściwości: jedno
+     * żądanie może nieść zmianę obu pól, a kolejność, w jakiej Livewire je przypisuje, nie może zmieniać wyniku.
+     *
+     * - „Przyjazd" przesuwa pobyt — liczba dób zostaje. Data niepełna (pole w trakcie pisania) albo miniona niczego
+     *   nie zmienia; wiersz kalendarza wraca do tygodnia pobytu.
+     * - „Wyjazd" zmienia liczbę dób, liczoną od przyjazdu PO jego zmianie. Dzień nie po przyjeździe (albo data
+     *   niepełna) niczego nie zmienia; dzień dalszy niż najdłuższy pobyt konfiguratora daje ten najdłuższy.
+     */
+    private function applyDates(): void
+    {
+        if ($this->arrivalEdited) {
+            $day = StayPurchaseState::fromInput(['from' => $this->arrival])->from;
+
+            if ($day !== null && $day >= CarbonImmutable::now($this->fishery()->timezoneName())->toDateString()) {
+                $this->from = $day;
+                $this->week = '';
+            }
+        }
+
+        if ($this->departureEdited) {
+            $nights = StayPurchaseState::nightsUntil($this->from, $this->departure);
+
+            if ($nights !== null) {
+                $this->nights = (string) $nights;
+                $this->departureShortened = StayPurchaseState::exceedsLongestStay($this->from, $this->departure);
+            }
+        }
+
+        $this->arrivalEdited = false;
+        $this->departureEdited = false;
     }
 
     /**
@@ -220,6 +252,9 @@ class StayPurchase extends Component
 
     private function configuration(): ?StayConfiguration
     {
+        // Każdy, kto czyta pobyt (akcja albo render), dostaje go już po zmianie dat z tego żądania.
+        $this->applyDates();
+
         if ($this->configuration === false) {
             $this->configuration = StayConfigurator::configure($this->fishery(), StayPurchaseState::fromInput([
                 'position' => $this->positionId,
