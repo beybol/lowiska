@@ -314,6 +314,8 @@ test('a new Google account is not created before the consents, also from the sig
 
     expect($user->has_password)->toBeFalse()
         ->and($user->provider)->toBe('google')
+        // Potwierdzenie adresu od Google przechodzi przez ekran zgód (R262).
+        ->and($user->hasVerifiedEmail())->toBeTrue()
         ->and((new ConsentRegistry)->hasAccepted($user, $terms))->toBeTrue();
 
     Notification::assertSentTo($user, SendTwoFactorCode::class);

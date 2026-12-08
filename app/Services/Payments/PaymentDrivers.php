@@ -5,23 +5,32 @@ namespace App\Services\Payments;
 /**
  * JEDYNE miejsce rozstrzygające, który sterownik płatności działa w tym środowisku (zadanie 075, R65, ADR-037).
  *
- * | `payments.driver` | poza produkcją              | `APP_ENV=production`            |
- * |-------------------|-----------------------------|---------------------------------|
- * | puste             | atrapa `fake` (tryb demo)   | płatności wyłączone             |
- * | `fake`            | atrapa `fake` (tryb demo)   | start przerwany (bramka startu) |
- * | znany operator    | ten operator                | ten operator                    |
- * | nieznana nazwa    | start przerwany             | start przerwany                 |
+ * | `payments.driver` | `local`, `testing`, `staging` | każde inne środowisko           |
+ * |-------------------|-------------------------------|---------------------------------|
+ * | puste             | atrapa `fake` (tryb demo)     | płatności wyłączone             |
+ * | `fake`            | atrapa `fake` (tryb demo)     | start przerwany (bramka startu) |
+ * | znany operator    | ten operator                  | ten operator                    |
+ * | nieznana nazwa    | start przerwany               | start przerwany                 |
+ *
+ * ⚠️ Atrapa działa wyłącznie na LIŚCIE DOZWOLONEJ (`FAKE_ENVIRONMENTS`, dokładne porównanie) — nie „poza produkcją”.
+ * Literówka albo inna wielkość liter w `APP_ENV` (`prod`, `Production`) oznacza płatności wyłączone, nie darmowe.
  *
  * ⚠️ Dwie warstwy naraz: bramka startu (`AppServiceProvider::assertPaymentDriverIsSafe()`) przerywa start przy
- * błędnej konfiguracji, a `resolve()` niezależnie od niej NIGDY nie zwraca atrapy na produkcji — gdyby bramka nie
- * zadziałała, płatności są wyłączone, a nie darmowe.
+ * błędnej konfiguracji, a `resolve()` niezależnie od niej NIGDY nie zwraca atrapy poza listą dozwoloną — gdyby bramka
+ * nie zadziałała, płatności są wyłączone, a nie darmowe.
  *
  * Pytają tędy: `OnlineSale::availableIn()` (czy zakup online w ogóle działa), `PaymentCheckout`, strona atrapy
  * i podsumowanie zakupu (oznaczenie trybu demonstracyjnego).
  */
 final class PaymentDrivers
 {
-    public const PRODUCTION = 'production';
+    /**
+     * Środowiska, w których wolno działać atrapie płatności (zadanie 075, R263). JEDYNA kopia tej listy — czyta ją
+     * także bramka startu. Każde inne środowisko bez sterownika = płatności wyłączone.
+     *
+     * @var list<string>
+     */
+    public const FAKE_ENVIRONMENTS = ['local', 'testing', 'staging'];
 
     /**
      * Sterowniki znane aplikacji: nazwa → klasa. Prawdziwy operator dochodzi tutaj (etap 6).
@@ -38,6 +47,12 @@ final class PaymentDrivers
         return isset(self::DRIVERS[$name]);
     }
 
+    /** Czy atrapa płatności może działać w tym środowisku — dokładne porównanie z listą dozwoloną. */
+    public static function allowsFake(string $environment): bool
+    {
+        return in_array($environment, self::FAKE_ENVIRONMENTS, true);
+    }
+
     /**
      * Nazwa działającego sterownika albo `null`, gdy płatności są wyłączone. Czysta funkcja — bez `config()`
      * i `app()` — testowana bez podnoszenia aplikacji.
@@ -45,13 +60,13 @@ final class PaymentDrivers
     public static function resolve(string $environment, ?string $configured): ?string
     {
         $configured = trim((string) $configured);
-        $production = $environment === self::PRODUCTION;
+        $fakeAllowed = self::allowsFake($environment);
 
         if ($configured === '') {
-            return $production ? null : FakePaymentDriver::NAME;
+            return $fakeAllowed ? FakePaymentDriver::NAME : null;
         }
 
-        if (! self::knows($configured) || ($production && $configured === FakePaymentDriver::NAME)) {
+        if (! self::knows($configured) || (! $fakeAllowed && $configured === FakePaymentDriver::NAME)) {
             return null;
         }
 

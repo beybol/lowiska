@@ -42,6 +42,7 @@ final class MailPreviews
         return [
             VerifyEmailMail::key() => fn (): PortalMailable => new VerifyEmailMail(url('/verify-email/1/preview')),
             TwoFactorCodeMail::key() => fn (): PortalMailable => new TwoFactorCodeMail('123456', url('/verify')),
+            PasswordChangedMail::key() => fn (): PortalMailable => new PasswordChangedMail,
             ReservationRequestMail::key() => fn (): PortalMailable => new ReservationRequestMail(
                 self::sampleReservation(),
                 url('/pl/rezerwacja/potwierdzenie/preview-token-preview-token'),

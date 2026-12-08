@@ -12,6 +12,9 @@ enum OrderProblem: string
     /** Zakup online niedostępny w tym łowisku albo środowisku (073 R105, R55). */
     case OnlineSaleUnavailable = 'online_sale_unavailable';
 
+    /** Za dużo nowych zamówień z konta albo adresu IP w ostatniej godzinie (`OrderPlacementLimit`, R264). */
+    case TooManyOrders = 'too_many_orders';
+
     /** Zamówienie bez pozycji. */
     case Empty = 'empty';
 
@@ -40,6 +43,7 @@ enum OrderProblem: string
     {
         return match ($this) {
             self::OnlineSaleUnavailable => __('Online purchase is not available at this fishery'),
+            self::TooManyOrders => __('You have started too many orders in a short time. Try again in an hour.'),
             self::Empty => __('The order has no items'),
             self::ForeignItem => __('An order covers one fishery only'),
             self::StayRefused => __('This stay can not be booked'),

@@ -131,10 +131,11 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Refuse to start when the payment driver is misconfigured (zadanie 075, R65, R159):
-     *  - the fake driver (simulated payments) explicitly enabled in production — orders would be "paid" for free;
+     * Refuse to start when the payment driver is misconfigured (zadanie 075, R65, R159, R263):
+     *  - the fake driver (simulated payments) explicitly enabled in an environment outside
+     *    `PaymentDrivers::FAKE_ENVIRONMENTS` — orders would be "paid" for free;
      *  - a driver name the application does not know — online purchase would silently disappear.
-     * An EMPTY value is a valid configuration: demo mode outside production, payments disabled in production
+     * An EMPTY value is a valid configuration: demo mode in the allowed environments, payments disabled anywhere else
      * (`PaymentDrivers::resolve()`). Pure function, like `assertUploadDiskIsSafe()` — testable from tests/Unit
      * without booting the framework.
      */
@@ -153,9 +154,10 @@ class AppServiceProvider extends ServiceProvider
             );
         }
 
-        if ($environment === PaymentDrivers::PRODUCTION && $configuredDriver === FakePaymentDriver::NAME) {
+        if ($configuredDriver === FakePaymentDriver::NAME && ! PaymentDrivers::allowsFake($environment)) {
             throw new RuntimeException(
-                'Fake payment driver is not allowed in production. '
+                "Fake payment driver is not allowed in the '{$environment}' environment "
+                .'(allowed: '.implode(', ', PaymentDrivers::FAKE_ENVIRONMENTS).'). '
                 .'Atrapa płatności (PAYMENTS_DRIVER=fake) oznacza zamówienia jako opłacone bez pobrania pieniędzy — '
                 .'usuń zmienną (płatności wyłączone) albo skonfiguruj prawdziwego operatora.'
             );

@@ -10,6 +10,7 @@ use App\Services\ConsentRegistry;
 use App\Services\PanelHome;
 use App\Services\PortalLocale;
 use Filament\Facades\Filament;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -112,7 +113,9 @@ class SocialAuthController extends Controller
             } else {
                 // 4. Nowe konto — ⚠️ NIE powstaje bez wymaganych zgód Fisherya (049, R3). Gdy są dokumenty
                 // do zaakceptowania, dane od dostawcy czekają w sesji, a konto zakłada `consentsSubmit()`.
-                $pending = compact('provider', 'providerId', 'email', 'name', 'surname');
+                // ⚠️ Adres nowego konta jest zweryfikowany WYŁĄCZNIE, gdy dostawca jawnie go potwierdza (R262).
+                $emailVerified = ($socialUser['email_verified'] ?? null) === true;
+                $pending = compact('provider', 'providerId', 'email', 'name', 'surname', 'emailVerified');
 
                 if ($this->consents->requiredPlatformDocuments() !== []) {
                     session()->put(self::PENDING_KEY, $pending);
@@ -177,7 +180,12 @@ class SocialAuthController extends Controller
      * nie trafić — to klucz tożsamości logowania i powierzchnia mass-assignment. Hasło jest LOSOWE, więc
      * `has_password = false` (zadanie 028).
      *
-     * @param  array{provider: string, providerId: string, email: string, name: string, surname: string}  $pending
+     * ⚠️ `email_verified_at` dostaje wyłącznie konto, którego adres dostawca JAWNIE potwierdził (`email_verified`
+     * równe `true` — tak odpowiada Google, `oauth2/v3/userinfo`). Dostawca milczący w tej sprawie (Facebook) daje
+     * konto niezweryfikowane i standardowy mail weryfikacyjny w `finishSignIn()` (R262). Brak klucza w danych
+     * z sesji (starsze oczekujące konto) = niezweryfikowane.
+     *
+     * @param  array{provider: string, providerId: string, email: string, name: string, surname: string, emailVerified?: bool}  $pending
      */
     private function createAccount(array $pending): User
     {
@@ -188,7 +196,12 @@ class SocialAuthController extends Controller
             'password' => bcrypt(str()->random(16)),
             'locale' => PortalLocale::forNewAccount(request()),
         ]);
-        $user->forceFill(['provider' => $pending['provider'], 'provider_id' => $pending['providerId'], 'has_password' => false]);
+        $user->forceFill([
+            'provider' => $pending['provider'],
+            'provider_id' => $pending['providerId'],
+            'has_password' => false,
+            'email_verified_at' => ($pending['emailVerified'] ?? false) === true ? now() : null,
+        ]);
         $user->save();
         $user->wasRecentlyCreated = true;
 
@@ -197,10 +210,11 @@ class SocialAuthController extends Controller
 
     private function finishSignIn(User $user, ?string $status): RedirectResponse
     {
-        if ($user->wasRecentlyCreated) {
-            // Nowe konto to konto wędkarza — bez roli Shielda (zadanie 065). Rolę `owner` nadaje
-            // wyłącznie założenie członkostwa w organizacji (`OrganizationProvisioner`).
-            $user->forceFill(['email_verified_at' => now()])->save();
+        // Nowe konto to konto wędkarza — bez roli Shielda (zadanie 065). Rolę `owner` nadaje
+        // wyłącznie założenie członkostwa w organizacji (`OrganizationProvisioner`). Adres niepotwierdzony
+        // przez dostawcę dostaje standardowy mail weryfikacyjny, jak przy rejestracji hasłem (R262).
+        if ($user->wasRecentlyCreated && ! $user->hasVerifiedEmail()) {
+            event(new Registered($user));
         }
 
         Auth::login($user);

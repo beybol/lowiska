@@ -411,6 +411,11 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   zmienia się tylko w profilu (nie trafia do łowisk); każdy formularz przyjmujący telefon konta (profil portalu
   i paneli, podsumowanie zamówienia, „Załóż konto łowiska") waliduje go regułą `App\Rules\PhoneNumber`. Nazwy języków
   konta to endonimy z `PortalRoutes::LOCALE_NAMES` — jedna lista dla portalu i paneli. Konto bez hasła (Google) — „Ustaw hasło" bez obecnego.
+  ⚠️ **Zmiana i ustawienie hasła idą wyłącznie przez `AccountPasswordChange::apply()`** (R265): nowy `remember_token`,
+  `Auth::logoutOtherDevices()` z nowym hasłem (panele — `AuthenticateSession`), usunięcie pozostałych wierszy sesji
+  konta przy sterowniku `database` (portal nie ma `AuthenticateSession`), nowy identyfikator bieżącej sesji ze świeżym
+  skrótem hasła oraz mail `PasswordChangedMail` („zmienione” / „ustawione”) w języku konta. Ponownego uwierzytelnienia
+  przed „Ustaw hasło” nie ma — decyzja do potwierdzenia (R266).
   **Zgody marketingowe Fisherya** (e-mail, SMS — `ConsentRegistry::PROFILE_MARKETING_CHANNELS`) zapisuje wyłącznie
   `ConsentRegistry::recordPlatformMarketing()` jako NOWE zdarzenie `granted`/`withdrawn` z wersją klauzuli
   (`PLATFORM_MARKETING_CLAUSE_VERSION` — zmiana treści klauzuli = nowa wersja); decyzja równa stanowi nie zapisuje

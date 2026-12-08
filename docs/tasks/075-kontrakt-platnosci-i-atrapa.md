@@ -158,6 +158,10 @@ Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
 - **R255 — zamówienie z płatnością opłaconą nie dostaje drugiej płatności (poprawka po przeglądzie — decyzja do potwierdzenia)** `PaymentCheckout::begin()` sprawdza zamówienie, przedłuża blokadę i tworzy płatność w JEDNEJ transakcji pod blokadą wiersza zamówienia. Gdy płatność `paid` już istnieje (zapłacono, realizacja nie zdążyła), `begin()` domyka realizację przez `PaymentNotifications::resume()` i zwraca `PaymentCheckoutOutcome::alreadyPaid()` — wędkarz trafia na stronę stanu, nie do operatora.
 - **R256 — historia płatności usuwana kaskadą z łowiskiem — ograniczenie przyjęte do czasu prawdziwego operatora (poprawka po przeglądzie — decyzja do potwierdzenia)** Bez migracji w tej poprawce. Zapisane jako znane ograniczenie w `docs/conventions/zakup-online.md` §10: przed podłączeniem prawdziwego operatora płatności kaskadę `orders` → `payments` → `payment_events` po usunięciu łowiska trzeba zdjąć.
 
+Poprawki po przeglądzie bezpieczeństwa (08.12.2026):
+
+- **R263 — atrapa płatności wyłącznie na liście dozwolonych środowisk (poprawka po przeglądzie bezpieczeństwa — decyzja do potwierdzenia)** Uzupełnia R65 (bez zmiany jego treści): zamiast „poza produkcją” obowiązuje lista `PaymentDrivers::FAKE_ENVIRONMENTS` = `local`, `testing`, `staging` (dokładne porównanie, także wielkości liter). Każde inne `APP_ENV` (`production`, ale też `prod`, `Production`, literówka) bez sterownika = płatności wyłączone; jawne `PAYMENTS_DRIVER=fake` poza listą przerywa start (`AppServiceProvider::assertPaymentDriverIsSafe()` czyta tę samą stałą). Komunikat bramki: „Fake payment driver is not allowed in the '<env>' environment…”.
+
 ## Powiązane ADR-y
 
 - [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)

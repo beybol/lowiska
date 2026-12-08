@@ -58,14 +58,18 @@ final class OrderPlacement
 
     public function place(OrderRequest $request): OrderOutcome
     {
-        $problem = $this->problemWith($request);
+        // Limit nowych zamówień na konto i IP (R264) — po odmowach bez blokad, żeby „zakup niedostępny” brzmiał jak zawsze.
+        $problem = $this->problemWith($request) ?? (OrderPlacementLimit::allows($request) ? null : OrderProblem::TooManyOrders);
 
         if ($problem !== null) {
             return OrderOutcome::refused($problem);
         }
 
         try {
-            return OrderOutcome::succeeded(WriteTransaction::run(fn (): Order => $this->write($request)));
+            $order = WriteTransaction::run(fn (): Order => $this->write($request));
+            OrderPlacementLimit::record($request);
+
+            return OrderOutcome::succeeded($order);
         } catch (BookingRefused $refusal) {
             return OrderOutcome::stayRefused($refusal->outcome);
         } catch (PermitSaleRefused $refusal) {

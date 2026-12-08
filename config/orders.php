@@ -18,4 +18,10 @@ return [
     // O ile rozpoczęcie płatności przesuwa pierwotny termin blokady, w minutach — jednorazowo (R116).
     'payment_extension_minutes' => (int) env('ORDER_PAYMENT_EXTENSION_MINUTES', 15),
 
+    // Limit NOWYCH zamówień w oknie godzinowym — zamówienie blokuje zasoby bez opłaty (R264, `OrderPlacementLimit`).
+    'limits' => [
+        'per_account_per_hour' => (int) env('ORDER_LIMIT_PER_ACCOUNT_PER_HOUR', 10),
+        'per_ip_per_hour' => (int) env('ORDER_LIMIT_PER_IP_PER_HOUR', 30),
+    ],
+
 ];

@@ -105,7 +105,7 @@ class StayPurchaseController extends Controller
                 ?? __('Your choice has changed — check it and the price before you go on.'));
         }
 
-        $outcome = $this->placement->place(new OrderRequest($user, $record, $configuration->stayRequest(), $configuration->permitRequests()));
+        $outcome = $this->placement->place(new OrderRequest($user, $record, $configuration->stayRequest(), $configuration->permitRequests(), $request->ip()));
 
         if (! $outcome->succeeded || $outcome->order === null) {
             return redirect()->to($back)->with('order_notice', self::refusalFor($outcome));

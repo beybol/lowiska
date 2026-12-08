@@ -12,6 +12,7 @@ use App\Enums\ConsentKind;
 use App\Enums\ConsentSender;
 use App\Enums\PaymentStatus;
 use App\Enums\ReservationStatus;
+use App\Mail\PasswordChangedMail;
 use App\Mail\ReservationCancelledMail;
 use App\Mail\ReservationRequestMail;
 use App\Models\ConsentEvent;
@@ -30,6 +31,7 @@ use App\Services\ReservationMailer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -336,6 +338,54 @@ test('changing the password needs the current one unless the account has no pass
     $this->post(PortalRoutes::accountUrl('profile', 'pl').'/password', ['password' => 'Nowe-Haslo-456', 'password_confirmation' => 'Nowe-Haslo-456'])
         ->assertSessionHasNoErrors();
     expect($google->fresh()->has_password)->toBeTrue();
+});
+
+/*
+ * Poprawka po przeglądzie bezpieczeństwa (R265): zmiana i ustawienie hasła kończą sesje na innych urządzeniach
+ * i wysyłają mail do właściciela adresu w języku konta.
+ */
+
+test('changing the password ends other sessions, renews the current one and sends a mail in the account language', function () {
+    config(['session.driver' => 'database']);
+    $user = angler066(['password' => Hash::make('Stare-Haslo-123'), 'locale' => 'en']);
+    $user->forceFill(['remember_token' => 'stary-token'])->save();
+    $other = angler066(['email' => 'inny@example.com']);
+
+    DB::table('sessions')->insert([
+        ['id' => 'inne-urzadzenie', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()],
+        ['id' => 'cudza-sesja', 'user_id' => $other->id, 'payload' => '', 'last_activity' => time()],
+    ]);
+
+    $this->actingAs($user)->get(PortalRoutes::accountUrl('profile', 'pl'))->assertOk();
+    $before = session()->getId();
+
+    $this->post(PortalRoutes::accountUrl('profile', 'pl').'/password', [
+        'current_password' => 'Stare-Haslo-123', 'password' => 'Nowe-Haslo-456', 'password_confirmation' => 'Nowe-Haslo-456',
+    ])->assertSessionHasNoErrors();
+
+    $fresh = $user->fresh();
+
+    expect(Hash::check('Nowe-Haslo-456', $fresh->password))->toBeTrue()
+        ->and($fresh->remember_token)->not->toBe('stary-token')
+        ->and(session()->getId())->not->toBe($before)
+        ->and(DB::table('sessions')->where('id', 'inne-urzadzenie')->exists())->toBeFalse()
+        ->and(DB::table('sessions')->where('id', 'cudza-sesja')->exists())->toBeTrue()
+        ->and(DB::table('sessions')->where('id', $before)->exists())->toBeFalse();
+
+    Mail::assertSent(PasswordChangedMail::class, fn (PasswordChangedMail $mail): bool => $mail->hasTo($user->email)
+        && $mail->locale === 'en'
+        && ! $mail->wasSet);
+});
+
+test('setting a password on an account without one sends the "password set" mail', function () {
+    $google = angler066(['email' => 'google@example.com']);
+    $google->forceFill(['has_password' => false])->save();
+
+    $this->actingAs($google)->post(PortalRoutes::accountUrl('profile', 'pl').'/password', ['password' => 'Nowe-Haslo-456', 'password_confirmation' => 'Nowe-Haslo-456'])
+        ->assertSessionHasNoErrors();
+
+    Mail::assertSent(PasswordChangedMail::class, fn (PasswordChangedMail $mail): bool => $mail->hasTo('google@example.com') && $mail->wasSet);
+    expect((new PasswordChangedMail(true, 'pl'))->prefixedSubject())->toContain('Dla Twojego konta ustawiono hasło');
 });
 
 test('a marketing consent change appends a new event and never rewrites the previous one', function () {

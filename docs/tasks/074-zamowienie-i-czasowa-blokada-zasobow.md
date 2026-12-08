@@ -167,6 +167,10 @@ Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
 - **R253 — ponowne zamówienie blokuje stanowiska przed zwolnieniem poprzedniej blokady (poprawka po przeglądzie — decyzja do potwierdzenia)** `OrderLifecycle::closePendingOf()` blokuje jednym zapytaniem, rosnąco po id, stanowiska zamykanych zamówień i stanowisko nowego pobytu. Kolejność blokad: konto → zamówienia → stanowiska → rodzaje pozwoleń → zakupy pozwoleń.
 - **R254 — pozwolenia opiekuna i kandydaci pobytu blokowani z góry (poprawka po przeglądzie — decyzja do potwierdzenia)** Zamówienie z pozwoleniem „dla dziecka” blokuje w `OrderPlacement::lockResources()` jednym zapytaniem, rosnąco po id, pozwolenia-kandydatów pobytu i pozwolenia opiekuna uzasadniające zakup — zamiast udokumentowanego wyjątku od kolejności blokad.
 
+Poprawki po przeglądzie bezpieczeństwa (08.12.2026):
+
+- **R264 — limit nowych zamówień na konto i adres IP (poprawka po przeglądzie bezpieczeństwa — decyzja do potwierdzenia)** Zamówienie blokuje zasoby bez opłaty, więc `OrderPlacement::place()` pyta `OrderPlacementLimit`: najwyżej 10 nowych zamówień na konto i 30 na adres IP w oknie godzinowym (`config/orders.php`, `orders.limits.*`, zmienne `ORDER_LIMIT_PER_ACCOUNT_PER_HOUR` / `ORDER_LIMIT_PER_IP_PER_HOUR`). Liczy się tylko zamówienie, które powstało (odmowa z reguł sprzedaży limitu nie zużywa); ponad limitem odmowa `OrderProblem::TooManyOrders` — „Rozpoczęto zbyt wiele zamówień w krótkim czasie. Spróbuj ponownie za godzinę.” Adres IP niesie `OrderRequest::$ipAddress` (kontrolery portalu: `$request->ip()`, wiarygodne dzięki zadaniu 055). Limit miękki — równoległe żądania mogą go przekroczyć o kilka zamówień.
+
 ## Powiązane ADR-y
 
 - [ADR-025 — Zajętość stanowiska jako sloty przedziałowe](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md)

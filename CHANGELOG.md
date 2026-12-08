@@ -174,6 +174,16 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 ### Bezpieczeństwo
 - Płatności symulowanej nie dało się włączyć na produkcji — aplikacja z taką konfiguracją odmawiała startu, a bez
   konfiguracji płatności zakup online pozostawał tam niedostępny.
+- Płatność symulowana działała wyłącznie w środowiskach lokalnym, testowym i demonstracyjnym (staging) — w każdym innym,
+  także przy literówce w nazwie środowiska, płatności były wyłączone.
+- Konto założone przez dostawcę logowania, który nie potwierdzał adresu e-mail, musiało potwierdzić adres linkiem
+  z maila, tak jak przy rejestracji hasłem; logowanie przez Google działało bez zmian.
+- Zmiana albo ustawienie hasła w profilu wylogowywały konto na pozostałych urządzeniach, a na adres konta przychodził
+  mail o zmianie hasła (w języku konta) z drogą do jego resetu.
+- Jedno konto mogło rozpocząć najwyżej 10, a jeden adres IP najwyżej 30 zamówień na godzinę — ponad limitem portal
+  odmawiał z komunikatem, co chroniło terminy przed blokowaniem bez płacenia.
+- Połączenie konta z łowiskiem przy zakupie online nie przepisywało do profilu numeru telefonu wpisanego wcześniej
+  przez łowisko.
 
 ## [0.0.3] - 2026-12-07
 

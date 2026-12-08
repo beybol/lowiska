@@ -354,7 +354,11 @@ powierzchnia mass-assignment; zapis wyłącznie przez `forceFill`. Kontroler:
     (`has_password = false`), komunikat na ekranie 2FA o ustawieniu hasła przez reset;
 - odmawia, gdy adres ma już **innego** dostawcę;
 - zapisuje dowiązanie w dzienniku zmian **z nazwą dostawcy, bez `provider_id`**;
-- **nie nadaje żadnej roli** — nowe konto to konto wędkarza (zadanie 065).
+- **nie nadaje żadnej roli** — nowe konto to konto wędkarza (zadanie 065);
+- **nowe konto jest zweryfikowane wyłącznie przy JAWNYM `email_verified === true`** (Google podaje tę flagę jako
+  wartość logiczną w `oauth2/v3/userinfo`). Dostawca milczący w tej sprawie (Facebook) daje konto z
+  `email_verified_at = null` i standardowy mail weryfikacyjny (zdarzenie `Registered`) — jak rejestracja hasłem (R262).
+  Flaga przechodzi przez sesję ekranu zgód (`emailVerified`); jej brak = konto niezweryfikowane.
 
 ⚠️ **Dowiązanie po adresie jest bezpieczne wyłącznie dzięki TRZEM warunkom naraz** (ADR-019):
 jawne potwierdzenie adresu u dostawcy, `->emailVerification()` w **obu** panelach (konto

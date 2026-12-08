@@ -116,7 +116,7 @@ class PermitPurchaseController extends Controller
             $permits[] = new OrderPermitRequest($guardian->permit);
         }
 
-        $outcome = $this->placement->place(new OrderRequest($user, $record, null, $permits));
+        $outcome = $this->placement->place(new OrderRequest($user, $record, null, $permits, $request->ip()));
 
         if (! $outcome->succeeded || $outcome->order === null) {
             return redirect()->to($back)->withInput()->with('order_notice', $outcome->message());

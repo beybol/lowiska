@@ -114,8 +114,9 @@ Zadanie źródłowe: 066 (R4).
   → język domyślny portalu, bo języka takiego odbiorcy nie znamy, a dane wpisuje operator pracujący we własnym
   języku. Ten sam język mają linki w wiadomości (strony pod tokenem). Nie przekazuj `PortalRoutes::DEFAULT_LOCALE`
   wprost w nowym miejscu wysyłki do wędkarza.
-- **Mail wysyłany wprost do KONTA** (potwierdzenie zakupu online, zadanie 078) bierze język z
-  `MailLocale::forUser()` — ta sama reguła: język konta, bez wyboru → domyślny portalu.
+- **Mail wysyłany wprost do KONTA** (potwierdzenie zakupu online, zadanie 078; „hasło zmienione/ustawione” —
+  `PasswordChangedMail`, R265) bierze język z `MailLocale::forUser()` — ta sama reguła: język konta, bez wyboru →
+  domyślny portalu.
 - Język konta zmienia wyłącznie profil (portal albo panel). Język interfejsu paneli to osobny przełącznik.
 
 ## 4. Zdjęcia wędkarzy — prywatny magazyn (zadanie 072)

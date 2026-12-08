@@ -24,6 +24,8 @@ use App\Services\FishingDayCalendar;
 use App\Services\Orders\OrderLifecycle;
 use App\Services\Orders\OrderNumber;
 use App\Services\Orders\OrderPermitRequest;
+use App\Services\Orders\OrderPlacement;
+use App\Services\Orders\OrderRequest;
 use App\Services\Permits\PermitSale;
 use App\Services\Permits\PermitSaleRequest;
 use App\Services\Permits\PermitSalesCount;
@@ -427,4 +429,50 @@ test('orders are logged in their own retained channel', function () {
         ->and($last->attribute_changes['attributes']['status'])->toBe(OrderStatus::Abandoned->value)
         ->and($last->attribute_changes['old']['status'])->toBe(OrderStatus::AwaitingPayment->value)
         ->and(Activity::query()->where('log_name', Order::LOG_NAME)->where('subject_type', OrderItem::class)->exists())->toBeTrue();
+});
+
+/*
+ * Poprawka po przeglądzie bezpieczeństwa (R264): limit nowych zamówień — zamówienie blokuje zasoby bez opłaty.
+ */
+
+test('an account may start a limited number of orders an hour; refusals do not use the limit', function () {
+    config(['orders.limits.per_account_per_hour' => 2]);
+    [$fishery, $position] = OrderFixtures::shop();
+    $angler = OrderFixtures::angler();
+    ReservationFixtures::book($position, '2026-06-10', 2);
+
+    // Odmowa z reguł sprzedaży nie zużywa limitu.
+    expect(OrderFixtures::attempt($angler, $fishery, OrderFixtures::stay($position, '2026-06-10', 2))->succeeded)->toBeFalse();
+
+    OrderFixtures::place($angler, $fishery, OrderFixtures::stay($position, '2026-05-13'));
+    $last = OrderFixtures::place($angler, $fishery, OrderFixtures::stay($position, '2026-05-20'));
+
+    $refused = OrderFixtures::attempt($angler, $fishery, OrderFixtures::stay($position, '2026-05-27'));
+
+    expect($refused->succeeded)->toBeFalse()
+        ->and($refused->problem)->toBe(OrderProblem::TooManyOrders)
+        ->and($refused->message())->toBe(OrderProblem::TooManyOrders->label())
+        // Odmowa niczego nie zapisuje i nie porzuca zamówienia oczekującego.
+        ->and($last->fresh()->status)->toBe(OrderStatus::AwaitingPayment)
+        ->and(Order::query()->count())->toBe(2);
+
+    // Inne konto ma własny licznik; po godzinie limit konta wraca.
+    expect(OrderFixtures::attempt(OrderFixtures::angler('drugi@example.com'), $fishery, OrderFixtures::stay($position, '2026-05-27'))->succeeded)->toBeTrue();
+
+    $this->travel(61)->minutes();
+
+    expect(OrderFixtures::attempt($angler, $fishery, OrderFixtures::stay($position, '2026-06-03'))->succeeded)->toBeTrue();
+});
+
+test('one address may start a limited number of orders an hour across accounts', function () {
+    config(['orders.limits.per_ip_per_hour' => 2]);
+    [$fishery, $position] = OrderFixtures::shop();
+    $attempt = fn (string $email, string $date, string $ip) => app(OrderPlacement::class)->place(new OrderRequest(
+        OrderFixtures::angler($email), $fishery->fresh(), OrderFixtures::stay($position, $date), [], $ip,
+    ));
+
+    expect($attempt('a@example.com', '2026-05-13', '203.0.113.5')->succeeded)->toBeTrue()
+        ->and($attempt('b@example.com', '2026-05-20', '203.0.113.5')->succeeded)->toBeTrue()
+        ->and($attempt('c@example.com', '2026-05-27', '203.0.113.5')->problem)->toBe(OrderProblem::TooManyOrders)
+        ->and($attempt('d@example.com', '2026-05-27', '198.51.100.7')->succeeded)->toBeTrue();
 });

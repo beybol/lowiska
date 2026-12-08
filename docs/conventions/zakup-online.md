@@ -48,6 +48,10 @@ ADR-026 (zamrożenie warunków).
 - **Zamówienie powstaje razem z blokadą zasobów, w jednej transakcji** — `OrderPlacement::place(OrderRequest)`:
   stanowisko na doby pobytu, egzemplarze usług z limitem i miejsce w limicie sprzedaży pozwoleń, na
   `config('orders.hold_minutes')` minut.
+- **Limit nowych zamówień — `OrderPlacementLimit`** (R264): najwyżej `orders.limits.per_account_per_hour` (10) nowych
+  zamówień na konto i `orders.limits.per_ip_per_hour` (30) na adres IP klienta (`OrderRequest::$ipAddress`, podaje go
+  kontroler portalu) w oknie godzinowym. Liczy się wyłącznie zamówienie, które powstało; ponad limitem odmowa
+  `OrderProblem::TooManyOrders` z komunikatem dla wędkarza. Limit jest miękki (sprawdzenie i zliczenie to dwa kroki).
 - **Reguły sprzedaży mają jeden dom — te same ścieżki zapisu co wpis operatora:** pobyt sprawdza
   `ReservationBooking::hold()` (kroki 1–7 `prepare()`, kanał `Online`), pozwolenie — `PermitSale::reserve()`.
   `OrderPlacement` niczego nie sprawdza sam. ⚠️ Kanał wędkarza nie ma wyjątków operatora ani ceny uzgodnionej;
@@ -205,10 +209,12 @@ ADR-026 (zamrożenie warunków).
 - **Skutki poza bazą po opłaceniu — zdarzenie `App\Events\OrderPaid`**, rozgłaszane raz, po zatwierdzeniu realizacji,
   nigdy przy powtórzonym powiadomieniu i nigdy dla zamówienia nieudanego. Maile o zakupie podpinają się tutaj (§9).
 - **Który sterownik działa — wyłącznie `PaymentDrivers`** (`config('payments.driver')`, zmienna `PAYMENTS_DRIVER`):
-  pusta wartość poza produkcją = tryb demonstracyjny (atrapa `fake`), pusta wartość przy `APP_ENV=production` =
-  płatności wyłączone (zakup online niedostępny). ⚠️ **Atrapa nigdy na produkcji — dwie warstwy naraz:** bramka startu
-  `AppServiceProvider::assertPaymentDriverIsSafe()` (jawne `fake` na produkcji i nieznana nazwa sterownika przerywają
-  start) oraz `PaymentDrivers::resolve()`, które atrapy na produkcji nie zwraca. Nie osłabiaj żadnej z nich.
+  pusta wartość w środowisku z listy dozwolonej `PaymentDrivers::FAKE_ENVIRONMENTS` (`local`, `testing`, `staging`,
+  dokładne porównanie) = tryb demonstracyjny (atrapa `fake`), pusta wartość w KAŻDYM innym środowisku = płatności
+  wyłączone (zakup online niedostępny) — także przy literówce w `APP_ENV` (`prod`, `Production`). ⚠️ **Atrapa wyłącznie
+  na liście dozwolonej — dwie warstwy naraz, jedna stała:** bramka startu `AppServiceProvider::assertPaymentDriverIsSafe()`
+  (jawne `fake` poza listą i nieznana nazwa sterownika przerywają start) oraz `PaymentDrivers::resolve()`, które atrapy
+  poza listą nie zwraca. Nie osłabiaj żadnej z nich i nie zamieniaj listy dozwolonej na warunek „≠ production” (R263).
 - **Atrapa (`FakePaymentDriver`)** — tylko „Zapłać”, bez odmowy i porzucenia. Strona atrapy
   (`/pl/zamowienie/{numer}/platnosc-demo`) istnieje tylko w trybie demonstracyjnym (inaczej 404), dla zamówienia
   czekającego na płatność z rozpoczętą płatnością; po terminie blokady pokazuje komunikat zamiast przycisku. „Zapłać”
@@ -311,3 +317,10 @@ ADR-026 (zamrożenie warunków).
 - **Historia płatności nie przeżywa dziś usunięcia łowiska** — `orders` (a z nimi `payments` i `payment_events`)
   usuwają się kaskadą razem z łowiskiem. W wersji demonstracyjnej to dopuszczalne; ⚠️ przed podłączeniem prawdziwego
   operatora płatności kaskadę trzeba zdjąć (zapis płatności jest dokumentem rozliczeniowym i musi przeżyć łowisko).
+- **Etap 6 (prawdziwy operator) — kwota i waluta w powiadomieniu.** Atrapa nie przekazuje kwoty, bo jej nie pobiera.
+  ⚠️ Powiadomienie operatora musi nieść kwotę i walutę, a `PaymentNotifications::handle()` porównuje je
+  z `payments.amount_cents` / `payments.currency` POD blokadą wiersza płatności; niezgodność nie opłaca zamówienia —
+  zostaje wpis w dzienniku z `applied = false`.
+- **Etap 6 — retencja surowego `payload` w `payment_events`.** Dziennik jest tylko dopisywany i trzyma treść
+  powiadomienia w oryginale, a ta u prawdziwego operatora zawiera dane osobowe płacącego. Przed podłączeniem operatora
+  trzeba ustalić okres przechowywania i sposób czyszczenia (albo maskowania) `payload`, zostawiając znormalizowane pola.

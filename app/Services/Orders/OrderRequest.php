@@ -15,11 +15,13 @@ final readonly class OrderRequest
 {
     /**
      * @param  list<OrderPermitRequest>  $permits
+     * @param  string|null  $ipAddress  adres klienta — licznik limitu nowych zamówień na IP (`OrderPlacementLimit`, R264)
      */
     public function __construct(
         public User $user,
         public Fishery $fishery,
         public ?OrderStayRequest $stay = null,
         public array $permits = [],
+        public ?string $ipAddress = null,
     ) {}
 }

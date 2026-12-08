@@ -400,16 +400,19 @@ potwierdzaniem (domyślnie) nie jest tym dotknięte.
 
 ---
 
-## 14. Płatności zakupu online — sterownik i zakaz atrapy na produkcji (zadanie 075)
+## 14. Płatności zakupu online — sterownik i zakaz atrapy na produkcji (zadanie 075, R263)
 
 Sterownik operatora płatności wybiera zmienna **`PAYMENTS_DRIVER`** (`config/payments.php`). Dziś aplikacja zna
 jeden sterownik — atrapę `fake` (płatność symulowana, nic nie pobiera); prawdziwy operator dochodzi w etapie rozliczeń.
 
-| `PAYMENTS_DRIVER` | poza produkcją (lokalnie, staging) | `APP_ENV=production` |
+| `PAYMENTS_DRIVER` | `APP_ENV` = `local`, `testing`, `staging` | każde inne `APP_ENV` (`production`, ale też `prod`, `Production`…) |
 |---|---|---|
 | brak / pusta | **tryb demonstracyjny** — atrapa, zakup online działa | **płatności wyłączone** — zakup online niewidoczny |
 | `fake` | tryb demonstracyjny | **start aplikacji przerwany** |
 | nieznana nazwa | start aplikacji przerwany | start aplikacji przerwany |
+
+⚠️ Atrapa działa wyłącznie na **liście dozwolonej** (`PaymentDrivers::FAKE_ENVIRONMENTS`, dokładne porównanie, także
+wielkości liter), a nie „poza produkcją” — literówka w `APP_ENV` oznacza płatności wyłączone, nie darmowe.
 
 - **Staging nie wymaga żadnej zmiennej** — ma `APP_ENV=staging`, więc bez konfiguracji działa w trybie
   demonstracyjnym. `deploy.yml` bez zmian.
@@ -417,8 +420,9 @@ jeden sterownik — atrapę `fake` (płatność symulowana, nic nie pobiera); pr
   (`OnlineSale::availableIn()`), a strona atrapy odpowiada 404.
 - ⚠️ **Nie ustawiaj `PAYMENTS_DRIVER=fake` na produkcji.** Atrapa oznacza zamówienia jako opłacone bez pobrania
   pieniędzy; bramka startu (`AppServiceProvider::assertPaymentDriverIsSafe()`, wzorem strażnika dysku z §9) kończy
-  start błędem „Fake payment driver is not allowed in production.” — nowa rewizja Cloud Run nie wstaje, a ruch
-  zostaje na poprzedniej. Drugą warstwą jest `PaymentDrivers::resolve()`, które atrapy na produkcji nie zwraca.
+  start błędem „Fake payment driver is not allowed in the 'production' environment…” — nowa rewizja Cloud Run nie wstaje, a ruch
+  zostaje na poprzedniej. Drugą warstwą jest `PaymentDrivers::resolve()`, które atrapy poza listą dozwoloną nie zwraca. Bramka i `resolve()`
+  czytają tę samą stałą.
 - **Publicznego adresu powiadomień operatora nie ma** — atrapa zgłasza zapłatę wewnątrz aplikacji. Adres powstanie
   razem z prawdziwym operatorem (poza CSRF, z weryfikacją podpisu).
 - Migracja `2026_12_15_100000_create_payments_tables` zakłada tabele `payments` i `payment_events` — bez zmian

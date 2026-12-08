@@ -171,6 +171,10 @@ Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
 
 - **R259 — `orders.documents` niesie wyłącznie dokumenty wymagane do zakupu (poprawka po przeglądzie — decyzja do potwierdzenia)** Czyli dokładnie te, które konto zaakceptowało (teraz albo wcześniej w bieżącej wersji) — `OrderCheckout::documentVersions()`. Dokument obowiązujący, ale niewymagany, nie trafia do zamówienia ani do potwierdzenia zakupu jako „zaakceptowany”.
 
+Poprawki po przeglądzie bezpieczeństwa (08.12.2026):
+
+- **R267 — połączenie przy realizacji zakupu nie przenosi numeru łowiska do profilu (poprawka po przeglądzie bezpieczeństwa — decyzja do potwierdzenia)** `AnglerLinking::linkFromPurchase()` przekazuje `adoptsFisheryPhone: false` — jak ścieżka z konta (R167, R249). Numer wpisany przez operatora nie staje się numerem konta bez telefonu; zakup tego numeru wędkarzowi nie pokazuje.
+
 ## Powiązane ADR-y
 
 - [ADR-031](../adr/ADR-031-zakres-lowisk-pozwolenia-dlugookresowego.md), [ADR-033](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)

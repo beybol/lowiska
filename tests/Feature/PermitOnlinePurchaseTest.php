@@ -27,6 +27,7 @@ use App\Models\Payment;
 use App\Models\PermitPurchase;
 use App\Models\User;
 use App\Services\AmountFormatter;
+use App\Services\AnglerLinking;
 use App\Services\Orders\OrderConfirmation;
 use App\Services\Orders\OrderPermitRequest;
 use App\Services\Permits\PermitOffer;
@@ -644,6 +645,41 @@ test('a record the fishery already keeps on the address of the account is linked
         ->and($relation->status)->toBe(AnglerLinkStatus::Linked)
         ->and($relation->user_id)->toBe($angler->id)
         ->and(PermitPurchase::query()->sole()->fishery_angler_id)->toBe($existing->id);
+});
+
+// Poprawka po przeglądzie bezpieczeństwa (R264): limit nowych zamówień liczy też adres IP klienta z żądania portalu.
+test('the purchase page refuses a new order over the limit per address with a readable message', function () {
+    config(['orders.limits.per_ip_per_hour' => 1]);
+    [$fishery] = OrderFixtures::shop();
+    $permit = OrderFixtures::permit($fishery);
+
+    buy077(OrderFixtures::angler(), $fishery, $permit)->assertRedirect(orderPage077('summary', Order::query()->sole()));
+
+    buy077(OrderFixtures::angler('drugi@example.com'), $fishery, $permit)
+        ->assertRedirect(buyUrl077($fishery, $permit))
+        ->assertSessionHas('order_notice', __('You have started too many orders in a short time. Try again in an hour.'));
+
+    expect(Order::query()->count())->toBe(1);
+});
+
+// Poprawka po przeglądzie bezpieczeństwa (R267): połączenie przy realizacji zakupu nie przenosi numeru wpisanego przez
+// łowisko do profilu konta bez numeru — zakup tego numeru wędkarzowi nie pokazuje (jak wejście z konta, R167/R249).
+test('linking at fulfilment never copies the phone the fishery keeps into an account without one', function () {
+    [$fishery] = OrderFixtures::shop();
+    $angler = OrderFixtures::angler();
+    $angler->forceFill(['phone' => null])->save();
+    $existing = FisheryAngler::query()->create([
+        'fishery_id' => $fishery->id,
+        'given_name' => 'W. Wędkarz (zeszyt)',
+        'given_email' => $angler->email,
+        'given_phone' => '+48 111 222 333',
+    ]);
+
+    $linked = app(AnglerLinking::class)->linkFromPurchase($existing, $angler);
+
+    expect($linked?->status)->toBe(AnglerLinkStatus::Linked)
+        ->and($linked?->user_id)->toBe($angler->id)
+        ->and($angler->fresh()->phone)->toBeNull();
 });
 
 test('an account already linked with the fishery keeps its relation; an unconfirmed address cannot pay', function () {

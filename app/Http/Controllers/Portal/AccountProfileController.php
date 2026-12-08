@@ -7,13 +7,13 @@ use App\Enums\ConsentSender;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Rules\PhoneNumber;
+use App\Services\AccountPasswordChange;
 use App\Services\AnglerAccount;
 use App\Services\ConsentRegistry;
 use App\Services\NotificationPreferences;
 use App\Services\PortalRoutes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
@@ -81,7 +81,8 @@ class AccountProfileController extends Controller
             'password' => ['required', Password::defaults(), 'confirmed'],
         ]);
 
-        $user->update(['password' => Hash::make($data['password'])]);
+        // Inne sesje konta wygasają, a właściciel adresu dostaje mail o zmianie (R265).
+        AccountPasswordChange::apply($request, $user, $data['password']);
 
         return $this->saved(__('Your password has been saved.'));
     }

@@ -400,7 +400,8 @@ final class AnglerLinking
     {
         return $this->attach(
             $angler,
-            new AnglerLinkAttempt($user, [], 'profile', null, 'linked_from_purchase', null),
+            // Numer podany łowisku nie staje się numerem konta — zakup go wędkarzowi nie pokazuje (R267, jak R167/R249).
+            new AnglerLinkAttempt($user, [], 'profile', null, 'linked_from_purchase', null, adoptsFisheryPhone: false),
             fn (FisheryAngler $locked): bool => $locked->user_id === null || (int) $locked->user_id === (int) $user->getKey(),
         );
     }

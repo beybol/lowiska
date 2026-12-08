@@ -9,6 +9,7 @@ use App\Notifications\SendTwoFactorCode;
 use App\Services\HasPasswordBackfill;
 use App\Services\PanelHome;
 use Filament\Facades\Filament;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -416,3 +417,36 @@ test('an address differing only by an accent does not take over another account'
         ->and(Hash::check('haslo-jose-123', $user->password))->toBeTrue()
         ->and(User::query()->count())->toBe(1);
 });
+
+/*
+ * Poprawka po przeglądzie bezpieczeństwa (R262): nowe konto od dostawcy jest zweryfikowane WYŁĄCZNIE, gdy dostawca
+ * jawnie potwierdza adres. Inaczej konto powstaje niezweryfikowane i dostaje standardowy mail weryfikacyjny.
+ */
+
+test('a new account confirmed by Google is verified and gets no verification mail', function () {
+    fakeGoogle('nowy@example.com');
+
+    googleCallback()->assertRedirect(route('verify.index'));
+
+    $user = User::query()->where('email', 'nowy@example.com')->sole();
+
+    expect($user->hasVerifiedEmail())->toBeTrue();
+    Notification::assertNotSentTo($user, VerifyEmail::class);
+});
+
+test('a new account from a provider silent about the address stays unverified and gets the verification mail', function (string $provider, array $raw) {
+    $payload = array_merge(['id' => 'p-1', 'email' => 'nowy@example.com'], $raw);
+    Socialite::fake($provider, (new SocialiteUser)->setRaw($payload)->map(['id' => 'p-1', 'email' => 'nowy@example.com']));
+
+    $this->get(route('social.callback', ['provider' => $provider]))->assertRedirect(route('verify.index'));
+
+    $user = User::query()->where('email', 'nowy@example.com')->sole();
+
+    expect($user->email_verified_at)->toBeNull()
+        ->and($user->provider)->toBe($provider);
+    Notification::assertSentTo($user, VerifyEmail::class);
+    Notification::assertSentTo($user, SendTwoFactorCode::class);
+})->with([
+    'Facebook without the key' => ['facebook', ['name' => 'Jan Kowalski']],
+    'Google without the key' => ['google', ['given_name' => 'Jan', 'family_name' => 'Kowalski']],
+]);
