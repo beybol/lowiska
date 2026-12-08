@@ -242,7 +242,8 @@ Wzorzec: `tests/Feature/OwnerPanelTest.php`, przypadki „Owner can not…".
   zasobów) — licznik zgadza się dopiero z tą dwudziestą drugą. Ostatnie zasoby to `PlatformDocumentResource`
   (zadanie 049), `PermitPurchaseResource` (zadanie 062) i `OrderResource` (zadanie 074 — tylko `/admin`, tylko odczyt:
   `OrderPolicy` pyta wyłącznie o `view_any:order` i `view:order`, a metody zapisu zwracają `false` bez pytania
-  o uprawnienie, bo zamówienie żyje wyłącznie przez usługi; `OrderItem` autoryzuje się przez zamówienie).
+  o uprawnienie, bo zamówienie żyje wyłącznie przez usługi; `OrderItem`, `Payment` i `PaymentEvent` autoryzują się
+  przez zamówienie — szczegóły zamówienia z płatnościami pyta `view:order`, zadanie 075).
 - **Model bez własnego zasobu autoryzuje się przez rodzica.** `SalePeriod` istnieje wyłącznie
   przez łowisko: edytuje się go `Repeaterem` na stronie ustawień, a dostępu pilnuje
   `FisheryPolicy` — kto może edytować łowisko, ten edytuje jego sezony.

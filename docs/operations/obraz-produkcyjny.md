@@ -381,8 +381,8 @@ więc nakładające się wywołania niczego nie psują.
 **Ta sama komenda wygasza zamówienia zakupu online po terminie blokady** (zadanie 074, `OrderLifecycle::expire()`,
 również idempotentnie) — **bez nowego Joba i bez nowego harmonogramu**. Zasoby zwalnia sam upływ czasu (blokada po
 terminie nie liczy się do zajętości), więc opóźnienie albo brak Joba nie blokuje terminów; komenda porządkuje stan
-zamówień i usuwa wiersze blokad. Zmienne środowiska zakupu online (`config/orders.php`): `ONLINE_SALE_ENABLED`
-(domyślnie `false` — zakup online wyłączony), `ORDER_HOLD_MINUTES` (15), `ORDER_PAYMENT_EXTENSION_MINUTES` (15).
+zamówień i usuwa wiersze blokad. Zmienne środowiska zakupu online (`config/orders.php`): `ORDER_HOLD_MINUTES` (15),
+`ORDER_PAYMENT_EXTENSION_MINUTES` (15). O tym, czy zakup online w ogóle działa, rozstrzyga sterownik płatności — §14.
 
 - **Lokalnie:** harmonogram Laravela (`routes/console.php`, co 5 minut) — usługa `scheduler` z profilem
   (`docker compose --profile scheduler up -d scheduler`) albo ręcznie `docker compose exec app php artisan schedule:run`.
@@ -397,3 +397,31 @@ zamówień i usuwa wiersze blokad. Zmienne środowiska zakupu online (`config/or
 i harmonogram lokalny, nie konfigurację projektu GCP. Dopóki Job nie istnieje, niepotwierdzone rezerwacje
 na Cloud Run **nie wygasają same** (operator nadal może je anulować albo potwierdzić); łowisko z wyłączonym
 potwierdzaniem (domyślnie) nie jest tym dotknięte.
+
+---
+
+## 14. Płatności zakupu online — sterownik i zakaz atrapy na produkcji (zadanie 075)
+
+Sterownik operatora płatności wybiera zmienna **`PAYMENTS_DRIVER`** (`config/payments.php`). Dziś aplikacja zna
+jeden sterownik — atrapę `fake` (płatność symulowana, nic nie pobiera); prawdziwy operator dochodzi w etapie rozliczeń.
+
+| `PAYMENTS_DRIVER` | poza produkcją (lokalnie, staging) | `APP_ENV=production` |
+|---|---|---|
+| brak / pusta | **tryb demonstracyjny** — atrapa, zakup online działa | **płatności wyłączone** — zakup online niewidoczny |
+| `fake` | tryb demonstracyjny | **start aplikacji przerwany** |
+| nieznana nazwa | start aplikacji przerwany | start aplikacji przerwany |
+
+- **Staging nie wymaga żadnej zmiennej** — ma `APP_ENV=staging`, więc bez konfiguracji działa w trybie
+  demonstracyjnym. `deploy.yml` bez zmian.
+- **Produkcja bez zmiennej jest bezpieczna:** zakup online nie jest dostępny w żadnym łowisku
+  (`OnlineSale::availableIn()`), a strona atrapy odpowiada 404.
+- ⚠️ **Nie ustawiaj `PAYMENTS_DRIVER=fake` na produkcji.** Atrapa oznacza zamówienia jako opłacone bez pobrania
+  pieniędzy; bramka startu (`AppServiceProvider::assertPaymentDriverIsSafe()`, wzorem strażnika dysku z §9) kończy
+  start błędem „Fake payment driver is not allowed in production.” — nowa rewizja Cloud Run nie wstaje, a ruch
+  zostaje na poprzedniej. Drugą warstwą jest `PaymentDrivers::resolve()`, które atrapy na produkcji nie zwraca.
+- **Publicznego adresu powiadomień operatora nie ma** — atrapa zgłasza zapłatę wewnątrz aplikacji. Adres powstanie
+  razem z prawdziwym operatorem (poza CSRF, z weryfikacją podpisu).
+- Migracja `2026_12_15_100000_create_payments_tables` zakłada tabele `payments` i `payment_events` — bez zmian
+  w istniejących tabelach.
+
+Reguły: [`zakup-online.md`](../conventions/zakup-online.md) §6, decyzja: [ADR-037](../adr/ADR-037-kontrakt-operatora-platnosci.md).

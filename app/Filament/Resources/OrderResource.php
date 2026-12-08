@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Enums\OrderStatus;
 use App\Filament\Resources\OrderResource\Pages\ListOrders;
+use App\Filament\Resources\OrderResource\Pages\ViewOrder;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Services\AmountFormatter;
@@ -15,8 +16,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Zamówienia zakupu online (zadanie 074, R56, R123) — lista **tylko do odczytu**, wyłącznie w panelu administratora
- * (zasobu nie ma na liście `OwnerPanelProvider`). Tu widać także zamówienia wygasłe, porzucone i nieudane,
+ * Zamówienia zakupu online (zadanie 074, R56, R123) — lista i szczegóły (z płatnościami i dziennikiem ich zdarzeń,
+ * zadanie 075) **tylko do odczytu**, wyłącznie w panelu administratora (zasobu nie ma na liście `OwnerPanelProvider`). Tu widać także zamówienia wygasłe, porzucone i nieudane,
  * których wędkarz ani łowisko nie widzą (R57).
  *
  * ⚠️ Zasób niczego nie zapisuje i nie dostanie akcji zmieniającej stan: zamówienie żyje wyłącznie przez usługi
@@ -34,10 +35,10 @@ class OrderResource extends Resource
         return $table
             ->defaultSort('id', 'desc')
             // Lista renderuje łowisko, konto i pozycje każdego wiersza — bez eager-loadu to N+1.
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['fishery', 'user', 'items']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['fishery', 'user', 'items', 'payments']))
             ->columns([
                 TextColumn::make('number')
-                    ->label(__('Number'))
+                    ->label(__('Order number'))
                     ->fontFamily('mono')
                     ->searchable(),
                 TextColumn::make('fishery.name')
@@ -55,6 +56,11 @@ class OrderResource extends Resource
                     ->label(__('Amount'))
                     ->state(fn (Order $record): string => AmountFormatter::cents((int) $record->total_cents, $record->currency))
                     ->alignEnd(),
+                // Płatność (zadanie 075): kwota, chwila opłacenia albo stan, znacznik „symulowana" dla atrapy.
+                TextColumn::make('payment')
+                    ->label(__('Payment'))
+                    ->state(fn (Order $record): ?string => $record->paymentSummary())
+                    ->placeholder('—'),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()
@@ -90,6 +96,7 @@ class OrderResource extends Resource
     {
         return [
             'index' => ListOrders::route('/'),
+            'view' => ViewOrder::route('/{record}'),
         ];
     }
 

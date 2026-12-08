@@ -43,14 +43,14 @@ test('other drivers get no isolation statement', function () {
 test('reservation and permit write paths open transactions only through WriteTransaction', function () {
     $root = dirname(__DIR__, 2).'/app/Services';
 
-    foreach (['Booking/ReservationBooking.php', 'Permits/PermitSale.php', 'Orders/OrderPlacement.php', 'Orders/OrderLifecycle.php', 'Orders/OrderFulfilment.php'] as $file) {
+    foreach (['Booking/ReservationBooking.php', 'Permits/PermitSale.php', 'Orders/OrderPlacement.php', 'Orders/OrderLifecycle.php', 'Orders/OrderFulfilment.php', 'Payments/PaymentCheckout.php', 'Payments/PaymentNotifications.php'] as $file) {
         expect(str_contains(file_get_contents($root.'/'.$file), 'WriteTransaction::run('))->toBeTrue($file);
     }
 
     // Każda klasa ścieżek zapisu z blokadą wiersza — także przyszła — idzie przez `WriteTransaction` (dostepnosc.md §6).
     $offenders = [];
 
-    foreach ((new Finder)->files()->in([$root.'/Booking', $root.'/Permits', $root.'/Orders'])->name('*.php') as $file) {
+    foreach ((new Finder)->files()->in([$root.'/Booking', $root.'/Permits', $root.'/Orders', $root.'/Payments'])->name('*.php') as $file) {
         if (preg_match('/DB::(transaction|beginTransaction)\b/', $file->getContents()) === 1) {
             $offenders[] = $file->getRelativePathname();
         }

@@ -316,9 +316,14 @@ test('the angler channel takes no operator exceptions — a blocked term is refu
         ->and(ReservationSlot::query()->count())->toBe(0);
 });
 
-test('online purchase needs the environment switch, a published fishery, public availability and a company', function (array $state, bool $enabled) {
+test('online purchase needs working payments, a published fishery, public availability and a company', function (array $state, ?string $environment) {
     [$fishery, $position] = OrderFixtures::shop();
-    config(['orders.online_sale_enabled' => $enabled]);
+
+    // Produkcja bez konfiguracji płatności = płatności wyłączone (075 R65).
+    if ($environment !== null) {
+        app()->detectEnvironment(fn (): string => $environment);
+    }
+
     $fishery->forceFill($state)->saveQuietly();
 
     $outcome = OrderFixtures::attempt(OrderFixtures::angler(), $fishery, OrderFixtures::stay($position));
@@ -326,10 +331,10 @@ test('online purchase needs the environment switch, a published fishery, public 
     expect($outcome->problem)->toBe(OrderProblem::OnlineSaleUnavailable)
         ->and(Order::query()->count())->toBe(0);
 })->with([
-    'environment off' => [[], false],
-    'not published' => [['published_at' => null], true],
-    'no public availability' => [['public_availability_enabled' => false], true],
-    'no company' => [['company_id' => null], true],
+    'payments off' => [[], 'production'],
+    'not published' => [['published_at' => null], null],
+    'no public availability' => [['public_availability_enabled' => false], null],
+    'no company' => [['company_id' => null], null],
 ]);
 
 test('an empty order and a position of another fishery are refused', function () {

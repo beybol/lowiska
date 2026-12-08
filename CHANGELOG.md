@@ -16,6 +16,16 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
 ### Dodane
+- Płatność za zamówienie zakupu online w wersji demonstracyjnej: „Przejdź do płatności” prowadziło na stronę „Tryb
+  demonstracyjny — płatność symulowana” z kwotą, odbiorcą (firmą łowiska) i numerem zamówienia; „Zapłać” oznaczało
+  zamówienie jako opłacone bez pobierania pieniędzy i wracało na stronę zamówienia ze stanem zakupu. Po upływie czasu
+  blokady strona pokazywała komunikat zamiast przycisku.
+- Strona stanu zamówienia w portalu (PL i EN) — „płatność w toku”, „opłacone”, „minął czas na płatność” — widoczna
+  tylko dla konta, które złożyło zamówienie.
+- Szczegóły rezerwacji z zakupu online pokazywały sekcję „Zakup online”: zamówienie, płatność ze znacznikiem
+  „symulowana” i status płatności; lista pozwoleń pokazywała to samo w kolumnie „Zakup online”.
+- Administrator widział płatność na liście zamówień, a w szczegółach zamówienia — pozycje, płatności z operatorem,
+  odbiorcą i stanem oraz dziennik zdarzeń płatności z ich surową treścią.
 - Zamówienie zakupu online: wybrany pobyt i pozwolenia trafiały do jednego zamówienia z numerem, a system na czas
   płatności (15 minut, po rozpoczęciu płatności jednorazowo o 15 minut dłużej) blokował stanowisko, usługi dodatkowe
   i miejsce w limicie sprzedaży pozwoleń. Nieopłacone zamówienie wygasało samo i zwalniało termin. (Ekrany zakupu
@@ -75,6 +85,10 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   i poprawić numer z wpisem w historii pozwolenia.
 
 ### Zmienione
+- Status płatności rezerwacji kupionej online ustawiała płatność — obsługa łowiska nie mogła go już zmienić ręcznie
+  (akcje „Płatność” i „Oznacz jako opłaconą” znikały dla takich rezerwacji).
+- Zakup online był dostępny w środowisku, w którym działają płatności, zamiast osobnego przełącznika: poza produkcją
+  bez konfiguracji działał tryb demonstracyjny, a na produkcji bez umowy z operatorem zakup online pozostawał wyłączony.
 - Rezygnacja wędkarza z pozwolenia, na którym są oczekujące albo potwierdzone rezerwacje, była zablokowana — z konta
   i z linku w mailu — z wyjaśnieniem, że najpierw trzeba odwołać rezerwacje; z pozwolenia opłaconego online wędkarz
   rezygnował wyłącznie przez łowisko. Anulacja przez operatora działała bez zmian.
@@ -102,6 +116,10 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   i rejestracji.
 - Dawna strona profilu (`/profile`) — adres prowadził do profilu właściwego dla konta (w panelu albo w portalu);
   zmiana adresu e-mail i usunięcie konta tymczasowo nie były dostępne.
+
+### Bezpieczeństwo
+- Płatności symulowanej nie dało się włączyć na produkcji — aplikacja z taką konfiguracją odmawiała startu, a bez
+  konfiguracji płatności zakup online pozostawał tam niedostępny.
 
 ## [0.0.3] - 2026-12-07
 

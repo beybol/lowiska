@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\UtcDateTime;
+use App\Enums\BookingProblem;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\PaymentStatus;
@@ -192,6 +193,25 @@ class Reservation extends Model
     public function isActive(): bool
     {
         return $this->status->isActive();
+    }
+
+    /** Rezerwacja z zakupu online wędkarza — jej status płatności ustawia płatność zamówienia (075 R64). */
+    public function isOnlinePurchase(): bool
+    {
+        return $this->source === ReservationSource::Online;
+    }
+
+    /**
+     * Dlaczego operator nie może ręcznie ustawić tego statusu płatności — `null`, gdy może. Jedna reguła dla
+     * `ReservationBooking::setPaymentStatus()` i dla widoczności akcji w panelu.
+     */
+    public function manualPaymentProblem(PaymentStatus $status): ?BookingProblem
+    {
+        return match (true) {
+            $this->isOnlinePurchase() => BookingProblem::PaidOnline,
+            ! $this->isActive(), $status === PaymentStatus::Refund => BookingProblem::NotActive,
+            default => null,
+        };
     }
 
     /** Pobyt już się rozpoczął, a jeszcze nie skończył — wyliczenie, nie stan (zadanie 039). */

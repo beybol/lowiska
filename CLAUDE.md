@@ -22,6 +22,8 @@ to relacja wędkarza z łowiskiem sprzedaży, [ADR-033](docs/adr/ADR-033-posiada
 organizacji, [ADR-034](docs/adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md)),
 `Order` z `OrderItem` (zamówienie zakupu online — pozycje rezerwacji i pozwoleń z zamrożoną migawką, czasowa blokada
 zasobów do płatności, [ADR-036](docs/adr/ADR-036-zamowienie-blokada-i-realizacja.md)),
+`Payment` z `PaymentEvent` (płatność zamówienia u operatora i dziennik jej zdarzeń; w wersji demonstracyjnej atrapa,
+[ADR-037](docs/adr/ADR-037-kontrakt-operatora-platnosci.md)),
 `Company` (podmiot gospodarczy) oraz słowniki
 `Country`/`State`/`Currency`. **Właścicielem łowisk i firm jest `Organization`**, nie konto użytkownika —
 konto należy do organizacji przez członkostwo z rolą ([ADR-030](docs/adr/ADR-030-wlasciciel-jako-byt.md),
@@ -85,7 +87,7 @@ da się odtworzyć z samego kodu.
 | `routes/**`, widoki Breeze, `resources/views/**` (poza `filament/`), portal wędkarza | `docs/conventions/strona-publiczna.md` |
 | Ekrany i przepływy rezerwacji: `ReservationResource/**`, `ManageReservations`, `ManageAnglers`, warstwa „Rezerwacje" kalendarza (z `app/Support/CalendarBarShape.php`, wspólnym z kalendarzem portalu), `app/Services/Reservation*`, `AnglerLinking`, `AnglerLinkSession`, `OrganizationAnglers`, `FisheryAnglerResolver`, maile o rezerwacjach (rdzeń zapisu → `dostepnosc.md` §6) | `docs/conventions/rezerwacje.md` |
 | Pozwolenia wędkarzy: `PermitPurchase`, `app/Services/Permits/**`, `PermitPurchaseResource*`, `ManagePermitPurchases`, `ManageToContact`, `PermitLinkController`, maile o pozwoleniach (rodzaje pozwoleń → `konfiguracja-lowiska.md` §11) | `docs/conventions/pozwolenia-wedkarzy.md` |
-| Zakup online: `Order`, `OrderItem`, `app/Services/Orders/**`, `Booking\StayHold`, `PermitSalesCount`, `OrderResource*`, `config/orders.php`, każde miejsce czytające zajętość, stan usług albo limit pozwoleń (blokady zamówień) | `docs/conventions/zakup-online.md` |
+| Zakup online: `Order`, `OrderItem`, `app/Services/Orders/**`, `Booking\StayHold`, `PermitSalesCount`, `OrderResource*`, `config/orders.php`, płatności (`Payment`, `app/Services/Payments/**`, `OrderPaymentController`, `config/payments.php`), każde miejsce czytające zajętość, stan usług albo limit pozwoleń (blokady zamówień) | `docs/conventions/zakup-online.md` |
 
 **Dokumentacja projektu** - znajduje się w katalogu docs
 

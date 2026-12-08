@@ -5,7 +5,8 @@
     ⚠️ Umami wyłącznie tutaj i wyłącznie przy komplecie konfiguracji (w praktyce: produkcja).
     ⚠️ `noindex` poza produkcją — staging i środowiska lokalne nie trafiają do wyszukiwarek.
 
-    Sekcje: `title`, `description`, `content`; `$noCanonical` wyłącza canonical i `hreflang` (404).
+    Sekcje: `title`, `description`, `content`; stos `head` (np. odświeżanie strony stanu zamówienia, 075);
+    `$noCanonical` wyłącza canonical i `hreflang` (404).
 --}}
 @php
     $alternates = \App\Services\PortalRoutes::alternates(request()->route());
@@ -32,6 +33,7 @@
         @endforeach
         <link rel="alternate" hreflang="x-default" href="{{ $alternates[\App\Services\PortalRoutes::DEFAULT_LOCALE] }}">
     @endunless
+    @stack('head')
     @include('partials.favicons')
     <meta name="theme-color" content="#135A6B">
     @vite(['resources/css/portal.css', 'resources/js/portal.js'])

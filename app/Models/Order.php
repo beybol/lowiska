@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\UtcDateTime;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentState;
 use App\Services\Orders\OrderNumber;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -102,6 +103,42 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class)->orderBy('id');
+    }
+
+    /**
+     * Płatności zamówienia (zadanie 075, ADR-037) — od najstarszej; zakłada je i zmienia wyłącznie `App\Services\Payments`.
+     *
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class)->orderBy('id');
+    }
+
+    /**
+     * Płatność do pokazania przy zamówieniu: opłacona, a gdy takiej nie ma — ostatnia. Czyta relację `payments`,
+     * więc listy ładują ją z góry.
+     */
+    public function shownPayment(): ?Payment
+    {
+        return $this->payments->first(fn (Payment $payment): bool => $payment->status === PaymentState::Paid)
+            ?? $this->payments->last();
+    }
+
+    /**
+     * „550,00 PLN · 08.12.2027 21:22 · symulowana" — płatność zamówienia przy rezerwacji i pozwoleniu w panelu łowiska
+     * i w zamówieniach admina. Godzina w strefie łowiska sprzedaży; dla nieopłaconej zamiast godziny stan płatności.
+     * Znacznik „symulowana" wynika ze sterownika (R161). `null` — płatności nie rozpoczęto.
+     */
+    public function paymentSummary(): ?string
+    {
+        $payment = $this->shownPayment();
+
+        return $payment === null ? null : implode(' · ', array_filter([
+            $payment->amountLabel(),
+            $payment->paid_at !== null ? $this->local($payment->paid_at)?->format('d.m.Y H:i') : $payment->status->label(),
+            $payment->isSimulated() ? __('simulated') : null,
+        ]));
     }
 
     /**

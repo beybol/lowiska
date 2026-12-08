@@ -120,7 +120,8 @@ final class ReservationActions
             ->label(__('Payment'))
             ->icon('heroicon-m-banknotes')
             ->modalHeading(__('Payment status'))
-            ->visible(fn (Reservation $record): bool => $record->isActive() && Gate::allows('update', $record))
+            // Rezerwacji z zakupu online status płatności ustawia płatność — akcji nie ma (075 R64); serwis i tak odmawia.
+            ->visible(fn (Reservation $record): bool => $record->isActive() && ! $record->isOnlinePurchase() && Gate::allows('update', $record))
             ->fillForm(fn (Reservation $record): array => ['payment_status' => $record->payment_status->value])
             ->schema([self::paymentSelect()])
             ->action(function (Reservation $record, array $data): void {
@@ -141,6 +142,7 @@ final class ReservationActions
             ->requiresConfirmation()
             ->modalHeading(__('Mark the reservation as paid'))
             ->visible(fn (Reservation $record): bool => $record->isActive()
+                && ! $record->isOnlinePurchase()
                 && $record->payment_status !== PaymentStatus::Paid
                 && Gate::allows('update', $record))
             ->action(function (Reservation $record): void {
@@ -220,6 +222,7 @@ final class ReservationActions
                 ->icon('heroicon-m-banknotes')
                 ->schema([self::paymentSelect()])
                 ->action(function (Collection $records, array $data): void {
+                    // Rezerwacje z zakupu online serwis pomija odmową (075 R64) — jak nieaktywne.
                     foreach (self::authorized($records) as $record) {
                         (new ReservationBooking)->setPaymentStatus($record, PaymentStatus::from($data['payment_status']));
                     }

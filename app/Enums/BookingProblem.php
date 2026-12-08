@@ -33,6 +33,9 @@ enum BookingProblem: string
     /** Rezerwacja nie jest aktywna, więc nie da się jej zmienić. */
     case NotActive = 'not_active';
 
+    /** Rezerwacja z zakupu online — status płatności ustawia płatność, operator go nie zmienia (075 R64). */
+    case PaidOnline = 'paid_online';
+
     public function label(): string
     {
         return match ($this) {
@@ -44,6 +47,7 @@ enum BookingProblem: string
             self::ServiceExceptionReasonRequired => __('Give a reason to add a service that is not available'),
             self::EmailTaken => __('Another angler of this fishery already uses this email address'),
             self::NotActive => __('The reservation is no longer active'),
+            self::PaidOnline => __('This reservation was paid online — its payment status is set by the payment'),
         };
     }
 }

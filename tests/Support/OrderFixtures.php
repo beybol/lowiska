@@ -30,14 +30,13 @@ final class OrderFixtures
 {
     /**
      * Łowisko z zakupem online: opublikowane, z publiczną dostępnością i firmą; sezon 2026, doba 15:00, stawka 70 zł.
+     * Płatności w środowisku testowym działają bez konfiguracji — tryb demonstracyjny z atrapą (075 R65).
      *
      * @param  array<string, mixed>  $attributes
      * @return array{0: Fishery, 1: Position, 2: User}
      */
     public static function shop(array $attributes = []): array
     {
-        config(['orders.online_sale_enabled' => true]);
-
         [$fishery, $position, $owner] = ReservationFixtures::bookableFishery(array_merge([
             'published_at' => now(),
             'public_availability_enabled' => true,

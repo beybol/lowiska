@@ -100,10 +100,12 @@ class PermitPurchaseResource extends Resource
                     ->label(__('Created by'))
                     ->description(fn (PermitPurchase $record): string => $record->source->label())
                     ->toggleable(isToggledHiddenByDefault: true),
-                // Zakup online (zadanie 074, R56): numer i stan zamówienia, z którego pozwolenie powstało.
+                // Zakup online (zadanie 074, R56): numer i stan zamówienia, z którego pozwolenie powstało; pod spodem
+                // płatność ze znacznikiem „symulowana" dla atrapy (075).
                 TextColumn::make('order')
-                    ->label(__('Order'))
+                    ->label(__('Online purchase'))
                     ->state(fn (PermitPurchase $record): ?string => OrderResource::referenceOf($record->orderItem?->order))
+                    ->description(fn (PermitPurchase $record): ?string => $record->orderItem?->order?->paymentSummary())
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -171,6 +173,6 @@ class PermitPurchaseResource extends Resource
      */
     public static function eagerLoads(): array
     {
-        return ['fishery', 'angler.user', 'creator', 'orderItem.order'];
+        return ['fishery', 'angler.user', 'creator', 'orderItem.order.payments', 'orderItem.order.fishery'];
     }
 }

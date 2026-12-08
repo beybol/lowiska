@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Mail\VerifyEmailMail;
 use App\Services\FisheryReadCache;
 use App\Services\Orders\Fulfilment\OrderItemFulfillers;
+use App\Services\Payments\FakePaymentDriver;
+use App\Services\Payments\PaymentDrivers;
 use App\Support\FisheryMediaActivity;
 use App\Support\SanitizingMediaFilesystem;
 use BezhanSalleh\LanguageSwitch\LanguageSwitch;
@@ -65,6 +67,10 @@ class AppServiceProvider extends ServiceProvider
             static::assertUploadDiskIsSafe(app()->environment(), config('filesystems.disks.'.$disk.'.driver'));
         }
 
+        // Płatności (zadanie 075, R65): atrapa nigdy na produkcji, nieznany sterownik nigdzie.
+        $paymentDriver = config('payments.driver');
+        static::assertPaymentDriverIsSafe(app()->environment(), is_string($paymentDriver) ? $paymentDriver : null);
+
         // Wspólny layout maili (zadanie 040): powiadomienie wysyła wiadomość `PortalMailable`.
         VerifyEmail::toMailUsing(function ($notifiable, $url) {
             return (new VerifyEmailMail($url))->to($notifiable->getEmailForVerification());
@@ -109,5 +115,37 @@ class AppServiceProvider extends ServiceProvider
             .'LIVEWIRE_TEMPORARY_FILE_UPLOAD_DISK=gcs-private, GOOGLE_CLOUD_STORAGE_BUCKET '
             .'i GOOGLE_CLOUD_STORAGE_PRIVATE_BUCKET.'
         );
+    }
+
+    /**
+     * Refuse to start when the payment driver is misconfigured (zadanie 075, R65, R159):
+     *  - the fake driver (simulated payments) explicitly enabled in production — orders would be "paid" for free;
+     *  - a driver name the application does not know — online purchase would silently disappear.
+     * An EMPTY value is a valid configuration: demo mode outside production, payments disabled in production
+     * (`PaymentDrivers::resolve()`). Pure function, like `assertUploadDiskIsSafe()` — testable from tests/Unit
+     * without booting the framework.
+     */
+    public static function assertPaymentDriverIsSafe(string $environment, ?string $configuredDriver): void
+    {
+        $configuredDriver = trim((string) $configuredDriver);
+
+        if ($configuredDriver === '') {
+            return;
+        }
+
+        if (! PaymentDrivers::knows($configuredDriver)) {
+            throw new RuntimeException(
+                "Nieznany sterownik płatności '{$configuredDriver}' (PAYMENTS_DRIVER). "
+                .'Usuń zmienną albo podaj nazwę sterownika, który aplikacja zna.'
+            );
+        }
+
+        if ($environment === PaymentDrivers::PRODUCTION && $configuredDriver === FakePaymentDriver::NAME) {
+            throw new RuntimeException(
+                'Fake payment driver is not allowed in production. '
+                .'Atrapa płatności (PAYMENTS_DRIVER=fake) oznacza zamówienia jako opłacone bez pobrania pieniędzy — '
+                .'usuń zmienną (płatności wyłączone) albo skonfiguruj prawdziwego operatora.'
+            );
+        }
     }
 }

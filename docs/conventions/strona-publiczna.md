@@ -4,7 +4,7 @@ Obowiązuje przy zmianach w `routes/**`, widokach Breeze i `resources/views/**` 
 `resources/views/filament/**` — w szczególności w portalu wędkarza (`resources/views/portal/**`,
 `app/Http/Controllers/Portal/**`, `App\Services\Portal*`).
 
-Zadania źródłowe: 029, 031, 032, 033, 034, 036, 037, 038, 040, 043, 046, 049, 055, 065. Uzasadnienia: [ADR-020](../adr/ADR-020-tailwind-portalu-i-potok-zasobow.md)
+Zadania źródłowe: 029, 031, 032, 033, 034, 036, 037, 038, 040, 043, 046, 049, 055, 065, 075. Uzasadnienia: [ADR-020](../adr/ADR-020-tailwind-portalu-i-potok-zasobow.md)
 (potok stylów), [ADR-021](../adr/ADR-021-schemat-adresow-portalu.md) (schemat adresów).
 Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 
@@ -408,3 +408,18 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 - **Menu „Moje konto" w nagłówku** — `<details>` bez skryptu, inicjały z imienia i nazwiska (bez nazwiska — pierwsza
   litera adresu); pozycje: Moje rezerwacje, Moje pozwolenia, Dane dodatkowe, Profil, „Panel łowiska" dla członka organizacji, „Panel administratora"
   dla administratora (M1), Wyloguj. Na telefonie te same pozycje w menu ☰.
+
+## 12. Strony zamówienia — płatność i stan (zadanie 075)
+
+- **Adresy mają jeden dom — `PortalRoutes::ORDER_PAGES`** (`/pl/zamowienie/{numer}` — stan zamówienia i adres powrotu
+  z płatności, `…/platnosc` — rozpoczęcie płatności, wyłącznie POST, `…/platnosc-demo` — atrapa płatności;
+  `/en/order/…`), budowanie przez `PortalRoutes::orderUrl()`, trasy `portal.order.{strona}.{język}`. Numer w adresie
+  ma kształt `2027-K7Q2XM` (`Order::routeNumber()`). ⚠️ Trzy segmenty mają kształt strony łowiska — trasy rejestruj
+  PRZED grupą `{locale}`.
+- **`auth`, `two_factor`, `Cache-Control: no-store`** (GET) i `throttle:30,1` (POST); widoki z `noCanonical`. Numer
+  z adresu szuka wyłącznie `AnglerOrders::find()` — cudze zamówienie i zły numer → **404**.
+- ⚠️ **GET niczego nie zmienia — także powrót z płatności.** Strona stanu pokazuje to, co zapisała obsługa
+  powiadomienia operatora ([`zakup-online.md`](zakup-online.md) §6); „płatność w toku” odświeża się bez skryptu
+  (`meta refresh` przez stos `head` układu portalu).
+- **Oznaczenie trybu demonstracyjnego** — wyłącznie strona atrapy (ramka w kolorze akcentu, napis „Tryb
+  demonstracyjny — płatność symulowana”) i podsumowanie zakupu. Strona stanu, konto wędkarza i maile go nie niosą.

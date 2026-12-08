@@ -226,16 +226,20 @@ final class ReservationBooking
      * Status płatności (etap 3: płatność na łowisku). Zwrot ustawia wyłącznie anulacja.
      *
      * ⚠️ **Opłacona rezerwacja jest zawsze potwierdzona** — oznaczenie płatności potwierdza oczekującą
-     * rezerwację (źródło „płatność") i zdejmuje termin wygaśnięcia. Ta sama reguła obowiązuje płatność
-     * wędkarza online: ma przejść tędy, a nie obok.
+     * rezerwację (źródło „płatność") i zdejmuje termin wygaśnięcia.
+     *
+     * ⚠️ **Rezerwacji z zakupu online (źródło `Online`) operator nie zmienia statusu płatności** — ustawia go
+     * płatność zamówienia przy realizacji (075 R64, R162). Regułę niesie `Reservation::manualPaymentProblem()`.
      */
     public function setPaymentStatus(Reservation $reservation, PaymentStatus $status): BookingOutcome
     {
         return $this->attempt(function () use ($reservation, $status): Reservation {
             $locked = Reservation::query()->whereKey($reservation->getKey())->lockForUpdate()->firstOrFail();
 
-            if (! $locked->isActive() || $status === PaymentStatus::Refund) {
-                $this->refuseWith(BookingOutcome::problem(BookingProblem::NotActive));
+            $problem = $locked->manualPaymentProblem($status);
+
+            if ($problem !== null) {
+                $this->refuseWith(BookingOutcome::problem($problem));
             }
 
             $attributes = ['payment_status' => $status];

@@ -6,13 +6,11 @@
 |--------------------------------------------------------------------------
 |
 | Wartości bez ekranu w panelu (R58). Reguły: docs/conventions/zakup-online.md.
+| Czy zakup online w ogóle działa w środowisku, rozstrzyga sterownik płatności — config/payments.php (zadanie 075).
 |
 */
 
 return [
-
-    // Zakup online w tym środowisku (073 R105). Warunek dla łowiska składa `App\Services\Orders\OnlineSale`.
-    'online_sale_enabled' => (bool) env('ONLINE_SALE_ENABLED', false),
 
     // Blokada zasobów od utworzenia zamówienia (wejście na podsumowanie), w minutach (R37).
     'hold_minutes' => (int) env('ORDER_HOLD_MINUTES', 15),

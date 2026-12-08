@@ -83,8 +83,12 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063, 067. Decyzje: 
   Nowa akcja na rezerwacji spełnia te trzy warunki albo idzie na pełną stronę.
 - **Opłacona rezerwacja jest zawsze potwierdzona:** `ReservationBooking::setPaymentStatus()` przy „opłacona"
   potwierdza oczekującą rezerwację (źródło `ConfirmationSource::Payment`, bez terminu wygaśnięcia). Każda droga
-  do płatności — „Oznacz jako opłaconą", status płatności, akcja zbiorcza, przyszła płatność wędkarza online —
-  idzie przez tę metodę, nie obok. Odmowa serwisu (np. rezerwacja
+  do RĘCZNEJ zmiany płatności — „Oznacz jako opłaconą", status płatności, akcja zbiorcza —
+  idzie przez tę metodę, nie obok. **Rezerwacji z zakupu online (źródło `Online`) status płatności ustawia płatność
+  zamówienia; operator go nie zmienia:** serwis odmawia (`BookingProblem::PaidOnline`), akcje „Płatność"
+  i „Oznacz jako opłaconą" są ukryte, akcja zbiorcza takie rezerwacje pomija. Regułę niesie
+  `Reservation::manualPaymentProblem()`; szczegóły rezerwacji pokazują wtedy sekcję „Zakup online" (zamówienie,
+  płatność, status) — [`zakup-online.md`](zakup-online.md) §6. Odmowa serwisu (np. rezerwacja
   anulowana w międzyczasie) daje komunikat odmowy, nigdy „Zapisano".
 - **Anulacja pobytu w toku** wymaga zaznaczenia potwierdzenia w modalu (walidacja `accepted`); akcja
   zbiorcza takie pobyty pomija. Zwrot: z warunków albo wyjątek z powodem. Po anulacji mail do wędkarza

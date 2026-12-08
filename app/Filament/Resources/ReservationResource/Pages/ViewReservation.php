@@ -86,10 +86,6 @@ class ViewReservation extends ViewRecord
                             ->state(fn (Reservation $record): string => $record->stayLabel()),
                         TextEntry::make('creator.name')->label(__('Created by'))->placeholder('—')
                             ->helperText(fn (Reservation $record): string => $record->source->label()),
-                        // Zakup online (zadanie 074, R56): numer i stan zamówienia, z którego rezerwacja powstała.
-                        TextEntry::make('order')->label(__('Order'))
-                            ->state(fn (Reservation $record): ?string => OrderResource::referenceOf($record->orderItem?->order))
-                            ->visible(fn (Reservation $record): bool => $record->orderItem !== null),
                         TextEntry::make('internal_note')->label(__('Internal note'))->placeholder('—'),
                         TextEntry::make('cancellation')->label(__('Cancellation'))
                             ->visible(fn (Reservation $record): bool => $record->cancelled_at !== null)
@@ -105,6 +101,19 @@ class ViewReservation extends ViewRecord
                             ->color('warning'),
                     ])->columns(2),
                 ]),
+                // Zakup online (074 R56, 075): zamówienie, z którego rezerwacja powstała, jego płatność (ze znacznikiem
+                // „symulowana" dla atrapy — to dana, nie baner, R66) i status płatności, którego operator nie zmienia (R64).
+                Section::make(__('Online purchase'))
+                    ->visible(fn (Reservation $record): bool => $record->orderItem !== null)
+                    ->schema([
+                        TextEntry::make('order')->label(__('Order'))
+                            ->state(fn (Reservation $record): ?string => OrderResource::referenceOf($record->orderItem?->order)),
+                        TextEntry::make('order_payment')->label(__('Online payment'))->placeholder('—')
+                            ->state(fn (Reservation $record): ?string => $record->orderItem?->order?->paymentSummary()),
+                        TextEntry::make('order_payment_status')->label(__('Payment status'))
+                            ->state(fn (Reservation $record): string => $record->payment_status->label())
+                            ->helperText(__('Set by the online payment — it can not be changed manually.')),
+                    ])->columns(3),
                 Section::make(__('Terms at booking'))
                     ->description(__('Frozen when the reservation was made — later configuration changes do not affect them.'))
                     ->schema([

@@ -291,6 +291,34 @@ final class PortalRoutes
     }
 
     /**
+     * Zamówienie zakupu online (zadanie 075): strona stanu zamówienia (adres powrotu z płatności), rozpoczęcie
+     * płatności (wyłącznie POST) i strona atrapy płatności. Parametr `{order}` to numer zamówienia w kształcie adresu
+     * (`2027-K7Q2XM`, `Order::routeNumber()`). Trzy segmenty strony stanu mają kształt strony łowiska — trasy
+     * rejestrowane są PRZED nią.
+     *
+     * @var array<string, array{pl: string, en: string}>
+     */
+    public const ORDER_PAGES = [
+        'status' => ['pl' => 'zamowienie/{order}', 'en' => 'order/{order}'],
+        'payment' => ['pl' => 'zamowienie/{order}/platnosc', 'en' => 'order/{order}/payment'],
+        'demo-payment' => ['pl' => 'zamowienie/{order}/platnosc-demo', 'en' => 'order/{order}/demo-payment'],
+    ];
+
+    /** Kształt numeru zamówienia w adresie; alfabet zawęża `OrderNumber::fromRoute()`. */
+    public const ORDER_NUMBER_PATTERN = '[0-9]{4}-[A-Z0-9]{6}';
+
+    public static function orderRouteName(string $page, string $locale): string
+    {
+        return "portal.order.{$page}.{$locale}";
+    }
+
+    /** @param  string  $routeNumber  numer zamówienia w kształcie adresu (`Order::routeNumber()`) */
+    public static function orderUrl(string $page, string $routeNumber, ?string $locale = null): string
+    {
+        return route(self::orderRouteName($page, $locale ?? app()->getLocale()), ['order' => $routeNumber]);
+    }
+
+    /**
      * Strona dokumentu Fisherya dla pary (rodzaj, adresat) — `null`, gdy portal takiej strony nie ma (rodzaj „inny").
      */
     public static function platformDocumentPage(DocumentType $type, PlatformAudience $audience): ?string
@@ -416,6 +444,13 @@ final class PortalRoutes
         foreach (array_keys(self::PERMIT_PAGES) as $permitPage) {
             if (str_starts_with($name, "portal.permit.{$permitPage}.")) {
                 return self::permitUrl($permitPage, (string) $route->parameter('token'), $locale);
+            }
+        }
+
+        // Strony zamówienia (075): stan i atrapa płatności — ten sam numer zamówienia w drugim języku.
+        foreach (['status', 'demo-payment'] as $orderPage) {
+            if ($name === self::orderRouteName($orderPage, (string) ($route->defaults['locale'] ?? ''))) {
+                return self::orderUrl($orderPage, (string) $route->parameter('order'), $locale);
             }
         }
 

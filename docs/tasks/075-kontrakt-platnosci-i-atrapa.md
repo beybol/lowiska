@@ -115,6 +115,44 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
 - **R163 — ekran powrotu:** 075 buduje minimalną stronę stanu zamówienia; treść uzupełnia 078.
 - **R164 — kolejność serii:** po 075 idzie 077, potem 076 (073 R109).
 
+Rozstrzygnięcia z `/implement-task` (08.12.2026):
+
+- **R199 — konfiguracja sterownika: zmienna `PAYMENTS_DRIVER` (`config/payments.php`); nieznana nazwa sterownika
+  przerywa start w KAŻDYM środowisku (decyzja implementacyjna — do potwierdzenia).** Literówka nie może po cichu
+  wyłączyć zakupu online. Zakaz atrapy na produkcji ma dwie warstwy: bramkę startu i `PaymentDrivers::resolve()`,
+  które atrapy na produkcji nie zwraca także wtedy, gdy bramka nie zadziałała.
+- **R200 — przełącznik `ONLINE_SALE_ENABLED` z 074 (R193) usunięty (decyzja implementacyjna — do potwierdzenia):**
+  „środowisko ma włączone płatności” = działa sterownik płatności. Skutek: lokalnie i na stagingu
+  `OnlineSale::availableIn()` jest prawdą dla każdego opublikowanego łowiska z publiczną dostępnością i firmą — bez
+  osobnego wyłącznika zakupu online poza produkcją.
+- **R201 — adresy stron zamówienia (decyzja implementacyjna — do potwierdzenia):** `/pl/zamowienie/{numer}` (stan
+  i adres powrotu), `POST /pl/zamowienie/{numer}/platnosc` („Przejdź do płatności”), `/pl/zamowienie/{numer}/platnosc-demo`
+  (atrapa; POST = „Zapłać”); po angielsku `/en/order/{numer}`, `…/payment`, `…/demo-payment`. Dom: `PortalRoutes::ORDER_PAGES`.
+- **R202 — akcja „Przejdź do płatności” (`OrderPaymentController::start`) w 075 nie sprawdza akceptacji dokumentów ani
+  danych wymaganych (decyzja implementacyjna — do potwierdzenia).** Podsumowanie buduje zadanie 077 i to ono dokłada
+  te warunki PRZED `PaymentCheckout::begin($order, $documents)` — w tej akcji albo we własnej, która ją zastąpi. Do
+  tego czasu portal nie tworzy zamówień, więc akcja nie ma czego opłacić.
+- **R203 — punkt podpięcia skutków poza bazą: zdarzenie `App\Events\OrderPaid` (decyzja implementacyjna — do
+  potwierdzenia).** Rozgłaszane raz, po zatwierdzeniu realizacji; nie przy powtórzonym powiadomieniu i nie dla
+  zamówienia nieudanego. Maile zadania 078 podpinają się jako słuchacz.
+- **R204 — powtórzone powiadomienie wywołuje realizację ponownie (decyzja implementacyjna — do potwierdzenia):**
+  realizacja jest idempotentna, a powtórzenie domyka zamówienie, gdyby awaria przerwała je między zapisem płatności
+  a realizacją. Stan płatności zmienia się tylko ze `started`; powiadomienie o nieznanej płatności trafia do dziennika
+  bez płatności; odrzucone przez sterownik nie zostawia śladu.
+- **R205 — płatność w panelach (decyzja implementacyjna — do potwierdzenia):** szczegóły rezerwacji dostały osobną
+  sekcję „Zakup online” (wpis „Zamówienie” z 074 przeniesiony tam z sekcji „Rezerwacja”); pozwolenie nie ma strony
+  szczegółów, więc płatność jest pod numerem zamówienia w kolumnie „Zakup online” listy (domyślnie ukrytej, jak w 074);
+  admin: kolumna „Płatność” na liście i nowa strona szczegółów zamówienia (tylko odczyt) z dziennikiem zdarzeń
+  i surową treścią. Przy okazji nagłówek kolumny numeru zamówienia („Liczba”) poprawiony na „Numer zamówienia”.
+- **R206 — akcja zbiorcza „Status płatności” pomija rezerwacje z zakupu online bez osobnego komunikatu (decyzja
+  implementacyjna — do potwierdzenia)** — tak jak dotąd pomijała nieaktywne.
+- **R207 — strona stanu zamówienia (decyzja implementacyjna — do potwierdzenia):** „płatność w toku” odświeża się co
+  5 s i ma odnośnik „Przejdź do płatności” do TEJ SAMEJ rozpoczętej płatności (to nie ponowna płatność z R62);
+  zamówienie po terminie blokady pokazuje „Minął czas na płatność” także przed zmianą stanu przez harmonogram.
+  Po terminie blokady „Zapłać” na stronie atrapy niczego nie opłaca.
+- **R208 — `Payment` bez wpisów w dzienniku zmian (decyzja implementacyjna — do potwierdzenia):** śladem płatności
+  jest tabela `payment_events`; stan zamówienia nadal loguje kanał `orders`.
+
 ## Powiązane ADR-y
 
 - [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)

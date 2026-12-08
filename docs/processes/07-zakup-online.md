@@ -1,4 +1,4 @@
-# Zakup online — zamówienie, blokada terminu i realizacja
+# Zakup online — zamówienie, blokada terminu, płatność i realizacja
 
 ## W skrócie
 
@@ -17,6 +17,14 @@ Wędkarz z kontem kupuje online **pobyt na stanowisku, pozwolenia albo jedno i d
   najwyżej jedno zamówienie w toku.
 - **Brak płatności w terminie** — blokada przestaje obowiązywać z upływem czasu, a zamówienie wygasa. Wędkarz go
   więcej nie widzi; zostaje w historii administratora.
+- **Zamówienie opłaca wyłącznie powiadomienie od operatora płatności.** „Przejdź do płatności” zakłada płatność
+  i przenosi wędkarza na stronę operatora; operator osobno powiadamia system o wyniku i dopiero to powiadomienie
+  oznacza zamówienie jako opłacone. Powrót wędkarza na stronę zamówienia niczego nie zmienia — pokazuje stan
+  („płatność w toku”, „opłacone”). To samo powiadomienie przysłane drugi raz nie ma żadnego skutku.
+- **Wersja demonstracyjna nie pobiera pieniędzy.** Zamiast operatora działa strona „Tryb demonstracyjny — płatność
+  symulowana” z jednym przyciskiem „Zapłać”, który od razu wysyła takie samo powiadomienie, jakie wysłałby operator.
+  Odbiorcą płatności jest zawsze firma łowiska. W panelach taka płatność ma znacznik „symulowana”. Na produkcji
+  atrapy nie da się włączyć — bez umowy z operatorem zakup online jest tam po prostu niedostępny.
 - **Opłacone zamówienie realizuje się w całości albo wcale.** Rezerwacja i pozwolenia powstają razem, na warunkach
   i w cenie **z chwili zamówienia** — późniejsza zmiana cennika niczego nie zmienia. Dopiero wtedy łowisko widzi
   rezerwację, pozwolenie i wędkarza.
@@ -57,8 +65,11 @@ flowchart TD
     E --> F{"Co robi wędkarz?"}
     F -- "Zmień wybór" --> G["Porzucone — blokada zwolniona"]
     F -- "nic" --> H["Po terminie: blokada nie obowiązuje,<br/>zamówienie wygasa"]
-    F -- "Płacę" --> I["Blokada przedłużona (raz)"]
-    I --> J{"Płatność udana?"}
+    F -- "Przejdź do płatności" --> I["Blokada przedłużona (raz);<br/>płatność rozpoczęta"]
+    I --> I2["Strona operatora<br/>(demo: strona atrapy, „Zapłać”)"]
+    I2 --> J{"Powiadomienie operatora:<br/>opłacona?"}
+    I2 -. "powrót wędkarza:<br/>tylko odczyt stanu" .-> S["Strona stanu zamówienia"]
+    J -- "powtórzone" --> J2["Wpis w dzienniku, bez skutku"]
     J -- "tak" --> K{"Blokada nadal trwa?"}
     K -- "tak" --> M["Realizacja: pozwolenia własne →<br/>pozwolenia dzieci → rezerwacja"]
     K -- "nie" --> L{"Termin i limit nadal wolne?"}
@@ -82,10 +93,17 @@ flowchart TD
 | Odmowa operatora na trzymanym terminie | `BookingOccupancy::refusal()` → `SaleUnavailabilityReason::HeldByOnlineOrder` | 074 R53, R124 |
 | Realizacja | `OrderFulfilment::fulfil()` → `OrderItemFulfiller` z rejestru `OrderItemFulfillers` | ADR-036 R1, 074 R117–R120 |
 | Pasek w kalendarzu operatora | `ReservationCalendar::holds()` → `ReservationCalendarHold` | 074 R52 |
-| Lista zamówień admina | `OrderResource`, `OrderPolicy` | 074 R56, R123 |
+| Lista i szczegóły zamówień admina (płatności, dziennik zdarzeń) | `OrderResource`, `ViewOrder`, `OrderPolicy` | 074 R56, R123, 075 |
+| Czy w środowisku działają płatności, tryb demonstracyjny | `PaymentDrivers` (`PAYMENTS_DRIVER`), bramka startu `AppServiceProvider::assertPaymentDriverIsSafe()` | 075 R65 |
+| „Przejdź do płatności” | `OrderPaymentController::start()` → `PaymentCheckout::begin()` → `PaymentDriver::start()` | ADR-037, 075 |
+| Strona atrapy, „Zapłać” | `OrderPaymentController::demo()`, `demoPay()` → `FakePaymentDriver` | 075 R60–R62, R160 |
+| Powiadomienie operatora (opłacenie) | `PaymentNotifications::handle()` → `OrderFulfilment::fulfil()` → zdarzenie `OrderPaid` | ADR-037, 075 R61 |
+| Powrót wędkarza, stan zamówienia | `OrderPaymentController::status()`, `AnglerOrders::stage()` | 075 R163, 073 R104 |
+| Status płatności rezerwacji online bez zmiany ręcznej | `Reservation::manualPaymentProblem()` → `ReservationBooking::setPaymentStatus()` | 075 R64 |
 
-Realizatory pozycji (rezerwacja, pozwolenie) dostarczają zadania 076 i 077, płatność — zadanie 075; do tego czasu
-proces kończy się na zamówieniu z blokadą.
+Realizatory pozycji (rezerwacja, pozwolenie) i ekrany zakupu w portalu dostarczają zadania 076 i 077, maile
+i pełny ekran potwierdzenia — zadanie 078; do tego czasu opłacone zamówienie nie tworzy jeszcze rezerwacji ani
+pozwolenia. Odmowa płatności, porzucenie, ponowna płatność i zwroty dochodzą z prawdziwym operatorem.
 
 Konwencje: [`zakup-online.md`](../conventions/zakup-online.md), [`dostepnosc.md`](../conventions/dostepnosc.md) §6;
 historia w kanale `orders` ([`dziennik-zmian.md`](../conventions/dziennik-zmian.md) §6).

@@ -2,14 +2,18 @@
 
 Obowiązuje przy zmianach w `app/Models/Order.php`, `app/Models/OrderItem.php`, `app/Services/Orders/**`,
 `app/Services/Booking/StayHold.php`, `app/Services/Booking/BookingOccupancy.php`, `app/Services/Permits/PermitSalesCount.php`,
-`app/Models/Concerns/OccupiesForReservationOrOrder.php`, `app/Filament/Resources/OrderResource*`, `config/orders.php`
+`app/Models/Concerns/OccupiesForReservationOrOrder.php`, `app/Filament/Resources/OrderResource*`, `config/orders.php`,
+płatności (`app/Models/Payment.php`, `app/Models/PaymentEvent.php`, `app/Services/Payments/**`,
+`OrderPaymentController`, `config/payments.php`, `resources/views/portal/order/**`)
 oraz w każdym miejscu, które czyta zajętość stanowiska, stan usług albo limit sprzedaży pozwoleń.
 
 Zajętość i jedyna ścieżka zapisu rezerwacji — [`dostepnosc.md`](dostepnosc.md) §6. Sprzedaż pozwoleń —
 [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §2. Opis procesu — [`docs/processes/07-zakup-online.md`](../processes/07-zakup-online.md).
 
-Zadania źródłowe: 073 (makieta ścieżki zakupu), 074. Decyzje: [ADR-036](../adr/ADR-036-czasowa-blokada-zasobow-zamowienia.md)
-(blokada w tabelach zajętości, opcja A + R1), ADR-025 (sloty), ADR-026 (zamrożenie warunków).
+Zadania źródłowe: 073 (makieta ścieżki zakupu), 074, 075 (płatność). Decyzje:
+[ADR-036](../adr/ADR-036-zamowienie-blokada-i-realizacja.md) (blokada w tabelach zajętości, opcja A + R1),
+[ADR-037](../adr/ADR-037-kontrakt-operatora-platnosci.md) (kontrakt operatora płatności, opcja A), ADR-025 (sloty),
+ADR-026 (zamrożenie warunków).
 
 ---
 
@@ -32,9 +36,9 @@ Zadania źródłowe: 073 (makieta ścieżki zakupu), 074. Decyzje: [ADR-036](../
   sprzedaży — nie zamieniaj go na licznik.
 - ⚠️ **Zamówienia nie zapisuje się poza `App\Services\Orders`.** Stan i blokada zasobów zmieniają się razem; zapis
   z boku (zasób Filamenta, kontroler, test) zostawia blokadę bez zamówienia albo zamówienie bez blokady.
-- **Kiedy zakup online jest dostępny** — jedna reguła: `OnlineSale::availableIn()` (przełącznik środowiska
-  `config('orders.online_sale_enabled')`, łowisko opublikowane, z publiczną dostępnością i z firmą). Łowisko nie ma
-  własnego przełącznika sprzedaży online.
+- **Kiedy zakup online jest dostępny** — jedna reguła: `OnlineSale::availableIn()` (w środowisku działają płatności —
+  `PaymentDrivers::enabled()`, §6; łowisko opublikowane, z publiczną dostępnością i z firmą). Łowisko nie ma własnego
+  przełącznika sprzedaży online, a środowisko nie ma osobnego przełącznika „zakup online” — rozstrzyga sterownik płatności.
 
 ## 2. Tworzenie zamówienia i blokada
 
@@ -115,9 +119,59 @@ Zadania źródłowe: 073 (makieta ścieżki zakupu), 074. Decyzje: [ADR-036](../
   `view_any:order` i `view:order`; metody zapisu zwracają `false` bez pytania o uprawnienie
   ([`autoryzacja.md`](autoryzacja.md) §5). Po wdrożeniu nowe uprawnienia nadaje `admins:sync`. Lista pokazuje także
   zamówienia wygasłe, porzucone i nieudane, których wędkarz i łowisko nie widzą.
+  Szczegóły zamówienia (`ViewOrder`) — pozycje, płatności i dziennik zdarzeń płatności — bez akcji nagłówka.
 - **Dziennik zmian zamówień — kanał `orders`, wyłączony z czyszczenia** ([`dziennik-zmian.md`](dziennik-zmian.md) §6).
 
 ## 6. Płatność
 
-Sekcję uzupełnia zadanie 075 (atrapa płatności, obsługa wyniku). Do tego czasu warstwa zamówień nie wie nic
-o operatorze płatności: wejściem jest `OrderLifecycle::beginPayment()`, wyjściem — `OrderFulfilment::fulfil()`.
+- **Płatność (`Payment`) to jedna próba zapłaty za zamówienie u operatora** — relacja 1:N do zamówienia (ADR-037 A).
+  Stany (`PaymentState`): `started` → `paid` | `failed` | `abandoned`; wersja demonstracyjna przechodzi wyłącznie
+  `started` → `paid`. ⚠️ `PaymentState` to nie `PaymentStatus` — tamten opisuje status płatności REZERWACJI w panelu.
+- **Odbiorcą środków jest firma łowiska sprzedaży** (`payments.company_id` i nazwa z chwili płatności) — niezmiennik S1:
+  nic w kontrakcie nie zakłada, że pieniądze przechodzą przez rachunek Fisherya.
+- **Kontrakt operatora — `Payments\PaymentDriver`**, cztery operacje: `start()` (→ identyfikator u operatora i adres
+  przekierowania), `stateOnReturn()` (powrót klienta — tylko odczyt), `notification()` (sprawdza i normalizuje
+  powiadomienie), `status()` (odczyt u operatora). Sterownik TŁUMACZY i niczego nie zapisuje w bazie; nowy operator
+  to nowa klasa sterownika i wpis w `PaymentDrivers::DRIVERS` — bez zmian stanów zamówienia.
+- ⚠️ **Zamówienie opłaca WYŁĄCZNIE obsługa powiadomienia — `PaymentNotifications::handle()`**, ten sam kod dla atrapy
+  i dla operatora: blokada wiersza płatności wskazanej parą `(driver, provider_reference)` (indeks unikalny), zmiana
+  stanu tylko ze `started`, wpis w dzienniku, po zatwierdzeniu `OrderFulfilment::fulfil()`. **Powrót klienta niczego
+  nie zmienia** — strona stanu zamówienia czyta bazę. Nie dopisuj „oznacz jako opłacone” w kontrolerze powrotu,
+  w panelu ani w komendzie.
+- **Idempotencja:** powtórzone powiadomienie zostawia wpis w dzienniku (`applied = false`) i nie zmienia stanu;
+  realizacja jest wołana ponownie (jest idempotentna — domyka zamówienie po awarii między zapisem płatności
+  a realizacją). Powiadomienie o nieznanej płatności trafia do dziennika bez płatności; odrzucone przez sterownik
+  (`InvalidPaymentNotification`) nie zostawia śladu.
+- **Dziennik zdarzeń — `payment_events`**, tylko dopisywany: rozpoczęcie i każde powiadomienie z treścią w oryginale.
+  Logika czyta znormalizowane `reported_status`, nigdy `payload`.
+- **Rozpoczęcie płatności ma jedno wejście — `PaymentCheckout::begin(Order, ?array $documents)`**:
+  `OrderLifecycle::beginPayment()` (przedłużenie blokady, wersje dokumentów) → płatność `started` pod blokadą wiersza
+  zamówienia → `PaymentDriver::start()` POZA transakcją → zapis identyfikatora i adresu przekierowania. Powtórzone
+  wywołanie zwraca rozpoczętą płatność (klucz idempotencji `payments.idempotency_key`); ponownej płatności w wersji
+  demonstracyjnej nie ma. Trasa: `POST /pl/zamowienie/{numer}/platnosc` (`OrderPaymentController::start`).
+- **Skutki poza bazą po opłaceniu — zdarzenie `App\Events\OrderPaid`**, rozgłaszane raz, po zatwierdzeniu realizacji,
+  nigdy przy powtórzonym powiadomieniu i nigdy dla zamówienia nieudanego. Maile o zakupie podpinają się tutaj.
+- **Który sterownik działa — wyłącznie `PaymentDrivers`** (`config('payments.driver')`, zmienna `PAYMENTS_DRIVER`):
+  pusta wartość poza produkcją = tryb demonstracyjny (atrapa `fake`), pusta wartość przy `APP_ENV=production` =
+  płatności wyłączone (zakup online niedostępny). ⚠️ **Atrapa nigdy na produkcji — dwie warstwy naraz:** bramka startu
+  `AppServiceProvider::assertPaymentDriverIsSafe()` (jawne `fake` na produkcji i nieznana nazwa sterownika przerywają
+  start) oraz `PaymentDrivers::resolve()`, które atrapy na produkcji nie zwraca. Nie osłabiaj żadnej z nich.
+- **Atrapa (`FakePaymentDriver`)** — tylko „Zapłać”, bez odmowy i porzucenia. Strona atrapy
+  (`/pl/zamowienie/{numer}/platnosc-demo`) istnieje tylko w trybie demonstracyjnym (inaczej 404), dla zamówienia
+  czekającego na płatność z rozpoczętą płatnością; po terminie blokady pokazuje komunikat zamiast przycisku. „Zapłać”
+  (POST z CSRF) od razu, synchronicznie woła `PaymentNotifications::handle()`. ⚠️ **Publicznego adresu powiadomień
+  nie ma** — powstaje z prawdziwym operatorem, razem ze sprawdzaniem podpisu w sterowniku; niepodpisany adres
+  oznaczający zamówienie jako opłacone byłby luką.
+- **„Płatność symulowana” wynika ze sterownika** (`Payment::isSimulated()`), bez osobnej flagi. Znacznik jest DANĄ
+  w panelach (`Order::paymentSummary()`: sekcja „Zakup online” rezerwacji, kolumna „Zakup online” pozwoleń, lista
+  i szczegóły zamówień admina z dziennikiem zdarzeń). Oznaczenie TRYBU demonstracyjnego (`PaymentDrivers::isDemo()`)
+  pokazują wyłącznie strona atrapy i podsumowanie zakupu — bez paska w portalu i panelach, bez znacznika w koncie
+  wędkarza i w mailach.
+- **Strony zamówienia w portalu** ([`strona-publiczna.md`](strona-publiczna.md) §12): `auth`, `two_factor`, bez cache;
+  numer zamówienia z adresu szuka wyłącznie `AnglerOrders::find()` (zakres konta, cudze → 404). Etap dla wędkarza
+  liczy `AnglerOrders::stage()` — o wygaśnięciu rozstrzyga czas, nie stan.
+- **Status płatności rezerwacji z zakupu online ustawia płatność** — operator go nie zmienia
+  ([`rezerwacje.md`](rezerwacje.md) §1, `Reservation::manualPaymentProblem()`).
+- **`Payment` i `PaymentEvent` nie mają polityk ani zasobów Filamenta** — autoryzują się przez zamówienie
+  ([`autoryzacja.md`](autoryzacja.md) §5). Zapis wyłącznie przez `App\Services\Payments`, transakcje przez
+  `WriteTransaction::run()`.

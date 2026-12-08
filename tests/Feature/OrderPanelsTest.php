@@ -215,7 +215,8 @@ test('the admin sees the read-only list of orders with the items and the state',
     expect(OrderResource::canCreate())->toBeFalse()
         ->and(OrderResource::canEdit($order))->toBeFalse()
         ->and(OrderResource::canDelete($order))->toBeFalse()
-        ->and(array_keys(OrderResource::getPages()))->toBe(['index']);
+        // Szczegóły (płatności i dziennik zdarzeń, zadanie 075) też są tylko do odczytu.
+        ->and(array_keys(OrderResource::getPages()))->toBe(['index', 'view']);
 });
 
 test('orders are an admin-only resource: not in the owner panel and no policy path for the owner', function () {

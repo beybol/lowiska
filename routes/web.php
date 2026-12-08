@@ -8,6 +8,7 @@ use App\Http\Controllers\Portal\AccountPermitController;
 use App\Http\Controllers\Portal\AccountProfileController;
 use App\Http\Controllers\Portal\AccountReservationController;
 use App\Http\Controllers\Portal\FisheryRegistrationController;
+use App\Http\Controllers\Portal\OrderPaymentController;
 use App\Http\Controllers\Portal\PermitLinkController;
 use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\Portal\ReservationLinkController;
@@ -194,6 +195,36 @@ Route::middleware(SetPortalLocale::class)->group(function () {
                 ->name(PortalRoutes::accountRouteName($page, $locale).'.submit')
                 ->defaults('locale', $locale);
         }
+    }
+
+    // Płatność zamówienia (zadanie 075, R160) — PRZED regionem i stroną łowiska (ten sam kształt adresu). Wyłącznie
+    // zalogowane konto po 2FA; numer zamówienia szuka `AnglerOrders::find()` (cudze → 404). Stan zmienia tylko POST
+    // z CSRF; strona stanu (adres powrotu z płatności) jest tylko do odczytu. Publicznego adresu powiadomień
+    // operatora w wersji demonstracyjnej nie ma (R158).
+    foreach (PortalRoutes::LOCALES as $locale) {
+        $paths = array_map(fn (array $slugs): string => $locale.'/'.$slugs[$locale], PortalRoutes::ORDER_PAGES);
+
+        Route::middleware(['auth', 'two_factor', PortalRoutes::NO_STORE])
+            ->where(['order' => PortalRoutes::ORDER_NUMBER_PATTERN])
+            ->group(function () use ($locale, $paths): void {
+                Route::get($paths['status'], [OrderPaymentController::class, 'status'])
+                    ->name(PortalRoutes::orderRouteName('status', $locale))
+                    ->defaults('locale', $locale);
+                Route::get($paths['demo-payment'], [OrderPaymentController::class, 'demo'])
+                    ->name(PortalRoutes::orderRouteName('demo-payment', $locale))
+                    ->defaults('locale', $locale);
+            });
+
+        Route::middleware(['auth', 'two_factor', 'throttle:30,1'])
+            ->where(['order' => PortalRoutes::ORDER_NUMBER_PATTERN])
+            ->group(function () use ($locale, $paths): void {
+                Route::post($paths['payment'], [OrderPaymentController::class, 'start'])
+                    ->name(PortalRoutes::orderRouteName('payment', $locale))
+                    ->defaults('locale', $locale);
+                Route::post($paths['demo-payment'], [OrderPaymentController::class, 'demoPay'])
+                    ->name(PortalRoutes::orderRouteName('demo-payment', $locale).'.pay')
+                    ->defaults('locale', $locale);
+            });
     }
 
     Route::prefix('{locale}')
