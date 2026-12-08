@@ -72,9 +72,22 @@ i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
   może obejmować kilka łowisk — lista pokazuje pozwolenia, których zakres obejmuje łowisko, a adres edycji
   niesie `?fishery` (obowiązkowy w obu panelach; [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11). Operator dostaje **jedną** nawigację, bez
   rozróżnienia na „listy" i „konfigurację".
-  ⚠️ Kolejność w `getRecordSubNavigation()` jest jedyną definicją kolejności w interfejsie.
-  Idzie od tego, co operator ustawia najpierw i najrzadziej zmienia, do tego, co dokłada
-  w trakcie sezonu; blokady są ostatnie, bo są reakcją na zdarzenie, nie konfiguracją.
+  ⚠️ **Układ sub-nawigacji ma jedno źródło: `FisheryResource::recordSubNavigationGroups()`** (grupa → klasy stron,
+  zadanie 079) — kolejność i grupy w interfejsie. Grupę nadaje `getRecordSubNavigation()` na wygenerowanych pozycjach;
+  strony NIE dostają statycznego `$navigationGroup` (drugie źródło przypisania rozjechałoby się z listą). Układ, ten sam
+  w obu panelach:
+  - **„Dane łowiska"** bez grupy, na górze;
+  - **Obsługa** (`Operations`) — codzienna praca, dlatego na górze: Kalendarz · Rezerwacje · Pozwolenia wędkarzy ·
+    Do kontaktu · Wędkarze · Blokady i ograniczenia;
+  - **Oferta** (`Offer`) — co sprzedajesz: Stanowiska · Grupy stanowisk · Usługi dodatkowe · Pozwolenia długoterminowe;
+  - **Warunki sprzedaży** (`Sales terms`) — na jakich zasadach: Sprzedaż i sezony · Reguły sprzedaży · Cennik ·
+    Polityka zwrotu · Dokumenty.
+
+  Wewnątrz grup konfiguracyjnych kolejność zależności (każdy ekran korzysta z ustawionych wyżej). Nowy ekran łowiska
+  trafia do grupy według tego, czy operator z niego pracuje codziennie, opisuje nim ofertę, czy zasady sprzedaży —
+  nie „obok ekranu, z którym się wiąże". Nazwy pozycji nie zmieniamy przy przestawianiu (zadanie 079).
+  ⚠️ Przypisanie pozycji do grupy dla stron z uprawnieniami (Stanowiska, Usługi, Pozwolenia długoterminowe) widać
+  w teście tylko z kontem, które ma `view_any` tych zasobów — `FisherySubNavigationTest` daje je adminowi jawnie.
 - **Pozycja sub-nawigacji to `Start`, nie `Top`** — decyzja o skalowaniu, nie o guście.
   ⚠️ Zakładki u góry (`.fi-tabs`) to `display:flex; overflow-x:auto` **bez zawijania**,
   a Filament nie ma przełącznika, który by to zmienił; zawijanie wymagałoby własnego CSS-u
@@ -115,7 +128,10 @@ i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
   (`Gate::allows('create', Model::class)`, `Gate::allows('update', $record)`).
   ⚠️ Dotyczy to także akcji **odziedziczonych z delegowanego zasobu** — `recordActions()`
   z `PositionResource` niesie `EditAction`, więc strona musi je nadpisać.
-- **Licznik niesie plakietka pozycji sub-nawigacji.** ⚠️ `Page::getNavigationBadge()` nie
+- **Plakietka pozycji sub-nawigacji znaczy zawsze „wymaga działania"** — mają ją wyłącznie Rezerwacje (wygasające
+  potwierdzenia), Pozwolenia wędkarzy (czekające) i Do kontaktu. Zwykła liczba rekordów (stanowisk, usług, rodzajów
+  pozwoleń, aktywnych blokad) plakietki NIE dostaje: informacyjna liczba byłaby nie do odróżnienia od pilnej (zadanie 079).
+  ⚠️ `Page::getNavigationBadge()` nie
   dostaje żadnych parametrów, więc rekordu **nie da się** z niego odczytać inaczej niż
   z `request()->route()` — czego nie da się przetestować. Dlatego strony nadpisują
   `getNavigationItems(array $urlParameters)` i liczą plakietkę z `$urlParameters['record']`,

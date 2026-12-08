@@ -650,42 +650,66 @@ class FisheryResource extends Resource
      * Jedna nawigacja dla wszystkich ekranów jednego łowiska — listy i ustawienia
      * obok siebie, bez rozróżnienia widocznego dla operatora.
      *
-     * ⚠️ Kolejność jest tu jedyną definicją kolejności w interfejsie. Adresy składa się
-     * po KLASIE STRONY (`Page::getRouteName()`), więc przestawienie tej listy nie może
-     * już przekierować zapisu na cudzą sekcję — inaczej niż dawny parametr `?relation=N`.
+     * ⚠️ Ta lista jest JEDYNĄ definicją kolejności i grup w interfejsie (zadanie 079, R268): grupę
+     * nadaje się tutaj, na wygenerowanych pozycjach — strony NIE dostają statycznego `$navigationGroup`,
+     * bo drugie źródło przypisania rozjechałoby się z listą. Adresy składa się po KLASIE STRONY
+     * (`Page::getRouteName()`), więc przestawienie listy nie przekierowuje zapisu na cudzą sekcję.
+     *
+     * Układ: „Dane łowiska" bez grupy, potem Obsługa (codzienna praca — na górze, bo z niej operator
+     * korzysta najczęściej), Oferta (co sprzedajesz) i Warunki sprzedaży (na jakich zasadach). Wewnątrz
+     * grup konfiguracyjnych kolejność zależności: każdy ekran korzysta z ustawionych wyżej.
+     * Plakietka stoi wyłącznie na pozycjach „wymagających działania" (Rezerwacje, Pozwolenia wędkarzy,
+     * Do kontaktu) — liczba informacyjna przy innej pozycji byłaby nie do odróżnienia od pilnej.
      *
      * @return array<int, NavigationItem>
      */
     public static function getRecordSubNavigation(Page $page): array
     {
-        return $page->generateNavigationItems([
-            // Kolejność idzie od tego, co operator ustawia NAJPIERW i najrzadziej zmienia,
-            // do tego, co dokłada w trakcie sezonu. Blokady są ostatnie, bo są reakcją
-            // na zdarzenie, a nie częścią konfiguracji zakładanej na starcie.
-            ManageFishery::class,
-            ManageSaleSettings::class,
-            ManageSaleRules::class,
-            ManagePricing::class,
-            // Kalendarz stoi ZARAZ ZA konfiguracja: trzy ekrany ustawien, a po nich ich skutek.
-            ManageCalendar::class,
-            // Rezerwacje zaraz za kalendarzem — z kalendarza się je zakłada (zadania 041, 042).
-            ManageReservations::class,
-            // „Do kontaktu" — wspólna kolejka rezerwacji i pozwoleń wędkarzy (zadanie 062, R5).
-            ManageToContact::class,
-            // Wędkarze łowiska — podgląd relacji, zaraz za rezerwacjami, z których powstają (zadanie 048).
-            ManageAnglers::class,
-            // Pozwolenia wędkarzy sprzedane w łowisku — za wędkarzami, których dotyczą (zadanie 062).
-            ManagePermitPurchases::class,
-            // Polityka zwrotu za kalendarzem — niczego w nim nie zmienia (zadanie 021).
-            ManageRefundPolicy::class,
-            ManagePositions::class,
-            ManagePositionGroups::class,
-            ManageAdditionalServices::class,
-            ManageLongTermPermits::class,
-            ManageAvailabilityBlocks::class,
-            // Dokumenty na samym końcu — zmieniają się najrzadziej (zadanie 021).
-            ManageDocuments::class,
-        ]);
+        $items = [];
+
+        foreach (static::recordSubNavigationGroups() as $group => $pages) {
+            foreach ($page->generateNavigationItems($pages) as $item) {
+                $items[] = $group === '' ? $item : $item->group(__($group));
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * Grupy sub-nawigacji łowiska w kolejności wyświetlania: klucz tłumaczenia grupy (pusty = bez grupy)
+     * → klasy stron w kolejności wyświetlania. Ten sam układ w obu panelach.
+     *
+     * @return array<string, array<int, class-string<Page>>>
+     */
+    public static function recordSubNavigationGroups(): array
+    {
+        return [
+            '' => [
+                ManageFishery::class,
+            ],
+            'Operations' => [
+                ManageCalendar::class,
+                ManageReservations::class,
+                ManagePermitPurchases::class,
+                ManageToContact::class,
+                ManageAnglers::class,
+                ManageAvailabilityBlocks::class,
+            ],
+            'Offer' => [
+                ManagePositions::class,
+                ManagePositionGroups::class,
+                ManageAdditionalServices::class,
+                ManageLongTermPermits::class,
+            ],
+            'Sales terms' => [
+                ManageSaleSettings::class,
+                ManageSaleRules::class,
+                ManagePricing::class,
+                ManageRefundPolicy::class,
+                ManageDocuments::class,
+            ],
+        ];
     }
 
     /**

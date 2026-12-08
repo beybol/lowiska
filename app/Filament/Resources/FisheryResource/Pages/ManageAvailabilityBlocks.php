@@ -5,10 +5,8 @@ namespace App\Filament\Resources\FisheryResource\Pages;
 use App\Filament\Resources\AvailabilityBlockResource;
 use App\Filament\Resources\FisheryResource;
 use App\Models\AvailabilityBlock;
-use App\Models\Fishery;
 use App\Support\RowActions;
 use Filament\Actions\Action;
-use Filament\Navigation\NavigationItem;
 use Filament\Resources\Pages\ManageRelatedRecords;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,40 +42,6 @@ class ManageAvailabilityBlocks extends ManageRelatedRecords
     public function getBreadcrumb(): string
     {
         return __('Availability blocks');
-    }
-
-    /**
-     * Plakietka liczy wpisy obowiązujące DZIŚ albo w przyszłości — te już
-     * zakończone są historią i nie mają alarmować.
-     *
-     * ⚠️ Plakietka liczy się z rekordu PRZEKAZANEGO przez sub-nawigację, nie z trasy.
-     * `Page::getNavigationBadge()` nie dostaje żadnych parametrów, więc rekord trzeba
-     * przechwycić tutaj — inaczej jedynym źródłem byłby `request()->route()`, czego
-     * nie da się ani przetestować, ani wywołać poza żądaniem.
-     *
-     * @param  array<string, mixed>  $urlParameters
-     * @return array<int, NavigationItem>
-     */
-    public static function getNavigationItems(array $urlParameters = []): array
-    {
-        $items = parent::getNavigationItems($urlParameters);
-        $fishery = $urlParameters['record'] ?? null;
-
-        if ($fishery instanceof Fishery) {
-            foreach ($items as $item) {
-                $item->badge(static::badgeFor($fishery));
-            }
-        }
-
-        return $items;
-    }
-
-    public static function badgeFor(Fishery $fishery): ?string
-    {
-        $count = $fishery->availabilityBlocks()->notEndedBefore(now())->count();
-
-        // Pusta sekcja nie dostaje plakietki — „0" niesie tyle samo co jej brak.
-        return $count > 0 ? (string) $count : null;
     }
 
     public function table(Table $table): Table

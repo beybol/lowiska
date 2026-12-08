@@ -1945,5 +1945,7 @@
     ":position is yours": ":position jest Twoje",
     "Paid :amount.": "Opłacone :amount.",
     "We sent the confirmation to :email.": "Potwierdzenie wysłaliśmy na :email.",
-    "Your choice stays held for you.": "Twój wybór pozostaje dla Ciebie zablokowany."
+    "Your choice stays held for you.": "Twój wybór pozostaje dla Ciebie zablokowany.",
+    "Operations": "Obsługa",
+    "Sales terms": "Warunki sprzedaży"
 }

@@ -141,7 +141,7 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 
 ## 5. Ekrany operatora
 
-- **„Pozwolenia wędkarzy" (`ManagePermitPurchases`) w sub-nawigacji zaraz za „Wędkarzami"** — lista pozwoleń sprzedanych
+- **„Pozwolenia wędkarzy" (`ManagePermitPurchases`) w grupie „Obsługa" sub-nawigacji zaraz za „Rezerwacjami"** — lista pozwoleń sprzedanych
   w łowisku (numer, rodzaj z sezonem, posiadacz albo dziecko z opiekunem, status z „Do kontaktu", kwota, łowisko sprzedaży
   z liczbą łowisk zakresu), filtry statusu, rodzaju i „Źródło”. Tabela deleguje do `PermitPurchaseResource::table()`.
   Sprzedaż online (078 R71): pod statusem znacznik „🛒 online” z numerem zamówienia (`statusDescription()`).

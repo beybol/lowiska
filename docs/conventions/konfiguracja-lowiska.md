@@ -113,7 +113,7 @@ Tutaj zostaje wyłącznie to, co dotyczy ekranów panelu:
 - **Stanowisko ma STAN WŁASNY (`status`: `available` / `withdrawn`), nie przełącznik.** To decyzja
   operatora, czy miejsce jest w sprzedaży.
   ⚠️ **Nie mylić z dostępnością w terminie** — ta zależy od czasu, składa ją zadanie 016 z blokad
-  i okresów sprzedaży, i celowo NIE odzwierciedla jej ani plakietka zakładki, ani zakres
+  i okresów sprzedaży, i celowo NIE odzwierciedla jej zakres
   `Position::available()`. W `positions` nie ma żadnej kolumny dat ani przyczyn.
 - **Etykieta stanowiska jest unikalna w obrębie łowiska**, a indeks obejmuje także wiersze usunięte
   miękko — etykieta wycofanego stanowiska **nie wraca do obiegu**. To cel, nie efekt uboczny:
@@ -189,8 +189,8 @@ Sub-nawigacja łowiska niesie dziś dwa rodzaje ekranów i warto je odróżniać
 - **strony ustawień** — formularze zapisujące konfigurację (`ManageSaleSettings`, `ManageSaleRules`,
   `ManagePricing`, …);
 - **ekran podglądowy** — warstwa **„Oferta"** `ManageCalendar` (`?layer=offer`), która **niczego nie
-  zapisuje** i pokazuje SKUTEK ustawień. Kalendarz stoi **za „Cennikiem"**: trzy ekrany konfiguracji,
-  a zaraz po nich to, co z nich wynika. Od zadania 042 ten sam ekran ma drugą, domyślną warstwę
+  zapisuje** i pokazuje SKUTEK ustawień. Kalendarz stoi na początku grupy „Obsługa", a ekrany, których skutek pokazuje,
+  w grupie „Warunki sprzedaży" (układ grup — `panel-wlasciciela.md` §2). Od zadania 042 ten sam ekran ma drugą, domyślną warstwę
   **„Rezerwacje"** — operacyjną ([`rezerwacje.md`](rezerwacje.md) §2); reguły tej sekcji dotyczą warstwy
   „Oferta".
 
@@ -242,7 +242,7 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
 ### Dokumenty — regulamin, polityka prywatności i inne
 
 - **Jedna strona „Dokumenty"** (`ManageDocuments`, `ManageRelatedRecords` po relacji `documents`)
-  z **zakładką na rodzaj** — rodzaje działają identycznie. Stoi **na samym końcu** sub-nawigacji.
+  z **zakładką na rodzaj** — rodzaje działają identycznie. Stoi na końcu grupy „Warunki sprzedaży" (i całej sub-nawigacji).
   Trzeci rodzaj, **„Inne"** (`DocumentType::Other`, zadanie 034), to dokument o własnym tytule
   wersji („Zasady biwakowania") i podlega tej samej mechanice: **najwyżej jedna wersja obowiązująca
   na rodzaj** — kilka dokumentów jednego rodzaju naraz wymagałoby tożsamości dokumentu niezależnej
@@ -282,8 +282,7 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
 
 ### Polityka zwrotu
 
-- **Ekran „Polityka zwrotu"** (`ManageRefundPolicy`, strona ustawień) stoi **za „Kalendarzem",
-  „Rezerwacjami" i „Wędkarzami"** — niczego w nich nie zmienia. Repeater na kolumnie JSON `fisheries.refund_policy`; zapis
+- **Ekran „Polityka zwrotu"** (`ManageRefundPolicy`, strona ustawień) stoi w grupie „Warunki sprzedaży" **za „Cennikiem"**. Repeater na kolumnie JSON `fisheries.refund_policy`; zapis
   normalizuje progi do liczb całkowitych od najdalszego, a brak progów zapisuje jako `null`.
 - ⚠️ **Brak progów = „polityka nieustawiona"**, pokazana wprost — nie 0% ani 100%.
 - **„0% zawsze" to ostrzeżenie, nie blokada** (D2). Warunek i brzmienie są **robocze** i czekają na
@@ -374,7 +373,7 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   `LongTermPermitScope::sync()` zachowuje wiersze łowisk usuniętych miękko — edycja pozwolenia ich nie odpina.
 - ⚠️ **Łowisko, które zmienia organizację, wypada z zakresu pozwoleń poprzedniej** (hak `updated` w `Fishery` →
   `LongTermPermitScope::detachFromForeignPermits()`, z wpisem w dzienniku pozwolenia; ADR-031, aktualizacja). Niezależnie
-  od tego lista sekcji łowiska i jej plakietka filtrują po `organization_id` łowiska — relacja nie przechodzi przez
+  od tego lista sekcji łowiska filtruje po `organization_id` łowiska — relacja nie przechodzi przez
   `forCurrentUser()`.
 - **Aktywność wyłącznie ręczna** — sezon w przeszłości niczego nie wyszarza. Kolejność list: `LongTermPermit::ordered()`
   (aktywne, początek sezonu malejąco, nazwa).

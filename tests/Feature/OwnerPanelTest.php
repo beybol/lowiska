@@ -8,7 +8,6 @@ use App\Filament\Resources\AdditionalServiceResource\Pages\CreateAdditionalServi
 use App\Filament\Resources\AdditionalServiceResource\Pages\EditAdditionalService;
 use App\Filament\Resources\AdditionalServiceResource\Pages\ListAdditionalServices;
 use App\Filament\Resources\FisheryResource\Pages\ManageAdditionalServices;
-use App\Filament\Resources\FisheryResource\Pages\ManageLongTermPermits;
 use App\Filament\Resources\FisheryResource\Pages\ManagePositions;
 use App\Filament\Resources\PositionResource;
 use App\Filament\Resources\PositionResource\Pages\CreatePosition;
@@ -301,73 +300,6 @@ test('Fishery edit page keeps the record sub-navigation.', function () {
         ->assertStatus(200)
         ->assertSee(__('Positions'))
         ->assertSee(__('Sale and seasons'));
-});
-
-test('Owner can see only active long term permits count on manage fishery page.', function () {
-    $owner = User::factory()->create();
-    OrganizationProvisioner::forOwner($owner);
-    $fishery = Fishery::factory()->forUser($owner)->create();
-    // Pozwolenia przez zakres (zadanie 057): także to na wiele łowisk liczy się w każdym z nich.
-    LongTermPermit::factory()->forFisheries([$fishery, Fishery::factory()->forUser($owner)->create()])
-        ->create(['is_active' => true]);
-    LongTermPermit::factory()->forFishery($fishery)
-        ->create(['is_active' => false]);
-
-    $this->actingAs($owner)
-        ->get("/owner/fisheries/{$fishery->id}/manage")
-        ->assertStatus(200);
-
-    // ⚠️ Licznik sprawdzamy u źródła, nie przez `assertSee('1')` na całej stronie —
-    // jedynka trafia się w losowym miejscu HTML-a i taka asercja przechodziła
-    // nawet wtedy, gdy plakietki w ogóle nie było (zadanie 012).
-    expect(ManageLongTermPermits::badgeFor($fishery))
-        ->toBe('1');
-});
-
-test('Owner can see only active additional services count on manage fishery page.', function () {
-    $owner = User::factory()->create();
-    OrganizationProvisioner::forOwner($owner);
-    $fishery = Fishery::factory()->forUser($owner)->create();
-    AdditionalService::factory()
-        ->create([
-            'is_active' => true,
-            'fishery_id' => $fishery->id,
-        ]);
-    AdditionalService::factory()
-        ->create([
-            'is_active' => false,
-            'fishery_id' => $fishery->id,
-        ]);
-
-    $this->actingAs($owner)
-        ->get("/owner/fisheries/{$fishery->id}/manage")
-        ->assertStatus(200);
-
-    expect(ManageAdditionalServices::badgeFor($fishery))
-        ->toBe('1');
-});
-
-test('Owner can see only active positions count on manage fishery page.', function () {
-    $owner = User::factory()->create();
-    OrganizationProvisioner::forOwner($owner);
-    $fishery = Fishery::factory()->forUser($owner)->create();
-    Position::factory()
-        ->create([
-            'status' => PositionStatus::Available,
-            'fishery_id' => $fishery->id,
-        ]);
-    Position::factory()
-        ->create([
-            'status' => PositionStatus::Withdrawn,
-            'fishery_id' => $fishery->id,
-        ]);
-
-    $this->actingAs($owner)
-        ->get("/owner/fisheries/{$fishery->id}/manage")
-        ->assertStatus(200);
-
-    expect(ManagePositions::badgeFor($fishery))
-        ->toBe('1');
 });
 
 test('Owner can not view position create page for fishery he does not own.', function () {

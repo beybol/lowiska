@@ -73,15 +73,14 @@ function previewHtml(Testable $page, FisheryAngler $angler): string
     return (new ReflectionMethod($component, 'getMountedActionSchema'))->invoke($component)->toHtml();
 }
 
-test('the page sits right after reservations and their to-contact list in both panels and is closed to foreign owners', function () {
+test('the page sits right after to-contact in the operations group in both panels and is closed to foreign owners', function () {
     [$fishery, , $owner] = ReservationFixtures::bookableFishery();
     $this->actingAs($owner);
     $page = Livewire::test(ManageCalendar::class, ['record' => $fishery->getKey()])->instance();
     $labels = collect(FisheryResource::getRecordSubNavigation($page))->map(fn ($item) => $item->getLabel())->values()->all();
 
-    // Między nimi „Do kontaktu" — wspólna kolejka rezerwacji i pozwoleń (zadanie 062).
-    expect(array_search(__('Fishery anglers'), $labels, true))->toBe(array_search(__('Reservations'), $labels, true) + 2)
-        ->and(array_search(__('To contact'), $labels, true))->toBe(array_search(__('Reservations'), $labels, true) + 1);
+    // Pełny układ grup sprawdza `FisherySubNavigationTest` (zadanie 079).
+    expect(array_search(__('Fishery anglers'), $labels, true))->toBe(array_search(__('To contact'), $labels, true) + 1);
 
     $this->get(route(ManageAnglers::getRouteName(), ['record' => $fishery]))->assertOk();
 

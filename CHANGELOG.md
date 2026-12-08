@@ -15,6 +15,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
+## [0.0.4] - 2026-12-08
+
 ### Dodane
 - Rezerwacja przez wędkarza (wersja demonstracyjna): w kalendarzu na stronie łowiska przy cenie terminu pojawił się
   przycisk „Rezerwuj”. Prowadził do strony, na której wędkarz ustawiał liczbę dób, liczbę osób i usługi dodatkowe
@@ -117,6 +119,12 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   filtr „Źródło” i koszyk na pasku rezerwacji w kalendarzu.
 
 ### Zmienione
+- Menu łowiska w panelu właściciela i administratora zostało uporządkowane w grupy: pod „Danymi łowiska” stała
+  najpierw „Obsługa” (Kalendarz, Rezerwacje, Pozwolenia wędkarzy, Do kontaktu, Wędkarze, Blokady i ograniczenia), potem
+  „Oferta” (Stanowiska, Grupy stanowisk, Usługi dodatkowe, Pozwolenia długoterminowe) i „Warunki sprzedaży” (Sprzedaż
+  i sezony, Reguły sprzedaży, Cennik, Polityka zwrotu, Dokumenty).
+- Liczby przy pozycjach menu łowiska zostały tylko tam, gdzie coś czekało na reakcję (Rezerwacje, Pozwolenia wędkarzy,
+  Do kontaktu); zniknęły liczniki stanowisk, grup, usług, rodzajów pozwoleń i blokad.
 - Rezerwacji i pozwolenia opłaconych online łowisko nie mogło anulować ani zwrócić, a w rezerwacji online mogło zmienić
   tylko notatkę wewnętrzną — bez zmiany terminu, stanowiska, obsady i usług; panel wyjaśniał dlaczego. Na ekranie
   decyzji o kolizji ze zmianą konfiguracji taka rezerwacja zostawała jako wyjątek.

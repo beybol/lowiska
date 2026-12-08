@@ -519,14 +519,15 @@ test('a foreign row key on the to-contact page changes nothing', function () {
     expect($foreign->fresh()->needsContact())->toBeTrue();
 });
 
-test('the sub-navigation shows to-contact after reservations and angler permits after anglers', function () {
+test('the sub-navigation shows angler permits after reservations and to-contact after angler permits', function () {
     [$fishery, , $owner] = permitShop();
     $this->actingAs($owner);
     $page = Livewire::test(ManageCalendar::class, ['record' => $fishery->getKey()])->instance();
     $labels = collect(FisheryResource::getRecordSubNavigation($page))->map(fn ($item) => $item->getLabel())->values()->all();
 
-    expect(array_search(__('To contact'), $labels, true))->toBe(array_search(__('Reservations'), $labels, true) + 1)
-        ->and(array_search(__('Angler permits'), $labels, true))->toBe(array_search(__('Fishery anglers'), $labels, true) + 1);
+    // Pełny układ grup sprawdza `FisherySubNavigationTest` (zadanie 079).
+    expect(array_search(__('Angler permits'), $labels, true))->toBe(array_search(__('Reservations'), $labels, true) + 1)
+        ->and(array_search(__('To contact'), $labels, true))->toBe(array_search(__('Angler permits'), $labels, true) + 1);
 });
 
 test('the angler card lists the permits and the permit types show sold / limit', function () {

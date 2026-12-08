@@ -19,6 +19,19 @@ i chce wiedzieć, od czego zacząć i gdzie czego szukać.
 Każda zakładka odpowiada za jedną rzecz i można do niej wracać w dowolnym momencie — ustawienia
 zapisują się osobno i nie trzeba wypełniać wszystkiego za jednym razem.
 
+**Układ menu łowiska.** Na górze jest **Dane łowiska**, a pod nim trzy grupy z nagłówkami — ten sam układ widzi
+administrator:
+
+- **Obsługa** — codzienna praca: Kalendarz, Rezerwacje, Pozwolenia wędkarzy, Do kontaktu, Wędkarze, Blokady
+  i ograniczenia;
+- **Oferta** — co sprzedajesz: Stanowiska, Grupy stanowisk, Usługi dodatkowe, Pozwolenia długoterminowe;
+- **Warunki sprzedaży** — na jakich zasadach: Sprzedaż i sezony, Reguły sprzedaży, Cennik, Polityka zwrotu, Dokumenty.
+
+**Liczba przy pozycji menu** oznacza sprawy, które czekają na Twoją reakcję: przy **Rezerwacjach** — rezerwacje,
+którym w ciągu 24 godzin mija termin potwierdzenia; przy **Pozwoleniach wędkarzy** — pozwolenia czekające na
+potwierdzenie; przy **Do kontaktu** — rezerwacje i pozwolenia, w których trzeba skontaktować się z wędkarzem. Pozostałe pozycje liczby nie mają.
+Rozdziały tej instrukcji idą w kolejności pierwszej konfiguracji (rozdział 2), nie w kolejności menu.
+
 **Logowanie.** Do panelu logujesz się adresem e-mail i hasłem albo przez Google. Jeśli masz konto
 założone hasłem, możesz wejść na nie także przez Google — wystarczy, że to ten sam adres, a Google
 go potwierdza; hasło dalej działa. Po każdym logowaniu dostajesz na adres konta kod weryfikacyjny.
@@ -39,7 +52,23 @@ cenę i politykę zwrotu z chwili rezerwacji, Twój aktualny telefon i e-mail �
 zgody marketingowe Fisherya, powiadomienia SMS, połączone łowiska). Wędkarz **nie widzi** Twoich notatek ani
 informacji, kto utworzył rezerwację. Z konta może **potwierdzić** rezerwację czekającą na potwierdzenie i
 **zrezygnować** przed rozpoczęciem pobytu — z takim samym skutkiem jak z maila. Zmiana telefonu w profilu wędkarza
-nie zmienia numeru, który podał Twojemu łowisku.
+nie zmienia numeru, który podał Twojemu łowisku. Zmiana albo ustawienie hasła w portalu wylogowuje wędkarza na
+pozostałych urządzeniach i wysyła mu maila z informacją o zmianie.
+
+W „Moim koncie” wędkarz ma też:
+
+- **propozycje połączenia** — nad listą rezerwacji widzi łowiska, które wpisały go na adres jego konta, z samą nazwą
+  łowiska i liczbą rezerwacji i pozwoleń (bez szczegółów). Może kliknąć **„Przekaż dane do łowiska”** — połączy wtedy
+  konto bez maila z linkiem — albo **„To nie moje”**. Wtedy Ty dostajesz maila (na adres z sekcji „Kontakt” łowiska),
+  a wędkarz trafia do „Do kontaktu”. Propozycje widzi tylko konto z potwierdzonym adresem e-mail;
+- zakładkę **„Pozwolenia”** — jego pozwolenia z połączonych łowisk, z limitami, pozwoleniami dzieci i historią.
+  Pozwolenie czekające na potwierdzenie może tu potwierdzić albo kliknąć „To nie ja”. Zrezygnować może przed początkiem
+  ważności, ale **nie wtedy, gdy na pozwoleniu są aktywne rezerwacje** (ta sama zasada obowiązuje w linku z maila);
+- zakładkę **„Dane dodatkowe”** — numer karty wędkarskiej i zdjęcie, jeśli któreś łowisko ich wymaga (patrz
+  [Dane łowiska](#3-dane-łowiska)), z listą łowisk, którym je udostępnia. Pola udostępnionego łowisku nie może usunąć.
+
+Konto założone przez dostawcę logowania, który nie potwierdza adresu e-mail (inaczej niż Google), musi potwierdzić adres
+linkiem z maila, zanim będzie mogło kupować online albo łączyć się z łowiskami.
 
 **Rejestracja łowiska.** Konto łowiska zakładasz na stronie „Załóż konto łowiska”. Prowadzi do niej przycisk
 na stronie **„Dla łowisk”** (odnośnik w stopce portalu). Przycisk „Załóż konto” w nagłówku portalu zakłada konto
@@ -56,28 +85,30 @@ pojawiają się, gdy Fisherya ma obowiązującą wersję dokumentu.
 
 ## 2. Kolejność wprowadzania danych
 
-Najwygodniej iść po kolei; każdy krok korzysta z tego, co ustawiłeś wcześniej.
+Najwygodniej iść po kolei; każdy krok korzysta z tego, co ustawiłeś wcześniej. To kolejność **pierwszej
+konfiguracji**, nie kolejność menu — w nawiasie grupa menu, w której znajdziesz zakładkę.
 
-1. [Dane łowiska](#3-dane-łowiska) — sprawdź i uzupełnij podstawowe informacje o obiekcie.
-2. [Sprzedaż i sezony](#4-sprzedaż-i-sezony) — powiedz systemowi, czym handlujesz i kiedy.
-3. [Reguły sprzedaży](#5-reguły-sprzedaży) — powiedz, jaki pobyt wolno kupić.
-4. [Cennik](#6-cennik) — powiedz, ile to kosztuje.
-5. [Kalendarz](#7-kalendarz) — **sprawdź, co z tego wyszło.** Warstwa „Oferta" pokazuje skutek
+1. [Dane łowiska](#3-dane-łowiska) (na górze menu) — sprawdź i uzupełnij podstawowe informacje o obiekcie.
+2. [Sprzedaż i sezony](#4-sprzedaż-i-sezony) (Warunki sprzedaży) — powiedz systemowi, czym handlujesz i kiedy.
+3. [Reguły sprzedaży](#5-reguły-sprzedaży) (Warunki sprzedaży) — powiedz, jaki pobyt wolno kupić.
+4. [Cennik](#6-cennik) (Warunki sprzedaży) — powiedz, ile to kosztuje.
+5. [Kalendarz](#7-kalendarz) (Obsługa) — **sprawdź, co z tego wyszło.** Warstwa „Oferta" pokazuje skutek
    wszystkiego, co ustawiłeś wyżej; warstwa „Rezerwacje" jest Twoim codziennym ekranem pracy.
-6. [Polityka zwrotu](#8-polityka-zwrotu) — ustal, ile wędkarz odzyska, gdy odwoła pobyt.
-7. [Stanowiska](#9-stanowiska) — wprowadź miejsca, które sprzedajesz.
-8. [Grupy stanowisk](#10-grupy-stanowisk) — pogrupuj stanowiska, jeśli to ułatwi Ci pracę.
-9. [Usługi dodatkowe](#11-usługi-dodatkowe) — dodaj to, co wędkarz może dokupić.
-10. [Pozwolenia długoterminowe](#12-pozwolenia-długoterminowe) — opisz rodzaje sezonówek, jeśli je sprzedajesz,
-    i zdecyduj, które stanowiska i usługi są tylko dla ich posiadaczy.
-11. [Blokady i ograniczenia](#13-blokady-i-ograniczenia) — wracaj tutaj, ilekroć coś wypada z użytku.
-12. [Dokumenty](#14-dokumenty) — wprowadź regulamin i politykę prywatności łowiska.
-13. [Publikacja w portalu](#publikacja-w-portalu) — pokaż łowisko wędkarzom, kiedy uznasz, że jest gotowe.
+6. [Polityka zwrotu](#8-polityka-zwrotu) (Warunki sprzedaży) — ustal, ile wędkarz odzyska, gdy odwoła pobyt.
+7. [Stanowiska](#9-stanowiska) (Oferta) — wprowadź miejsca, które sprzedajesz.
+8. [Grupy stanowisk](#10-grupy-stanowisk) (Oferta) — pogrupuj stanowiska, jeśli to ułatwi Ci pracę.
+9. [Usługi dodatkowe](#11-usługi-dodatkowe) (Oferta) — dodaj to, co wędkarz może dokupić.
+10. [Pozwolenia długoterminowe](#12-pozwolenia-długoterminowe) (Oferta) — opisz rodzaje sezonówek, jeśli je
+    sprzedajesz, i zdecyduj, które stanowiska i usługi są tylko dla ich posiadaczy.
+11. [Blokady i ograniczenia](#13-blokady-i-ograniczenia) (Obsługa) — wracaj tutaj, ilekroć coś wypada z użytku.
+12. [Dokumenty](#14-dokumenty) (Warunki sprzedaży) — wprowadź regulamin i politykę prywatności łowiska.
+13. [Publikacja w portalu](#publikacja-w-portalu) (przycisk na stronie Dane łowiska) — pokaż łowisko wędkarzom,
+    kiedy uznasz, że jest gotowe.
 
-Od tej chwili codzienna praca to [Rezerwacje](#15-rezerwacje) — przyjmowanie, potwierdzanie i anulowanie
-pobytów — prowadzone głównie z [Kalendarza](#7-kalendarz), oraz wpisywanie sprzedanych sezonówek na zakładce
-[Pozwolenia wędkarzy](#pozwolenia-wędkarzy). Sprawy, w których system nie dotarł do wędkarza, zbiera zakładka
-[Do kontaktu](#do-kontaktu).
+Od tej chwili codzienna praca toczy się w grupie **Obsługa**: [Rezerwacje](#15-rezerwacje) — przyjmowanie,
+potwierdzanie i anulowanie pobytów — prowadzone głównie z [Kalendarza](#7-kalendarz), wpisywanie sprzedanych
+sezonówek na zakładce [Pozwolenia wędkarzy](#pozwolenia-wędkarzy) i sprawy, w których system nie dotarł do
+wędkarza, zebrane na zakładce [Do kontaktu](#do-kontaktu).
 
 Usługi dodatkowe o zasięgu „wybrane stanowiska" przypina się do konkretnych stanowisk — na formularzu stanowiska
 albo działaniem „Przypnij usługę" na liście stanowisk. Wymóg pozwolenia ustawia się na formularzu stanowiska albo
@@ -106,6 +137,12 @@ wybierał łowisko. Każde możesz zostawić jako **„nie podano"** — to co i
 pole nie ogłasza, że karta jest niewymagana albo że można zabrać rybę. Pamiętaj, żeby te ustawienia
 zgadzały się z treścią Twojego regulaminu — system tego nie sprawdza. Szczegółowe zasady (wymagany
 sprzęt, limit zanęty, zdjęcia) opisujesz w samym regulaminie.
+
+**Wymagania dla wędkarzy** (sekcja pod „Zanim przyjedziesz”) — dane, które wędkarz musi mieć w koncie i udostępnić
+Twojemu łowisku, żeby kupić online rezerwację albo pozwolenie: **numer karty wędkarskiej** i **zdjęcie wędkarza**.
+Włączenie numeru karty ustawia też „Karta wędkarska: wymagana”. Udostępnione dane widzisz w podglądzie wędkarza
+(zakładka „Wędkarze”) i przy jego pozwoleniu. Wyłączenie wymagania niczego nie zabiera wędkarzom, którzy już dane
+udostępnili; nowe wymaganie obowiązuje od następnego zakupu. System nie sprawdza poprawności numeru karty.
 
 **Kontakt i adresy w sieci** — telefon, e-mail i godziny kontaktu **tego łowiska** (nie firmy: jedna
 firma może prowadzić kilka łowisk z różnymi numerami) oraz adres strony WWW i strony na Facebooku.
@@ -303,6 +340,13 @@ jeśli leży w środku pakietu sprzedawanego w całości.
 ostatniej zablokowanej dobie — tylko szary, kreskowany, z powodem. Kliknięcie w pasek pokazuje powód
 i okres oraz przyciski „Edytuj blokadę" i „Usuń blokadę…".
 
+**Zakup online w toku** to żółty, kreskowany pasek „Zakup online w toku · do gg:mm”: wędkarz jest właśnie na
+podsumowaniu zamówienia albo płaci, a system trzyma dla niego te doby. Kliknięcie pokazuje numer zamówienia i godzinę
+końca blokady, bez danych wędkarza. Takiej blokady **nie zwolnisz ani nie nadpiszesz** — rezerwacja na te doby
+dostanie odmowę „zablokowane przez zakup online” z godziną końca. Blokada trwa 15 minut; rozpoczęta płatność przedłuża
+ją najwyżej o kolejne 15. Gdy wędkarz zapłaci, pasek zmienia się w zwykłą rezerwację z ikoną 🛒; gdy nie — znika.
+W portalu inni wędkarze widzą te doby po prostu jako zajęte.
+
 **Zaznaczanie pobytu:**
 
 - pierwsze kliknięcie w wolny dzień wskazuje **dzień przyjazdu** — to już pobyt na jedną dobę;
@@ -498,8 +542,9 @@ pozwolenia (patrz [Stanowiska](#9-stanowiska) i [Usługi dodatkowe](#11-usługi-
 
 ### Pozwolenia wędkarzy
 
-Zakładka **Pozwolenia wędkarzy** w menu łowiska to lista pozwoleń **sprzedanych** konkretnym osobom. Na razie
-wpisujesz tu pozwolenia sprzedane poza systemem (zakup przez wędkarza w portalu przyjdzie później).
+Zakładka **Pozwolenia wędkarzy** (grupa „Obsługa” w menu łowiska) to lista pozwoleń **sprzedanych** konkretnym osobom: tych, które
+wpisujesz sam (sprzedane poza systemem), i tych, które wędkarz kupił online w portalu (patrz
+[Sprzedaż online](#sprzedaż-online)).
 
 - **Dodaj pozwolenie** — wybierasz rodzaj, wędkarza (istniejącego albo nowego), przy pozwoleniu dla dziecka jego imię
   i nazwisko, a opcjonalnie numer z papierowego pozwolenia i cenę uzgodnioną z powodem. Bez numeru system nada go
@@ -508,7 +553,14 @@ wpisujesz tu pozwolenia sprzedane poza systemem (zakup przez wędkarza w portalu
 - **Mail do wędkarza.** Wędkarz z adresem e-mail dostaje wiadomość: prośbę o potwierdzenie (gdy łowisko wymaga
   potwierdzeń) albo samo powiadomienie. W mailu ma też link **„Zrezygnuj / to nie ja"** — zrezygnować może tylko
   przed początkiem ważności pozwolenia. Jedno kliknięcie „Potwierdź" potwierdza naraz jego oczekujące rezerwacje
-  i pozwolenia w Twoim łowisku.
+  i pozwolenia w Twoim łowisku. ⚠️ Z pozwolenia, na którym są aktywne rezerwacje, wędkarz **nie zrezygnuje** — ani
+  z maila, ani z konta; dostaje wyjaśnienie i prośbę o kontakt z łowiskiem.
+- **Numer karty i zdjęcie.** Jeśli łowisko wymaga numeru karty wędkarskiej, formularz podpowiada numer z konta wędkarza;
+  brak numeru nie blokuje wpisu. Przy pozwoleniu zapisuje się **kopia** numeru (i zdjęcia, jeśli wędkarz je udostępnił) —
+  akcja **„Dane posiadacza”** w wierszu ją pokazuje, a **„Popraw numer karty”** poprawia numer w kopii (z wpisem
+  w historii). Zmiana zdjęcia w koncie wędkarza nie zmienia kopii.
+- **Limit sprzedaży** w formularzu pokazuje „N sprzedanych + M w zakupie online” — pozwolenia w czyimś koszyku też
+  zajmują limit, dopóki trwa blokada.
 - **Potwierdź, Anuluj, Zwrot.** Pozwolenie możesz potwierdzić ręcznie. **Anuluj** używasz, gdy wędkarz nie zapłacił,
   a **Zwrot**, gdy wpłatę oddano (pieniądze oddajesz poza systemem). Anulować i zwrócić można tylko przed początkiem
   ważności; później pozwolenie jest tylko do odczytu.
@@ -588,8 +640,8 @@ weryfikację prawną; szablonu polityki prywatności jeszcze nie ma.
 ## 15. Rezerwacje
 
 Rezerwację zakładasz najczęściej z [Kalendarza](#7-kalendarz) (zaznaczenie → **Zarezerwuj…**) albo
-przyciskiem **Nowa rezerwacja**, który otwiera pełny formularz. Zakładka **Rezerwacje** w menu łowiska
-stoi zaraz za „Kalendarzem" i zbiera wszystkie pobyty w dwóch zakładkach: **Bieżące i nadchodzące**
+przyciskiem **Nowa rezerwacja**, który otwiera pełny formularz. Zakładka **Rezerwacje** (grupa „Obsługa” w menu
+łowiska) zbiera wszystkie pobyty w dwóch zakładkach: **Bieżące i nadchodzące**
 (domyślna) i **Wszystkie**. Plakietka przy pozycji menu liczy rezerwacje, którym termin potwierdzenia mija
 w ciągu 24 godzin. Rezerwacje do kontaktu są na osobnej zakładce [Do kontaktu](#do-kontaktu).
 
@@ -634,8 +686,8 @@ nowa rezerwacja jest **niepotwierdzona** do czasu, aż:
   e-mail — do tego nie potrzebuje konta; wędkarz z kontem połączonym z łowiskiem może też kliknąć **„Potwierdź”**
   w „Moich rezerwacjach” w portalu (w historii widzisz wtedy „Konto wędkarza” jako źródło potwierdzenia);
 - Ty klikniesz **Potwierdź** (na przykład po rozmowie telefonicznej);
-- oznaczysz ją jako opłaconą — **opłacona rezerwacja jest zawsze potwierdzona**, tak samo będzie przy
-  płatności wędkarza online.
+- oznaczysz ją jako opłaconą — **opłacona rezerwacja jest zawsze potwierdzona**, tak samo jak rezerwacja
+  opłacona przez wędkarza online.
 
 Niepotwierdzona rezerwacja wygasa po upływie okna, najpóźniej w chwili rozpoczęcia pobytu, a wędkarz
 z adresem e-mail dostaje o tym maila.
@@ -657,14 +709,23 @@ rezerwacjach” w portalu) albo kliknąć **„To nie ja"** —
 rezerwacja zostaje, ale trafia do kontaktu, żebyś sprawdził adres. Ty nigdy nie zmieniasz danych konta
 wędkarza; zmieniasz tylko dane, które podałeś łowisku.
 
-**Wędkarze łowiska.** Zakładka **Wędkarze** w menu łowiska (za „Rezerwacjami" i „Do kontaktu") pokazuje wszystkich
+Wędkarz, który ma już konto na ten adres, może też połączyć się z łowiskiem **z poziomu swojego konta** (propozycja
+w „Moich rezerwacjach”, patrz [Wprowadzenie](#1-wprowadzenie)) — skutek jest taki sam jak po linku z maila, tylko
+numer telefonu, który wpisałeś, nie przechodzi do jego profilu. Jeśli kliknie **„To nie moje”**, dostajesz maila,
+jego aktywne rezerwacje i pozwolenia trafiają do „Do kontaktu”, a na zakładce „Wędkarze” ma stan **„Odrzucone przez
+właściciela adresu”** (osobna opcja filtra). Stan znika, gdy poprawisz adres e-mail albo wpiszesz mu kolejną
+rezerwację lub pozwolenie — wtedy wędkarz dostaje zwykłą prośbę o potwierdzenie.
+
+**Wędkarze łowiska.** Zakładka **Wędkarze** (grupa „Obsługa” w menu łowiska) pokazuje wszystkich
 wędkarzy, dla których założono rezerwację w Twoim łowisku: imię i nazwisko, e-mail i telefon, informację, czy to
 **wpisane ręcznie** (to, co podałeś łowisku), czy **potwierdzone konto**, liczbę aktywnych rezerwacji i najbliższy pobyt. Lista jest
 domyślnie posortowana od tych, którzy przyjadą najwcześniej. Szukasz po imieniu i nazwisku, e-mailu albo telefonie
 (dla wędkarza z kontem szukasz po danych z konta, bo te widzisz) i filtrujesz po stanie danych, po tym, czy ma
 nadchodzącą rezerwację, oraz po „Do kontaktu". Akcja **Podgląd** otwiera panel z danymi wędkarza i pełną historią
 jego rezerwacji w tym łowisku, także anulowanych i wygasłych; numer rezerwacji prowadzi do jej szczegółów.
-Podgląd pokazuje też pozwolenia wędkarza. Zakładka służy tylko do oglądania — danych wędkarza nie zmieniasz tutaj.
+Podgląd pokazuje też pozwolenia wędkarza oraz jego **dane dodatkowe** (numer karty, zdjęcie) — tylko te, których
+wymaga łowisko i które wędkarz udostępnił; pole wymagane, a nieudostępnione, ma napis „nie udostępniono”. Zakładka
+służy tylko do oglądania — danych wędkarza nie zmieniasz tutaj.
 
 Druga zakładka, **Z innych łowisk właściciela**, pokazuje wędkarzy Twoich pozostałych łowisk, których to łowisko
 jeszcze nie zna. Akcja **Dodaj do łowiska** dopisuje wędkarza z danymi kontaktowymi z listy; notatki i historia
@@ -678,9 +739,40 @@ pobytu, który już trwa, wymaga dodatkowego potwierdzenia, a akcja zbiorcza tak
 Anulacja i wygaśnięcie zwalniają termin, a rezerwacja zostaje w historii. Wędkarz z adresem dostaje
 maila.
 
+### Sprzedaż online
+
+Wędkarz z kontem w portalu może sam kupić **rezerwację stanowiska** (przycisk **„Rezerwuj”** w podpowiedzi z ceną
+w kalendarzu strony łowiska) i **pozwolenie** (zakładka **„Pozwolenia”** na stronie łowiska; w „Cenniku” jest do niej
+odsyłacz). W jednym zamówieniu jest najwyżej jedna rezerwacja i dowolne pozwolenia — własne i dzieci. Wędkarz bez
+pozwolenia może je kupić razem z rezerwacją i od razu dostaje cenę posiadacza. Zakup online działa w łowisku, które
+jest **opublikowane**, ma włączoną publiczną dostępność i przypisaną firmę; osobnego przełącznika nie ma. Rodzaj
+pozwolenia bez ceny nie jest sprzedawany online — wpisujesz go tylko sam.
+
+Jak to przebiega: wędkarz wybiera pobyt albo pozwolenie, loguje się, na **podsumowaniu** uzupełnia brakujące dane
+(telefon, dane wymagane przez łowisko), akceptuje Twoje dokumenty i płaci. Od wejścia na podsumowanie system trzyma
+dla niego doby i usługi (pasek „Zakup online w toku” w kalendarzu). Po opłaceniu:
+
+- rezerwacja i pozwolenie powstają od razu jako **potwierdzone i opłacone**, z ceną z chwili zamówienia;
+- wędkarz staje się wędkarzem Twojego łowiska z połączonym kontem; jeśli miałeś go już wpisanego na ten adres, system
+  łączy go z istniejącym wpisem (bez dublowania);
+- wędkarz dostaje jednego maila z całym zamówieniem, a Ty maila „opłacone zamówienie” na adres z sekcji „Kontakt”.
+
+**Jak rozpoznać sprzedaż online.** Na listach rezerwacji i pozwoleń stoi **„🛒 online · numer zamówienia”**, pasek
+w kalendarzu ma ikonę 🛒, a filtr **„Źródło”** (łowisko / admin / online) pokazuje tylko wybrane. Szczegóły rezerwacji
+mają sekcję **„Zakup online”** z numerem zamówienia i płatnością.
+
+⚠️ **Czego nie zrobisz z zakupem online (wersja demonstracyjna):** nie anulujesz go i nie zwrócisz pieniędzy — także
+pośrednio, anulując pozwolenie opiekuna, od którego zależy opłacone online pozwolenie dziecka. Nie zmienisz terminu,
+stanowiska, obsady ani usług — zamiast „Szybkiej edycji” jest **„Notatka wewnętrzna”**. Statusu płatności nie
+zmieniasz ręcznie (akcja zbiorcza takie rezerwacje pomija). Wędkarz też nie zrezygnuje sam — konto odsyła go do
+łowiska. Gdy blokujesz termin z rezerwacją online, na ekranie decyzji możesz ją tylko zostawić.
+
+W wersji demonstracyjnej płatność jest **symulowana**: na koszyku i stronie płatności widać oznaczenie trybu demo,
+a przycisk „Zapłać” od razu opłaca zamówienie. Pieniądze nie przechodzą.
+
 ### Do kontaktu
 
-Osobna zakładka **Do kontaktu** w menu łowiska (zaraz za „Rezerwacjami") zbiera **rezerwacje i pozwolenia**, przy
+Osobna zakładka **Do kontaktu** (grupa „Obsługa” w menu łowiska) zbiera **rezerwacje i pozwolenia**, przy
 których system nie mógł skontaktować się z wędkarzem za Ciebie: nie wyszedł mail (brak adresu, błąd wysyłki, limit
 wiadomości na adres) albo wędkarz kliknął „To nie ja" lub zrezygnował z pozwolenia. Kolumna „Typ" mówi, czego wpis
 dotyczy. Zadzwoń i kliknij **Oznacz jako załatwione**.
@@ -722,6 +814,13 @@ Kolumna „W portalu od" pokazuje, które łowiska są opublikowane. Administrat
 firmy; pojawi się ono w panelu właściciela tej firmy. Administrator może opublikować albo
 wycofać z portalu każde łowisko tymi samymi przyciskami co właściciel (strona „Dane łowiska"), z tą
 samą listą braków i tą samą blokadą bez województwa.
+
+**Zamówienia** (pozycja menu za „Łowiskami”) to lista wszystkich zakupów online w portalu, tylko do odczytu: numer
+zamówienia (np. `2027/K7Q2XM`), łowisko, stan (oczekuje na płatność, opłacone, wygasłe, porzucone, nieudane),
+kwota i płatność, z filtrem stanu. Szczegóły zamówienia pokazują pozycje, płatność i dziennik jej zdarzeń. Zamówienia
+wygasłe i porzucone (wędkarz nie zapłacił albo kliknął „Zmień wybór”) widzisz tylko tutaj — wędkarz i łowisko ich nie
+widzą. „Nieudane” to zamówienie opłacone, którego nie dało się zrealizować (np. płatność przyszła po końcu blokady,
+a termin był już zajęty) — wymaga wyjaśnienia z wędkarzem.
 
 **Adres strony łowiska (slug)** zmienia wyłącznie administrator, w formularzu edycji łowiska. Robi się
 to rzadko i świadomie: zmiana **unieważnia stary adres**, także krótki link, który łowisko mogło

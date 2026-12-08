@@ -317,7 +317,8 @@ test('a permit whose fisheries are all soft-deleted disappears and comes back un
     [, $first] = permitOperatorWithTwoFisheries();
     $permit = LongTermPermit::factory()->forFishery($first)->create(['is_active' => true]);
 
-    expect(ManageLongTermPermits::badgeFor($first))->toBe('1');
+    Livewire::test(ManageLongTermPermits::class, ['record' => $first->getKey()])
+        ->assertCanSeeTableRecords([$permit]);
 
     $first->delete();
 
@@ -330,8 +331,9 @@ test('a permit whose fisheries are all soft-deleted disappears and comes back un
 
     $first->restore();
 
-    expect(LongTermPermit::query()->isActive()->find($permit->id))->not->toBeNull()
-        ->and(ManageLongTermPermits::badgeFor($first->fresh()))->toBe('1');
+    expect(LongTermPermit::query()->isActive()->find($permit->id))->not->toBeNull();
+    Livewire::test(ManageLongTermPermits::class, ['record' => $first->getKey()])
+        ->assertCanSeeTableRecords([$permit]);
 });
 
 test('editing keeps scope rows of soft-deleted fisheries', function () {
@@ -532,7 +534,6 @@ test('a fishery moved to another organization leaves the scope of the previous o
     Livewire::test(ManageLongTermPermits::class, ['record' => $second->getKey()])
         ->assertSuccessful()
         ->assertCanNotSeeTableRecords([$permit]);
-    expect(ManageLongTermPermits::badgeFor($second->fresh()))->toBeNull();
 
     // Poprzedni zapisuje pozwolenie bez przeszkody — w stanie formularza nie ma obcego łowiska.
     $this->actingAs($owner);
@@ -543,7 +544,7 @@ test('a fishery moved to another organization leaves the scope of the previous o
         ->assertHasNoFormErrors();
 });
 
-test('the fishery section lists and counts only permits of the fishery organization', function () {
+test('the fishery section lists only permits of the fishery organization', function () {
     [, $first] = permitOperatorWithTwoFisheries();
     $own = LongTermPermit::factory()->forFishery($first)->create(['is_active' => true]);
     $foreign = LongTermPermit::factory()
@@ -556,8 +557,6 @@ test('the fishery section lists and counts only permits of the fishery organizat
     Livewire::test(ManageLongTermPermits::class, ['record' => $first->getKey()])
         ->assertCanSeeTableRecords([$own])
         ->assertCanNotSeeTableRecords([$foreign]);
-
-    expect(ManageLongTermPermits::badgeFor($first))->toBe('1');
 });
 
 test('the permit policy lets edit and delete only owners of its organization or holders of the permission', function () {

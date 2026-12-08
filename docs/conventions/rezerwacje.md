@@ -15,10 +15,10 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063, 067. Decyzje: 
 
 ## 1. Lista, formularz i szczegóły (zadanie 041)
 
-- **„Rezerwacje" (`ManageReservations`) stoją w sub-nawigacji ZARAZ ZA „Kalendarzem"** — z kalendarza
-  się je zakłada (042). Strona to `ManageRelatedRecords` po relacji `reservations`, tabela deleguje do
+- **„Rezerwacje" (`ManageReservations`) stoją w grupie „Obsługa" sub-nawigacji ZARAZ ZA „Kalendarzem"** — z kalendarza
+  się je zakłada (042); układ grup — `panel-wlasciciela.md` §2. Strona to `ManageRelatedRecords` po relacji `reservations`, tabela deleguje do
   `ReservationResource::table()`, zakładki: „Bieżące i nadchodzące" (domyślna) i „Wszystkie".
-- **„Do kontaktu" to osobna pozycja sub-nawigacji zaraz za „Rezerwacjami" — WSPÓLNA kolejka rezerwacji i pozwoleń
+- **„Do kontaktu" to osobna pozycja grupy „Obsługa", za „Pozwoleniami wędkarzy" — WSPÓLNA kolejka rezerwacji i pozwoleń
   wędkarzy** (`ManageToContact`, zadanie 062, R5) z kolumną typu i akcją „Oznacz jako załatwione". Tabela na danych
   własnych (`Table::records()`), bo łączy dwa modele: ⚠️ Filament nie zawęża takich wierszy ani nie pyta polityk, więc
   wiersze biorą się wyłącznie z relacji łowiska strony, a akcja pobiera rekord ponownie z tej relacji po kluczu wiersza
@@ -417,8 +417,8 @@ Decyzja: [ADR-027](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md); zasad
 
 ## 6. Wędkarze łowiska — lista i podgląd (zadania 048, 063)
 
-Strona `FisheryResource\Pages\ManageAnglers` — pozycja sub-nawigacji **za „Rezerwacjami" i „Do kontaktu"**, w obu
-panelach; zaraz za nią „Pozwolenia wędkarzy" (zadanie 062).
+Strona `FisheryResource\Pages\ManageAnglers` — pozycja grupy „Obsługa" sub-nawigacji **zaraz za „Do kontaktu"**, w obu
+panelach (układ grup — `panel-wlasciciela.md` §2).
 
 - ⚠️ **Źródłem są wyłącznie relacje `fishery_anglers`, nigdy `users`** (ADR-024 pkt 2). `FisheryAngler` nie ma zasobu
   ani polityki, dostęp wynika z dostępu do łowiska jak przy „Rezerwacjach" (`autoryzacja.md` §5). Cudze łowisko to 404.
