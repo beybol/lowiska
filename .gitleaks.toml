@@ -8,7 +8,7 @@ title = "Lowiska"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Ścieżki wyłączone ze skanu — wyłącznie katalogi NIEwersjonowane."
 
 # ⚠️ Ta allowlista ma znaczenie WYŁĄCZNIE dla skanu katalogu roboczego
@@ -34,3 +34,16 @@ paths = [
     '''^node_modules/''',
     '''^storage/''',
 ]
+
+# ⚠️ Wyjątek dla JAWNYCH haseł testowych, które trafiły do historii bez adnotacji `// gitleaks:allow`
+# (commity 4d386e0 — zadanie 066 — i dc4dec7 — poprawki bezpieczeństwa serii 065–078). Reguła
+# `generic-api-key` bierze literał przy kluczu `password` / `current_password` / `currentPassword` za klucz API.
+# To dane testowe (`tests/Feature/AnglerAccountTest.php`, `tests/Feature/PanelProfileTest.php`), nie sekrety —
+# a skan HISTORII w CI widzi je mimo poprawki w bieżącym pliku, więc adnotacja w linii nie wystarcza.
+# Wyjątek jest wąski: DOKŁADNIE te dwa literały (zakotwiczone), w dowolnym pliku. ⚠️ Nie dokładaj warunku `paths`:
+# w gitleaks 8.30.1 ścieżka w `[[allowlists]]` wyłącza ze skanu CAŁY pasujący plik niezależnie od `condition = "AND"`
+# (sprawdzone — obce hasło w `tests/` przestawało być wykrywane). Nowe hasła testowe oznaczaj `// gitleaks:allow`
+# w linii (konwencja z `AccountLinkingConsentsTest`), zamiast dopisywać je tutaj.
+[[allowlists]]
+description = "Jawne hasła testowe w historii (zadanie 066 i poprawki po przeglądzie bezpieczeństwa)"
+regexes = ['''^Nowe-Haslo-456$''', '''^Stare-Haslo-123$''']
