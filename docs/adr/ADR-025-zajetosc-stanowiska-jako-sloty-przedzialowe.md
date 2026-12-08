@@ -111,3 +111,16 @@ Wiersz pozycji zamówienia to czasowa blokada zakupu online z terminem (`hold_ex
   wiersze usuwa ścieżka zapisu (pod blokadą wiersza stanowiska) albo wygaszenie zamówienia.
 - Pkt 7: egzemplarze usług trzymane przez blokady liczą się do limitu.
 - Pkt 11: jeden slot na stanowisku = jedna rezerwacja albo jedna blokada zamówienia.
+
+## Aktualizacja (2026-12-08, etap 8)
+
+Zadanie 081 — dniówki i wejściówki.
+
+- Pkt 1: dochodzi typ slotu `day` (`SlotType::Day`) — przedział godzin dnia łowiska (np. 5:00–22:00), bez zmiany
+  schematu. Reguła kolizji (pkt 3) obowiązuje bez zmian: dniówka koliduje z dobą kończącą się i zaczynającą tego samego
+  dnia (luki akceptowane — decyzja autora).
+- Pkt 9: sprzedaż dnia **nie** uogólnia klas doby — dzień ma osobną warstwę oferty i cennika ze wspólnymi klockami
+  (okresy sprzedaży, zajętość, wymóg pozwolenia, posiadacz) — [ADR-040](ADR-040-dzien-w-warstwie-oferty-i-cennika.md).
+  „Schemat slotów łowiska" zostaje punktem rozszerzenia na trzecią jednostkę (półdzień).
+- Pkt 11: **jedna rezerwacja = najwyżej jedno stanowisko.** Rezerwacja typu wejściówka nie ma stanowiska ani slotów —
+  [ADR-039](ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md). Dla doby i dniówki reguła bez zmian.
