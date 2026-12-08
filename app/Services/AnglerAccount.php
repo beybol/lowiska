@@ -9,6 +9,7 @@ use App\Enums\ReservationStatus;
 use App\Enums\TermsExceptionKind;
 use App\Models\Document;
 use App\Models\FisheryAngler;
+use App\Models\PermitPurchase;
 use App\Models\Reservation;
 use App\Models\ReservationTerms;
 use App\Models\User;
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
- * Konto wędkarza w portalu — „Moje rezerwacje" i połączone łowiska (zadanie 066).
+ * Konto wędkarza w portalu — „Moje rezerwacje", „Moje pozwolenia" (068) i połączone łowiska (zadanie 066).
  *
  * ⚠️ **JEDYNY zakres odczytu rezerwacji wędkarza:** rezerwacje relacji `linked` z `user_id` zalogowanego konta
  * (`reservations()`). Id rezerwacji z adresu to dane od klienta — `find()` szuka wyłącznie w tym zakresie, więc
@@ -38,9 +39,54 @@ final class AnglerAccount
     {
         return Reservation::query()
             ->with(['fishery.state', 'terms', 'position'])
-            ->whereHas('angler', fn (Builder $angler) => $angler
-                ->where('user_id', $user->getKey())
-                ->where('status', AnglerLinkStatus::Linked->value));
+            ->whereHas('angler', self::linkedTo($user));
+    }
+
+    /**
+     * Pozwolenia konta (zadanie 068, R86) — relacji `linked` z `user_id` zalogowanego: własne i kupione dla dzieci
+     * (posiadaczem w bazie jest opiekun, ADR-033). Ten sam zakres co rezerwacje.
+     *
+     * @return Builder<PermitPurchase>
+     */
+    public function permits(User $user): Builder
+    {
+        return PermitPurchase::query()
+            ->with(['fishery.state', 'coveredFisheries', 'permit', 'angler'])
+            // Liczba rezerwacji na pozwoleniu — tylko z „Moich rezerwacji" (relacje połączone z kontem).
+            ->withCount(['reservations' => fn (Builder $reservations) => $reservations->whereHas('angler', self::linkedTo($user))])
+            ->whereHas('angler', self::linkedTo($user));
+    }
+
+    /** Pozwolenie konta po id z adresu — spoza zakresu: 404. */
+    public function findPermit(User $user, int|string $id): PermitPurchase
+    {
+        return $this->permits($user)->whereKey((int) $id)->firstOrFail();
+    }
+
+    /**
+     * Rezerwacje zapisane na pozwoleniu (064) — wyłącznie z „Moich rezerwacji" (relacje połączone z kontem).
+     *
+     * @return Collection<int, Reservation>
+     */
+    public function permitReservations(User $user, PermitPurchase $purchase): Collection
+    {
+        return $this->reservations($user)
+            ->where('permit_purchase_id', $purchase->getKey())
+            ->orderByDesc('starts_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * Warunek „relacja połączona z tym kontem" — jeden zapis dla rezerwacji i pozwoleń.
+     *
+     * @return \Closure(Builder<FisheryAngler>): Builder<FisheryAngler>
+     */
+    private static function linkedTo(User $user): \Closure
+    {
+        return fn (Builder $angler): Builder => $angler
+            ->where('user_id', $user->getKey())
+            ->where('status', AnglerLinkStatus::Linked->value);
     }
 
     /** Rezerwacja konta po id z adresu — spoza zakresu: 404. */

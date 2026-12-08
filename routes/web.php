@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\MailPreviewController;
 use App\Http\Controllers\Portal\AccountLinkController;
+use App\Http\Controllers\Portal\AccountPermitController;
 use App\Http\Controllers\Portal\AccountProfileController;
 use App\Http\Controllers\Portal\AccountReservationController;
 use App\Http\Controllers\Portal\FisheryRegistrationController;
@@ -115,7 +116,7 @@ Route::middleware(SetPortalLocale::class)->group(function () {
         $paths = array_map(fn (array $slugs): string => $locale.'/'.$slugs[$locale], PortalRoutes::ACCOUNT_PAGES);
 
         Route::middleware(['auth', 'two_factor', PortalRoutes::NO_STORE])
-            ->where(['reservation' => '[0-9]+'])
+            ->where(['reservation' => '[0-9]+', 'permit' => '[0-9]+'])
             ->group(function () use ($locale, $paths): void {
                 Route::get($paths['reservations'], [AccountReservationController::class, 'index'])
                     ->name(PortalRoutes::accountRouteName('reservations', $locale))
@@ -129,16 +130,32 @@ Route::middleware(SetPortalLocale::class)->group(function () {
                 Route::get($paths['profile'], [AccountProfileController::class, 'show'])
                     ->name(PortalRoutes::accountRouteName('profile', $locale))
                     ->defaults('locale', $locale)->defaults('account_page', 'profile');
+
+                // „Moje pozwolenia" (zadanie 068) — id pozwolenia szuka wyłącznie `AnglerAccount::findPermit()` (obce → 404).
+                foreach (['permits' => 'index', 'permit' => 'show', 'permit-resign' => 'resignForm'] as $page => $method) {
+                    Route::get($paths[$page], [AccountPermitController::class, $method])
+                        ->name(PortalRoutes::accountRouteName($page, $locale))
+                        ->defaults('locale', $locale)->defaults('account_page', $page);
+                }
             });
 
         Route::middleware(['auth', 'two_factor', 'throttle:30,1'])
-            ->where(['reservation' => '[0-9]+'])
+            ->where(['reservation' => '[0-9]+', 'permit' => '[0-9]+'])
             ->group(function () use ($locale, $paths): void {
                 Route::post($paths['reservation'].'/confirm', [AccountReservationController::class, 'confirm'])
                     ->name(PortalRoutes::accountRouteName('reservation', $locale).'.confirm')
                     ->defaults('locale', $locale);
                 Route::post($paths['resign'], [AccountReservationController::class, 'resign'])
                     ->name(PortalRoutes::accountRouteName('resign', $locale).'.submit')
+                    ->defaults('locale', $locale);
+                Route::post($paths['permit'].'/confirm', [AccountPermitController::class, 'confirm'])
+                    ->name(PortalRoutes::accountRouteName('permit', $locale).'.confirm')
+                    ->defaults('locale', $locale);
+                Route::post($paths['permit'].'/not-me', [AccountPermitController::class, 'notMe'])
+                    ->name(PortalRoutes::accountRouteName('permit', $locale).'.not-me')
+                    ->defaults('locale', $locale);
+                Route::post($paths['permit-resign'], [AccountPermitController::class, 'resign'])
+                    ->name(PortalRoutes::accountRouteName('permit-resign', $locale).'.submit')
                     ->defaults('locale', $locale);
 
                 foreach (PortalRoutes::ACCOUNT_PROFILE_FORMS as $form) {

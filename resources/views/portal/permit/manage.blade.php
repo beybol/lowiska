@@ -1,4 +1,5 @@
-{{-- Rezygnacja z pozwolenia albo „to nie ja" — strona pod tokenem z maila (zadanie 062, R2). --}}
+{{-- Rezygnacja z pozwolenia albo „to nie ja" — strona pod tokenem z maila (zadanie 062, R2); blokada rezygnacji przy
+    rezerwacjach na pozwoleniu i płatności online z wyjaśnieniem (068, R84/R85). --}}
 @extends('portal.layout', ['noCanonical' => true])
 
 @section('title', __('Your fishing permit'))
@@ -29,6 +30,8 @@
                 @if ($childrenNotice ?? null)
                     <p class="rounded-md border border-line bg-surface px-4 py-3 text-ink" data-children-notice>{{ $childrenNotice }}</p>
                 @endif
+            @elseif ($resignBlocked ?? null)
+                <p class="rounded-md border border-line bg-surface px-4 py-3 text-ink" data-resign-blocked>{{ $resignBlocked }}</p>
             @else
                 <p class="text-muted">{{ __('The permit is already valid, so it can no longer be cancelled here. If you did not buy it, let the fishery know.') }}</p>
             @endif

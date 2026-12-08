@@ -81,6 +81,29 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
 - **R88 — „Zarezerwuj stanowisko”** prowadzi do strony łowiska sprzedaży (kalendarz).
 - **R89 — zakładka „Pozwolenia”** w nawigacji konta (hero) i w menu nagłówka.
 
+Decyzje implementacyjne (08.12.2026, nocna seria — do potwierdzenia):
+
+- **R175 — „Potwierdź” i „To nie ja” z konta wyłącznie dla pozwolenia oczekującego** (decyzja implementacyjna — do
+  potwierdzenia): tak jak w wymaganiach; strona z linku w mailu nadal daje „To nie ja” także przy aktywnym.
+- **R176 — rezygnacja z konta jako osobna strona** `…/moje-konto/pozwolenia/{id}/rezygnacja` (en `…/permits/{id}/cancel`),
+  wzorem rezygnacji z rezerwacji (066), zamiast okna modalnego z makiety — portal działa bez skryptów (decyzja
+  implementacyjna — do potwierdzenia).
+- **R177 — grupy listy** (decyzja implementacyjna — do potwierdzenia): aktywne = status aktywne i sezon się nie skończył;
+  czekające = oczekujące (bez względu na sezon — pozwolenie nie wygasa); dla dzieci = żywe, sezon się nie skończył
+  (oczekujące dziecka też tu, z przyciskami); historia = anulowane, zwrócone i aktywne po sezonie (etykieta „Wygasło”).
+- **R178 — limit** (decyzja implementacyjna — do potwierdzenia): pozwolenie dla dziecka limitów nie pokazuje (nie uprawnia
+  do rezerwacji, 064); zamiast pasków z segmentem na jednostkę — jeden pasek postępu (próg dób w miesiącu bywa duży).
+  Miesiąc „dób w miesiącu” — bieżący w strefie łowiska sprzedaży.
+- **R179 — odmowy R84/R85 to nowe powody `PermitSaleProblem`** (`HasReservations`, `PaidOnline`) z regułą w jednym
+  miejscu — `PermitPurchase::anglerResignProblem()`; anulacja przez operatora pozostaje bez blokady (konwencja §5)
+  (decyzja implementacyjna — do potwierdzenia).
+- **R180 — akcje z konta blokują wiersz pozwolenia, potem relacji** (kolejność sprzedaży), odwrotnie niż
+  `AnglerLinking::confirmFromAccount()` dla rezerwacji (relacja → rezerwacja) — żeby nie zakleszczyć się ze sprzedażą
+  pozwolenia dziecka (decyzja implementacyjna — do potwierdzenia).
+- **R181 — pominięte z makiety:** wiersz „Numer karty wędkarskiej” (zadanie 072) i podpis o usłudze wymagającej
+  pozwolenia na karcie; liczba rezerwacji w historii liczy wyłącznie rezerwacje z relacji połączonych z kontem
+  (decyzja implementacyjna — do potwierdzenia).
+
 ## Powiązane ADR-y
 
 - [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)

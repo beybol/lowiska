@@ -345,21 +345,23 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   organizacji weszło na `/owner` → strona główna z „To konto nie ma dostępu do panelu łowiska" i odsyłaczem do
   landingu.
 
-## 11. Konto wędkarza (zadania 066, 067)
+## 11. Konto wędkarza (zadania 066, 067, 068)
 
-- **„Moje konto" to sekcja portalu z własną nawigacją** (`portal.account.partials.hero`: Moje rezerwacje, Profil;
-  pozwolenia, płatności i statystyki dochodzą jako kolejne zakładki), w układzie portalu, PL/EN. Ścieżki mają jeden
+- **„Moje konto" to sekcja portalu z własną nawigacją** (`portal.account.partials.hero`: Moje rezerwacje, Pozwolenia,
+  Profil — „Pozwolenia" widoczne zawsze, bez pozwoleń z pustym stanem; płatności i statystyki dochodzą jako kolejne
+  zakładki), w układzie portalu, PL/EN. Ścieżki mają jeden
   dom — `PortalRoutes::ACCOUNT_PAGES` (`/pl/moje-konto`, `/pl/moje-konto/rezerwacje/{id}`, `…/{id}/rezygnacja`,
-  `/pl/moje-konto/profil`, `/pl/moje-konto/lowiska/{id}/przekaz-dane`, `…/{id}/to-nie-moje`; `/en/my-account/…`),
-  budowanie przez `PortalRoutes::accountUrl()` (id rezerwacji albo propozycji — nazwę parametru daje ścieżka,
+  `/pl/moje-konto/profil`, `/pl/moje-konto/lowiska/{id}/przekaz-dane`, `…/{id}/to-nie-moje`,
+  `/pl/moje-konto/pozwolenia`, `…/pozwolenia/{id}`, `…/pozwolenia/{id}/rezygnacja`; `/en/my-account/…`),
+  budowanie przez `PortalRoutes::accountUrl()` (id rezerwacji, propozycji albo pozwolenia — nazwę parametru daje ścieżka,
   `accountParameter()`), trasy `portal.account.{strona}.{język}` z `account_page` w `defaults` — po nim przełącznik
   języka znajduje odpowiednik (także z id). ⚠️ Dwa i trzy segmenty mają kształt regionu i strony łowiska — trasy konta rejestruj
   PRZED grupą `{locale}`.
 - **Trasy konta: `auth`, `two_factor`, `Cache-Control: no-store`** (GET) i `throttle:30,1` (POST). Stan zmienia
   wyłącznie POST z CSRF. Widoki z `noCanonical`.
-- ⚠️ **Zakres odczytu ma jeden dom — `AnglerAccount`**: rezerwacje relacji `linked` z `user_id` zalogowanego.
-  Id z adresu szuka wyłącznie `AnglerAccount::find()` — cudza rezerwacja, relacja niepołączona albo z cofniętym
-  dostępem → **404**, nie 403. Szczegóły czytają **zamrożone warunki** (ADR-026: stanowisko, obsada, rozbicie,
+- ⚠️ **Zakres odczytu ma jeden dom — `AnglerAccount`**: rezerwacje i pozwolenia relacji `linked` z `user_id`
+  zalogowanego (jeden warunek dla obu). Id z adresu szuka wyłącznie `AnglerAccount::find()` / `findPermit()` — cudzy
+  rekord, relacja niepołączona albo z cofniętym dostępem → **404**, nie 403. Szczegóły czytają **zamrożone warunki** (ADR-026: stanowisko, obsada, rozbicie,
   usługi, polityka zwrotu, wersje dokumentów); z bieżących danych — wyłącznie kontakt łowiska (M4) i telefon podany
   łowisku, gdy różni się od profilu. **Nigdy** notatki łowiska, źródła, autora ani wyjątków operatora.
 - **„Do połączenia” (zadanie 067)** — sekcja NAD listą „Moich rezerwacji” (`portal.account.partials.proposals`), bez banera
@@ -371,6 +373,16 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   adresem widzi zamiast sekcji zachętę do weryfikacji („Wyślij link ponownie”). Trasy propozycji mają dodatkowo
   `verified`; id propozycji szuka wyłącznie `AnglerLinkProposals::find()` — spoza zakresu konta **404**. GET pokazuje
   formularz / potwierdzenie, zapis tylko POST. Po zapisie powrót do „Moich rezerwacji” z komunikatem.
+- **„Moje pozwolenia" (zadanie 068)** — własne pozwolenia i kupione dla dzieci (posiadaczem w bazie jest opiekun,
+  ADR-033), w grupach: aktywne (karty z limitem), czekające na potwierdzenie, dla dzieci, historia (anulowane, zwrócone,
+  po sezonie — „Wygasło") — `AnglerPermitView`. Nazwa, sezon, cena i zakres łowisk — z danych zamrożonych w zakupie.
+  ⚠️ **Pozostały limit liczy wyłącznie `PermitLimits::standing()`** — to samo liczenie co zapis rezerwacji (miesiąc
+  w strefie łowiska sprzedaży); rodzaj bez limitów — bez pasków, „bez limitu rezerwacji"; pozwolenie dla dziecka limitów
+  nie pokazuje (nie uprawnia do rezerwacji). Rezerwacje w ramach pozwolenia — tylko z „Moich rezerwacji".
+  „Zarezerwuj stanowisko" prowadzi do strony łowiska sprzedaży. Łowisko zakresu niepołączone z kontem dostaje kartę
+  z przejściem do „Przekaż dane do łowiska" **wyłącznie** przy propozycji z `AnglerLinkProposals::forUser()` (niepołączony
+  rekord na zweryfikowany adres). „Potwierdź" / „To nie ja" (oczekujące) i rezygnacja — POST, relacja sprawdzana
+  ponownie pod blokadą, reguły w [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §4.
 - **Statusy dla wędkarza** (`AnglerAccount::statusLabel()`, `paymentLabel()`): „Czeka na Twoje potwierdzenie",
   „W trakcie", „Zakończona", „Anulowana", „Wygasła"; płatność „Do zapłaty" / „Opłacona" — bez „Do kontaktu" i bez
   „Zapłać" (płatności online — etap 7). Wędkarz widzi **id rezerwacji** (M5).
@@ -387,5 +399,5 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 - **Język konta** (`users.locale`) zmienia wyłącznie profil. Przełącznik PL · EN w nagłówku zmienia język strony,
   nie konta (R4).
 - **Menu „Moje konto" w nagłówku** — `<details>` bez skryptu, inicjały z imienia i nazwiska (bez nazwiska — pierwsza
-  litera adresu); pozycje: Moje rezerwacje, Profil, „Panel łowiska" dla członka organizacji, „Panel administratora"
+  litera adresu); pozycje: Moje rezerwacje, Moje pozwolenia, Profil, „Panel łowiska" dla członka organizacji, „Panel administratora"
   dla administratora (M1), Wyloguj. Na telefonie te same pozycje w menu ☰.

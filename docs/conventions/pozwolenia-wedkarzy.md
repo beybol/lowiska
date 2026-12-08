@@ -2,13 +2,14 @@
 
 Obowiązuje przy zmianach w `app/Models/PermitPurchase.php`, `app/Services/Permits/**`,
 `app/Filament/Resources/PermitPurchaseResource*`, `FisheryResource\Pages\ManagePermitPurchases`,
-`FisheryResource\Pages\ManageToContact`, `app/Http/Controllers/Portal/PermitLinkController.php` i w mailach
+`FisheryResource\Pages\ManageToContact`, `app/Http/Controllers/Portal/PermitLinkController.php`,
+`AccountPermitController` (pozwolenia w koncie wędkarza) i w mailach
 o pozwoleniach (`PermitRequestMail`, `PermitNoticeMail`).
 
 Rodzaje pozwoleń (definicja, zakres łowisk, limity rezerwacji) to [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11.
 Wspólny z rezerwacjami mechanizm potwierdzenia — [`rezerwacje.md`](rezerwacje.md) §3 i §5.
 
-Zadania źródłowe: 062, 063, 064. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
+Zadania źródłowe: 062, 063, 064, 068. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
 ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 
 ---
@@ -107,12 +108,21 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 - **Token zarządzania pozwolenia** (`permit_purchases.manage_token_hash`, w bazie tylko SHA-256, niewypełnialny) dotyczy
   JEDNEGO pozwolenia i działa, dopóki pozwolenie jest żywe. Strona `/{locale}/pozwolenie/rezygnacja/{token}`
   (`PortalRoutes::PERMIT_PAGES`) — GET tylko pokazuje, POST z CSRF zmienia stan, ten sam limit prób co strony rezerwacji.
-- **„Zrezygnuj" tylko przed rozpoczęciem ważności** — później mail i strona pokazują wyłącznie „To nie ja", a POST
-  rezygnacji dostaje 409 bez zmian. Rezygnacja = anulowane (`CancellationReason::Angler`) + „Do kontaktu", bo zwrot
+- ⚠️ **Rezygnacja wędkarza — jedna reguła dla linku z maila i konta: `PermitPurchase::anglerResignProblem()`**
+  (zapis: `PermitLinking::resign()` → `PermitSale::resignByAngler()`, reguła sprawdzana ponownie pod blokadą wiersza
+  pozwolenia). Odmowa, gdy pozwolenie nie jest żywe, ważność już się zaczęła, pozwolenie **opłacono online** (R85 —
+  rezygnacja tylko przez łowisko) albo **na pozwoleniu są oczekujące lub potwierdzone rezerwacje** (R84 — najpierw trzeba
+  je odwołać; zapis rezerwacji blokuje pozwolenia-kandydatów, więc rezerwacja równoległa jest widoczna albo czeka).
+  Strona z linku i konto pokazują wtedy wyjaśnienie (`AnglerPermitView::resignBlockedMessage()`) zamiast przycisku,
+  a POST z linku dostaje 409 bez zmian. Po rozpoczęciu ważności zostaje wyłącznie „To nie ja". Rezygnacja = anulowane (`CancellationReason::Angler`) + „Do kontaktu", bo zwrot
   rozlicza łowisko poza systemem (potem „Zwrot" oznacza je jako zwrócone). Rezygnacja opiekuna anuluje kaskadowo
   pozwolenia dzieci (§2) — strona rezygnacji uprzedza o tym listą dzieci (`PermitGuardians::anglerNotice()`).
 - **„To nie ja"** — prośba o powiązanie przestaje działać (token relacji zerowany, `AnglerLinking::withdrawRequest()`),
   token pozwolenia unieważniony, pozwolenie **nie anulowane**, tylko „Do kontaktu".
+- **Z konta wędkarza (zadanie 068)** — „Potwierdź" (`PermitLinking::confirmFromAccount()`, `ConfirmationSource::Account`)
+  i „To nie ja" (`notMeFromAccount()`) wyłącznie dla pozwolenia oczekującego, rezygnacja — `resignFromAccount()`.
+  Każda akcja blokuje wiersz pozwolenia, potem relacji, i sprawdza, że relacja jest `linked` z tym kontem.
+  ⚠️ Kolejność blokad pozwolenie → relacja (jak sprzedaż, §2) — nie odwracaj.
 
 ## 5. Ekrany operatora
 
@@ -134,8 +144,8 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 - **Anulacja i zwrot pozwolenia z rezerwacjami zapisanymi na nim** (064, R3): okno akcji wymienia oczekujące
   i potwierdzone rezerwacje na pozwoleniu (`PermitPurchase::reservationsNotice()`), a wiersz pozwolenia na „Do kontaktu"
   (rezygnacja linkiem) — tę samą informację. Rezerwacje **zostają** z zamrożonymi warunkami i wskazaniem pozwolenia;
-  operator anuluje je sam, jeśli trzeba. ⚠️ Bez blokady anulacji (zablokowałaby rezygnację wędkarza) i bez kolizji
-  ADR-027 (anulacja pozwolenia nie jest zmianą konfiguracji).
+  operator anuluje je sam, jeśli trzeba. ⚠️ Anulacja **przez operatora** nie ma blokady (blokuje się wyłącznie
+  rezygnacja wędkarza, §4) i nie koliduje z ADR-027 (anulacja pozwolenia nie jest zmianą konfiguracji).
 
 ## 6. Pozwolenie w rezerwacji (zadanie 064)
 

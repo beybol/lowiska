@@ -6,6 +6,7 @@ use App\Casts\UtcDateTime;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\PermitPurchaseStatus;
+use App\Enums\PermitSaleProblem;
 use App\Enums\ReservationSource;
 use App\Services\AmountFormatter;
 use Carbon\CarbonImmutable;
@@ -262,6 +263,23 @@ class PermitPurchase extends Model
             ->toDateString();
 
         return $today < $this->valid_from->toDateString();
+    }
+
+    /**
+     * Czy wędkarz może zrezygnować z pozwolenia — `null` = może; inaczej powód odmowy. JEDYNY dom tej reguły dla obu
+     * wejść (konto i link z maila, zadanie 068, R84/R85): pozwolenie żywe, przed dniem rozpoczęcia ważności, nie
+     * opłacone online i bez oczekujących ani potwierdzonych rezerwacji zapisanych na nim. `PermitSale::resignByAngler()`
+     * pyta o nią ponownie na zablokowanym wierszu. Anulacja przez operatora tej blokady nie ma (§5 konwencji).
+     */
+    public function anglerResignProblem(?CarbonImmutable $now = null): ?PermitSaleProblem
+    {
+        return match (true) {
+            ! $this->isLive() => PermitSaleProblem::NotLive,
+            ! $this->beforeValidity($now) => PermitSaleProblem::ValidityStarted,
+            $this->source === ReservationSource::Online => PermitSaleProblem::PaidOnline,
+            $this->reservations()->active()->exists() => PermitSaleProblem::HasReservations,
+            default => null,
+        };
     }
 
     /** Kto jest posiadaczem — dziecko albo wędkarz (dane efektywne relacji). */

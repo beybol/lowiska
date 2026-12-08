@@ -97,22 +97,50 @@ final class PermitSale
             }
 
             $this->assertWithdrawable($locked);
-            $now = CarbonImmutable::now();
-            // Zależne pozwolenia dzieci ustalone PRZED zmianą opiekuna — po niej opiekun nie jest już żywy.
-            $children = PermitGuardians::dependentChildren($locked, lock: true);
-
-            $this->withdraw($locked, $to, $reason, $actor, filled($message) ? $message : null, $needsContact, $now);
-
-            // Anulacja kaskadowa (przegląd 058–064): dzieci tracą wymagane pozwolenie opiekuna. Komunikat jest dla
-            // wędkarza, więc w języku portalu (jak maile, `PortalRoutes::DEFAULT_LOCALE`), nie w języku sesji operatora.
-            $childMessage = __('Cancelled together with the guardian permit :number.', ['number' => $locked->number], PortalRoutes::DEFAULT_LOCALE);
-
-            foreach ($children as $child) {
-                $this->withdraw($child, $to, $reason, $actor, $childMessage, $needsContact, $now);
-            }
+            $this->withdrawWithChildren($locked, $to, $reason, $actor, $message, $needsContact);
 
             return $locked;
         });
+    }
+
+    /**
+     * Rezygnacja wędkarza (link z maila 062 i konto 068) — anulacja z „Do kontaktu", bo zwrot rozlicza łowisko poza
+     * systemem. Reguła `PermitPurchase::anglerResignProblem()` sprawdzana ponownie POD blokadą wiersza pozwolenia:
+     * zapis rezerwacji blokuje pozwolenia-kandydatów przed zapisem (`ReservationBooking`, krok 4a), więc rezerwacja zapisana
+     * równolegle albo czeka na tę blokadę, albo jest już widoczna (READ COMMITTED) i rezygnacja odmawia (R84).
+     */
+    public function resignByAngler(PermitPurchase $purchase, ?string $message = null): PermitSaleOutcome
+    {
+        return $this->attempt(function () use ($purchase, $message): PermitPurchase {
+            $locked = $this->locked($purchase);
+            $problem = $locked->anglerResignProblem();
+
+            if ($problem !== null) {
+                throw new PermitSaleRefused($problem);
+            }
+
+            $this->withdrawWithChildren($locked, PermitPurchaseStatus::Cancelled, CancellationReason::Angler, null, $message, true);
+
+            return $locked;
+        });
+    }
+
+    /** Anulacja albo zwrot zablokowanego pozwolenia razem z zależnymi pozwoleniami dzieci (`PermitGuardians`). */
+    private function withdrawWithChildren(PermitPurchase $locked, PermitPurchaseStatus $to, CancellationReason $reason, ?User $actor, ?string $message, bool $needsContact): void
+    {
+        $now = CarbonImmutable::now();
+        // Zależne pozwolenia dzieci ustalone PRZED zmianą opiekuna — po niej opiekun nie jest już żywy.
+        $children = PermitGuardians::dependentChildren($locked, lock: true);
+
+        $this->withdraw($locked, $to, $reason, $actor, filled($message) ? $message : null, $needsContact, $now);
+
+        // Anulacja kaskadowa (przegląd 058–064): dzieci tracą wymagane pozwolenie opiekuna. Komunikat jest dla
+        // wędkarza, więc w języku portalu (jak maile, `PortalRoutes::DEFAULT_LOCALE`), nie w języku sesji operatora.
+        $childMessage = __('Cancelled together with the guardian permit :number.', ['number' => $locked->number], PortalRoutes::DEFAULT_LOCALE);
+
+        foreach ($children as $child) {
+            $this->withdraw($child, $to, $reason, $actor, $childMessage, $needsContact, $now);
+        }
     }
 
     /** Wędkarza trzeba powiadomić inną drogą — brak adresu, błąd wysyłki, „To nie ja". */

@@ -46,8 +46,17 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   łowiska o potwierdzenie.
 - Panel łowiska pokazywał przy wędkarzu stan „Odrzucone przez właściciela adresu” z podpowiedzią, jak wysłać nową
   prośbę, a lista wędkarzy dawała się po nim filtrować.
+- Zakładka „Pozwolenia” w „Moim koncie” (i „Moje pozwolenia” w menu konta): pozwolenia długookresowe z łowisk
+  połączonych z kontem — aktywne z pozostałym limitem rezerwacji (rezerwacje naraz i doby w bieżącym miesiącu albo
+  „bez limitu rezerwacji”), czekające na potwierdzenie z „Potwierdź” i „To nie ja”, pozwolenia kupione dla dzieci
+  i historia. Szczegóły pokazywały zakres łowisk, cenę, rezerwacje w ramach pozwolenia i kontakt łowiska, a łowisko
+  zakresu niepołączone z kontem — z przejściem do „Przekaż dane do łowiska”.
+- Wędkarz rezygnował z pozwolenia z konta przed rozpoczęciem jego ważności, tak jak linkiem z maila.
 
 ### Zmienione
+- Rezygnacja wędkarza z pozwolenia, na którym są oczekujące albo potwierdzone rezerwacje, była zablokowana — z konta
+  i z linku w mailu — z wyjaśnieniem, że najpierw trzeba odwołać rezerwacje; z pozwolenia opłaconego online wędkarz
+  rezygnował wyłącznie przez łowisko. Anulacja przez operatora działała bez zmian.
 - Rejestracja w portalu i przez Google zakładała konto wędkarza — bez dostępu do panelu łowiska; po zalogowaniu
   wędkarz trafiał na „Moje konto”, w języku konta.
 - Do panelu łowiska wchodziły wyłącznie konta łowisk; konto wędkarza wracało do portalu z informacją, jak założyć

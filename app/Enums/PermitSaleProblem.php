@@ -43,6 +43,12 @@ enum PermitSaleProblem: string
     /** Anulacja, zwrot i rezygnacja wyłącznie przed rozpoczęciem ważności. */
     case ValidityStarted = 'validity_started';
 
+    /** Rezygnacja wędkarza z pozwolenia, na którym są oczekujące albo potwierdzone rezerwacje (zadanie 068, R84). */
+    case HasReservations = 'has_reservations';
+
+    /** Rezygnacja wędkarza z pozwolenia opłaconego online — do czasu płatności online (etap 7) odsyła do łowiska (R85). */
+    case PaidOnline = 'paid_online';
+
     public function label(): string
     {
         return match ($this) {
@@ -58,6 +64,8 @@ enum PermitSaleProblem: string
             self::AgreedPriceReasonRequired => __('Give a reason for the agreed price'),
             self::NotLive => __('The permit is no longer active'),
             self::ValidityStarted => __('The permit is already valid — it can no longer be cancelled'),
+            self::HasReservations => __('There are reservations on this permit — cancel them first'),
+            self::PaidOnline => __('The permit was paid online — contact the fishery to cancel it'),
         };
     }
 }

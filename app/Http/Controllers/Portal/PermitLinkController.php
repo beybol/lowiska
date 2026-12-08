@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Portal;
 
 use App\Enums\PermitSaleProblem;
 use App\Http\Controllers\Controller;
+use App\Services\Permits\AnglerPermitView;
 use App\Services\Permits\PermitGuardians;
 use App\Services\Permits\PermitLinking;
 use Illuminate\Http\Request;
@@ -29,12 +30,19 @@ class PermitLinkController extends Controller
             return $this->invalid($expired);
         }
 
+        // Reguła rezygnacji wspólna z kontem (068, R84/R85) — przy rezerwacjach na pozwoleniu i płatności online strona
+        // wyjaśnia, dlaczego przycisku nie ma.
+        $problem = $purchase->anglerResignProblem();
+
         return response()->view('portal.permit.manage', [
             'purchase' => $purchase,
             'fishery' => $purchase->fishery,
-            'canResign' => $purchase->beforeValidity(),
+            'canResign' => $problem === null,
+            'resignBlocked' => in_array($problem, [PermitSaleProblem::HasReservations, PermitSaleProblem::PaidOnline], true)
+                ? AnglerPermitView::resignBlockedMessage($problem)
+                : null,
             // Rezygnacja opiekuna anuluje kaskadowo pozwolenia dzieci (przegląd 058–064) — wędkarz widzi to przed kliknięciem.
-            'childrenNotice' => $purchase->beforeValidity() ? PermitGuardians::anglerNotice($purchase) : null,
+            'childrenNotice' => $problem === null ? PermitGuardians::anglerNotice($purchase) : null,
             'token' => $token,
         ]);
     }
@@ -68,9 +76,8 @@ class PermitLinkController extends Controller
             // Tekst z powodu odmowy — pozwolenie mogło zostać anulowane przez łowisko między otwarciem strony a kliknięciem.
             return response()->view('portal.reservation.done', [
                 'heading' => __('The permit can no longer be cancelled'),
-                'message' => $outcome->problem === PermitSaleProblem::NotLive
-                    ? __('The permit is no longer active. If you have questions, contact the fishery.')
-                    : __('The permit is already valid. If you need to change it, contact the fishery.'),
+                'message' => AnglerPermitView::resignBlockedMessage($outcome->problem)
+                    ?? __('The permit is already valid. If you need to change it, contact the fishery.'),
                 'fishery' => $purchase->fishery,
             ], 409);
         }

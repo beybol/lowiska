@@ -246,7 +246,7 @@ final class PortalRoutes
     /**
      * Konto wędkarza (zadanie 066, R2) — sekcja portalu z własną nawigacją. Strona → ścieżka w każdym języku;
      * `reservation` i `resign` mają id rezerwacji jako parametr, `link` i `reject` — id propozycji połączenia
-     * z łowiskiem (zadanie 067). Dwa i trzy segmenty mają kształt regionu i strony łowiska, więc trasy rejestrowane
+     * z łowiskiem (zadanie 067), `permit` i `permit-resign` — id pozwolenia (zadanie 068). Dwa i trzy segmenty mają kształt regionu i strony łowiska, więc trasy rejestrowane
      * są PRZED nimi (jak strony informacyjne).
      *
      * @var array<string, array{pl: string, en: string}>
@@ -258,6 +258,9 @@ final class PortalRoutes
         'resign' => ['pl' => 'moje-konto/rezerwacje/{reservation}/rezygnacja', 'en' => 'my-account/reservations/{reservation}/cancel'],
         'link' => ['pl' => 'moje-konto/lowiska/{proposal}/przekaz-dane', 'en' => 'my-account/fisheries/{proposal}/share-details'],
         'reject' => ['pl' => 'moje-konto/lowiska/{proposal}/to-nie-moje', 'en' => 'my-account/fisheries/{proposal}/not-mine'],
+        'permits' => ['pl' => 'moje-konto/pozwolenia', 'en' => 'my-account/permits'],
+        'permit' => ['pl' => 'moje-konto/pozwolenia/{permit}', 'en' => 'my-account/permits/{permit}'],
+        'permit-resign' => ['pl' => 'moje-konto/pozwolenia/{permit}/rezygnacja', 'en' => 'my-account/permits/{permit}/cancel'],
     ];
 
     /** Formularze kart profilu (zadanie 066) — każda karta zapisuje się osobno. */
@@ -268,7 +271,7 @@ final class PortalRoutes
         return "portal.account.{$page}.{$locale}";
     }
 
-    /** @param  int|string|null  $id  id rezerwacji albo propozycji — parametr ścieżki strony (`accountParameter()`) */
+    /** @param  int|string|null  $id  id rezerwacji, propozycji albo pozwolenia — parametr ścieżki strony (`accountParameter()`) */
     public static function accountUrl(string $page, ?string $locale = null, int|string|null $id = null): string
     {
         $parameter = self::accountParameter($page);
@@ -279,7 +282,7 @@ final class PortalRoutes
         );
     }
 
-    /** Nazwa parametru ścieżki strony konta (`reservation`, `proposal`) albo `null` dla strony bez parametru. */
+    /** Nazwa parametru ścieżki strony konta (`reservation`, `proposal`, `permit`) albo `null` dla strony bez parametru. */
     public static function accountParameter(string $page): ?string
     {
         return preg_match('/\{(\w+)\}/', self::ACCOUNT_PAGES[$page]['pl'] ?? '', $match) === 1 ? $match[1] : null;

@@ -87,6 +87,31 @@ final class PermitLimits
     }
 
     /**
+     * Stan limitów pozwolenia DZIŚ — „Moje pozwolenia" w koncie wędkarza (zadanie 068). To samo liczenie co przy zapisie
+     * rezerwacji (`remaining()` dla pobytu o zerze dób w `$month`): wykorzystane = próg − pozostałe po pobycie
+     * (dla „naraz" pobyt zajmuje jedno miejsce, stąd +1). `null` = rodzaj bez limitów rezerwacji.
+     *
+     * @param  string  $month  miesiąc `Y-m` (dziś w strefie łowiska sprzedaży)
+     * @return array{active: array{used: int, max: int, left: int}|null, nights: array{month: string, used: int, max: int, left: int}|null}|null
+     */
+    public static function standing(PermitPurchase $purchase, string $month, ?CarbonImmutable $now = null): ?array
+    {
+        $remaining = (new self([$month => 0], null, $now ?? CarbonImmutable::now()))->remaining($purchase);
+        $kind = $purchase->permit;
+
+        if ($remaining === null || $kind === null) {
+            return null;
+        }
+
+        $usage = fn (int $max, int $left): array => ['used' => $max - $left, 'max' => $max, 'left' => max(0, $left)];
+
+        return [
+            'active' => $remaining['active'] === null ? null : $usage((int) $kind->max_active_reservations, $remaining['active'] + 1),
+            'nights' => $remaining['months'] === [] ? null : ['month' => $month] + $usage((int) $kind->max_nights_per_month, $remaining['months'][$month]),
+        ];
+    }
+
+    /**
      * @return array{active: ?int, months: array<string, int>}|null
      */
     private function count(PermitPurchase $purchase): ?array

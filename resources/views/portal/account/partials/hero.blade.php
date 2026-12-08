@@ -1,11 +1,12 @@
 {{--
     Nagłówek konta wędkarza (zadanie 066, makieta ekran 2) — „Moje konto", powitanie i nawigacja konta. Na telefonie
-    zakładki są przewijanym paskiem. Miejsce na „Pozwolenia" (068), płatności i statystyki — kolejne pozycje `$tabs`.
-    Parametr: `$active` — klucz strony konta.
+    zakładki są przewijanym paskiem. „Pozwolenia" (068, R20/R89) widoczne zawsze; płatności i statystyki — kolejne
+    pozycje `$tabs`. Parametr: `$active` — klucz strony konta (zakładki, nie podstrony).
 --}}
 @php
     $tabs = [
         'reservations' => __('My reservations'),
+        'permits' => __('Permits'),
         'profile' => __('Profile'),
     ];
 @endphp

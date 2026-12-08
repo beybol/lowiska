@@ -3,15 +3,18 @@
 namespace App\Services\Permits;
 
 use App\Enums\AnglerLinkStatus;
-use App\Enums\CancellationReason;
+use App\Enums\ConfirmationSource;
 use App\Enums\PermitPurchaseStatus;
+use App\Enums\PermitSaleProblem;
 use App\Mail\PermitNoticeMail;
 use App\Mail\PermitRequestMail;
 use App\Models\FisheryAngler;
 use App\Models\PermitPurchase;
+use App\Models\User;
 use App\Services\AnglerLinking;
 use App\Services\MailLocale;
 use App\Services\PortalRoutes;
+use App\Services\WriteTransaction;
 use Illuminate\Support\Str;
 
 /**
@@ -97,24 +100,61 @@ final class PermitLinking
     }
 
     /**
-     * „Zrezygnuj" — anulacja przez wędkarza przed rozpoczęciem ważności. Zwrot wpłaty rozlicza łowisko poza
-     * systemem, więc pozwolenie trafia też do „Do kontaktu"; operator oznacza je potem jako zwrócone.
+     * „Zrezygnuj" — anulacja przez wędkarza przed rozpoczęciem ważności, z linku w mailu i z konta (068). Zwrot wpłaty
+     * rozlicza łowisko poza systemem, więc pozwolenie trafia też do „Do kontaktu"; operator oznacza je potem jako
+     * zwrócone. Odmowa (R84/R85): pozwolenie z oczekującymi albo potwierdzonymi rezerwacjami albo opłacone online
+     * (`PermitPurchase::anglerResignProblem()`, sprawdzane pod blokadą wiersza w `PermitSale::resignByAngler()`).
      */
     public function resign(PermitPurchase $purchase, ?string $reason = null): PermitSaleOutcome
     {
-        $outcome = $this->sale->cancel(
-            $purchase,
-            PermitPurchaseStatus::Cancelled,
-            CancellationReason::Angler,
-            message: filled($reason) ? $reason : null,
-            needsContact: true,
-        );
+        $outcome = $this->sale->resignByAngler($purchase, filled($reason) ? $reason : null);
 
         if ($outcome->succeeded) {
             $purchase->forceFill(['manage_token_hash' => null])->save();
         }
 
         return $outcome;
+    }
+
+    /**
+     * „Potwierdź" z konta wędkarza (zadanie 068, R87) — pozwolenie oczekujące relacji połączonej z tym kontem.
+     * Relację sprawdza się ponownie pod blokadą (wzór `AnglerLinking::confirmFromAccount()`).
+     */
+    public function confirmFromAccount(PermitPurchase $purchase, User $user): bool
+    {
+        return WriteTransaction::run(function () use ($purchase, $user): bool {
+            $locked = $this->lockedForAccount($purchase, $user);
+
+            return $locked !== null
+                && $locked->status === PermitPurchaseStatus::Pending
+                && $this->sale->confirm($locked, ConfirmationSource::Account)->succeeded;
+        });
+    }
+
+    /** „To nie ja" z konta (068, R87) — ten sam skutek co z linku (`notMe()`), dla pozwolenia oczekującego. */
+    public function notMeFromAccount(PermitPurchase $purchase, User $user): bool
+    {
+        return WriteTransaction::run(function () use ($purchase, $user): bool {
+            $locked = $this->lockedForAccount($purchase, $user);
+
+            if ($locked === null || $locked->status !== PermitPurchaseStatus::Pending) {
+                return false;
+            }
+
+            $this->notMe($locked);
+
+            return true;
+        });
+    }
+
+    /** Rezygnacja z konta (068) — relacja sprawdzona pod blokadą, reguła i zapis jak z linku (`resign()`). */
+    public function resignFromAccount(PermitPurchase $purchase, User $user, ?string $reason = null): PermitSaleOutcome
+    {
+        return WriteTransaction::run(function () use ($purchase, $user, $reason): PermitSaleOutcome {
+            $locked = $this->lockedForAccount($purchase, $user);
+
+            return $locked === null ? PermitSaleOutcome::refused(PermitSaleProblem::NotLive) : $this->resign($locked, $reason);
+        });
     }
 
     /**
@@ -127,5 +167,22 @@ final class PermitLinking
 
         $purchase->forceFill(['manage_token_hash' => null])->save();
         $this->sale->markNeedsContact($purchase);
+    }
+
+    /**
+     * Pozwolenie zablokowane razem z relacją posiadacza — `null`, gdy relacja nie jest już połączona z tym kontem.
+     * ⚠️ Kolejność blokad: pozwolenie → relacja, jak przy sprzedaży (pozwolenia opiekuna przed relacją,
+     * `pozwolenia-wedkarzy.md` §2) — odwrotna zakleszczyłaby się z równoległą sprzedażą pozwolenia dziecka.
+     */
+    private function lockedForAccount(PermitPurchase $purchase, User $user): ?PermitPurchase
+    {
+        $locked = PermitPurchase::query()->with('fishery')->whereKey($purchase->getKey())->lockForUpdate()->first();
+        $angler = $locked === null ? null : FisheryAngler::query()->whereKey($locked->fishery_angler_id)->lockForUpdate()->first();
+
+        if ($locked === null || $angler === null || $angler->status !== AnglerLinkStatus::Linked || (int) $angler->user_id !== (int) $user->getKey()) {
+            return null;
+        }
+
+        return $locked->setRelation('angler', $angler);
     }
 }
