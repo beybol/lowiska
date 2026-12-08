@@ -114,6 +114,9 @@
                             <a href="{{ \App\Services\PortalRoutes::accountUrl('resign', null, $reservation->getKey()) }}" class="rounded-md border border-err px-4 py-2 font-semibold text-err hover:bg-err-bg">{{ __('Cancel the reservation') }}</a>
                             <span class="text-[13.5px] text-muted">{{ __('Today: refund :percent%', ['percent' => $refund['percent']]) }}</span>
                         </div>
+                    @elseif (($resignBlocked = \App\Services\AnglerAccount::resignBlockedMessage($reservation)) !== null)
+                        {{-- Rezerwacja opłacona online (076 R142): bez przycisku, tekst odsyła do łowiska. --}}
+                        <p class="mt-4 border-t border-line pt-4 text-[13.5px] text-ink2" data-resign-blocked>{{ $resignBlocked }}</p>
                     @endif
                 </div>
             </div>

@@ -398,7 +398,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   ([`autoryzacja.md`](autoryzacja.md) §9).
 - **Statusy dla wędkarza** (`AnglerAccount::statusLabel()`, `paymentLabel()`): „Czeka na Twoje potwierdzenie",
   „W trakcie", „Zakończona", „Anulowana", „Wygasła"; płatność „Do zapłaty" / „Opłacona" — bez „Do kontaktu" i bez
-  „Zapłać" (płatności online — etap 7). Wędkarz widzi **id rezerwacji** (M5).
+  „Zapłać". Wędkarz widzi **id rezerwacji** (M5). Rezerwacja opłacona online nie ma „Zrezygnuj" — w jego miejscu
+  jest tekst z `AnglerAccount::resignBlockedMessage()` ([`rezerwacje.md`](rezerwacje.md) §3).
 - **„Nadchodzące"** = aktywna rezerwacja, której pobyt się nie skończył (także trwająca i oczekująca), od najbliższej;
   reszta to **historia**, od najnowszej, po `AnglerAccount::HISTORY_PER_PAGE` (20).
 - **Profil: każda karta to osobny formularz** (dane, hasło, zgody, powiadomienia; osobny worek błędów) — błąd hasła
@@ -432,6 +433,14 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   języka i powrót po logowaniu go zachowują. Zamówienie tworzy POST pod tym samym adresem (`auth`, `verified`,
   `two_factor`). Gość dostaje `…/zaloguj` (`?register=1` — rejestracja): adres powrotu składa się z ROZPOZNANEGO stanu
   (`permitPurchaseStateFrom()`), nigdy z surowego żądania. ⚠️ Dane osobowe (imię dziecka) idą formularzem, nie adresem.
+- **Konfigurator rezerwacji — `PortalRoutes::STAY_PURCHASE_PAGE`** (`/pl/rezerwuj/{slug}?st=ID&od=RRRR-MM-DD&doby=N…`,
+  `/en/book/{slug}?pos=…&from=…&nights=…`; `stayPurchaseUrl()`, nazwy parametrów w `STAY_PURCHASE_PARAMS`, stan
+  w `Orders\StayPurchaseState`). Te same zasady co strona zakupu pozwolenia: GET publiczny, bez cache, niczego nie
+  zapisuje; POST pod tym samym adresem tworzy zamówienie (`auth`, `verified`, `two_factor`); `…/zaloguj` składa adres
+  powrotu z rozpoznanego stanu. Widok to formularz GET bez skryptu („Przelicz cenę"). Adres bez stanowiska albo daty
+  i stanowisko spoza łowiska → przekierowanie do kalendarza; łowisko bez zakupu online → 404. Wejście: link „Rezerwuj"
+  w rozbiciu ceny kalendarza (`data-calendar-book`; dymek i karta stanowiska na telefonie) — tylko gdy
+  `OnlineSale::stayUrl()` zwraca adres. Reguły ekranu: [`zakup-online.md`](zakup-online.md) §8.
 - **Wspólne podsumowanie** — jeden widok dla każdego składu zamówienia; co pokazuje i co sprawdza serwer:
   [`zakup-online.md`](zakup-online.md) §7. Termin blokady bez skryptu: godzina w strefie łowiska i `meta refresh`.
 - ⚠️ **GET niczego nie zmienia — także powrót z płatności.** Strona stanu pokazuje to, co zapisała obsługa

@@ -12,6 +12,7 @@ use App\Models\FisheryAngler;
 use App\Models\LongTermPermit;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Position;
 use App\Models\User;
 use App\Services\AnglerDetails;
 use App\Services\Booking\BookingRefused;
@@ -25,6 +26,7 @@ use App\Services\ReservationTermsSnapshot;
 use App\Services\WriteTransaction;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * JEDYNE miejsce tworzące zamówienie wędkarza (zadanie 074, ADR-036 opcja A): zamówienie powstaje razem z blokadą
@@ -33,7 +35,8 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Reguły sprzedaży sprawdzają ścieżki zapisu, nie ta klasa: pobyt — `ReservationBooking::hold()` (kroki 1–7, kanał
  * `Online`: bez wyjątków operatora i bez ceny uzgodnionej), pozwolenie — `PermitSale::reserve()`. Odmowa którejkolwiek
- * pozycji wycofuje całość, także porzucenie poprzedniego zamówienia.
+ * pozycji wycofuje całość, także porzucenie poprzedniego zamówienia. Pozwolenie własne kupowane razem z pobytem
+ * liczy się dla niego jak posiadane (zadanie 076, R145) — pobyt dostaje rodzaje z żądania, regułę niesie `PermitEntitlements`.
  *
  * ⚠️ Kolejność blokad wierszy (R111, bez zakleszczeń z zapisem operatora): konto → poprzednie zamówienia konta →
  * stanowisko → rodzaje pozwoleń rosnąco po id. Relacja wędkarza z łowiskiem, rezerwacja i pozwolenie NIE powstają —
@@ -103,10 +106,11 @@ final class OrderPlacement
         ]);
 
         $relation = self::relationOf($user, $request->fishery);
+        $kinds = $this->lockResources($request);
         $total = 0;
 
         if ($request->stay !== null) {
-            $total += $this->holdStay($order, $request->stay, $user, $relation, $until)->amount_cents;
+            $total += $this->holdStay($order, $request->stay, $user, $relation, $until, self::ownKinds($request->permits, $kinds))->amount_cents;
         }
 
         $total += $this->holdPermits($order, $request->fishery, $request->permits, $relation);
@@ -117,10 +121,60 @@ final class OrderPlacement
     }
 
     /**
+     * Blokady wierszy z góry, w kolejności jedynej ścieżki zapisu i realizacji (`OrderFulfilment::lockResources()`,
+     * ADR-036): stanowisko, potem rodzaje pozwoleń rosnąco po id — dwa zamówienia z tymi samymi rodzajami w odwrotnej
+     * kolejności się nie zakleszczą. ⚠️ Pobyt blokuje dalej wiersze pozwoleń-kandydatów i usług, a pozwolenia — wiersze
+     * pozwoleń osoby; rodzaje MUSZĄ być zablokowane przed nimi, bo wpis operatora (`PermitSale`) idzie rodzaj → pozwolenia.
+     * `ReservationBooking::hold()` i `PermitSale::reserve()` blokują te same wiersze ponownie — w tej samej transakcji to
+     * nie zmienia kolejności.
+     *
+     * @return Collection<int, LongTermPermit> rodzaje pozwoleń żądania, świeżo odczytane pod blokadą, kluczowane id
+     */
+    private function lockResources(OrderRequest $request): Collection
+    {
+        if ($request->stay !== null) {
+            Position::query()->whereKey($request->stay->position->getKey())->lockForUpdate()->first();
+        }
+
+        $ids = array_values(array_unique(array_map(fn (OrderPermitRequest $permit): int => (int) $permit->permit->getKey(), $request->permits)));
+
+        return $ids === []
+            ? new Collection
+            : LongTermPermit::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+    }
+
+    /**
+     * Rodzaje pozwoleń WŁASNYCH kupowane w tym zamówieniu — pobyt liczy je jak posiadane (zadanie 076, R145):
+     * wymóg stanowiska, limity rodzaju, cena posiadacza i wymóg usług. Pozwolenie dla dziecka nie uprawnia do
+     * rezerwacji. Regułę niesie `PermitEntitlements`; czy rodzaj wolno sprzedać, sprawdza `PermitSale::reserve()`
+     * niżej w tej samej transakcji — odmowa pozwolenia wycofuje także blokadę pobytu.
+     *
+     * @param  list<OrderPermitRequest>  $permits
+     * @param  Collection<int, LongTermPermit>  $kinds
+     * @return list<LongTermPermit>
+     */
+    private static function ownKinds(array $permits, Collection $kinds): array
+    {
+        $own = [];
+
+        foreach ($permits as $permit) {
+            $kind = $kinds->get((int) $permit->permit->getKey());
+
+            if ($kind !== null && ! $kind->is_for_child) {
+                $own[(int) $kind->getKey()] = $kind;
+            }
+        }
+
+        return array_values($own);
+    }
+
+    /**
      * Pozycja rezerwacji: kroki 1–7 jedynej ścieżki zapisu, w kroku 8 sloty i egzemplarze należą do pozycji.
      * Migawka niesie komplet warunków (`ReservationTermsSnapshot`) i przedziały dób — realizacja nie liczy ich od nowa.
+     *
+     * @param  list<LongTermPermit>  $purchasedPermits  pozwolenia własne z tego samego zamówienia (`ownKinds()`)
      */
-    private function holdStay(Order $order, OrderStayRequest $stay, User $user, ?FisheryAngler $relation, CarbonImmutable $until): OrderItem
+    private function holdStay(Order $order, OrderStayRequest $stay, User $user, ?FisheryAngler $relation, CarbonImmutable $until, array $purchasedPermits): OrderItem
     {
         $contact = ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone];
 
@@ -140,6 +194,7 @@ final class OrderPlacement
             ),
             fn (PreparedBooking $prepared): OrderItem => $this->stayItem($order, $prepared, $stay, $contact),
             $until,
+            $purchasedPermits,
         );
     }
 
@@ -181,6 +236,9 @@ final class OrderPlacement
                 'nights' => $stay->nights,
                 'slots' => $slots,
                 'permit_purchase_id' => $prepared->permit->permit?->getKey(),
+                // „Pozwolenie przyszłe" (zadanie 076, R145): rodzaj kupowany w tym zamówieniu, który dał pobytowi
+                // uprawnienia posiadacza — realizacja wskaże w rezerwacji zakup powstały z pozycji tego rodzaju.
+                'future_permit_id' => $prepared->permit->entitlement->future?->getKey(),
                 'terms' => $terms,
             ],
         ]);
@@ -189,8 +247,8 @@ final class OrderPlacement
     /**
      * Pozycje pozwoleń: reguły sprzedaży i limit pod blokadą wiersza rodzaju; miejsce trzyma sama pozycja.
      *
-     * ⚠️ Dwie kolejności naraz (zadanie 077, R132/R133). **Blokady** wierszy rodzajów zakłada się z góry, rosnąco po id —
-     * dwa zamówienia z tymi samymi rodzajami w odwrotnej kolejności się nie zakleszczą. **Reguły** sprawdza się
+     * ⚠️ Dwie kolejności naraz (zadanie 077, R132/R133). **Blokady** wierszy rodzajów zakłada się z góry, rosnąco po id
+     * (`lockResources()`, przed pobytem) — dwa zamówienia z tymi samymi rodzajami w odwrotnej kolejności się nie zakleszczą. **Reguły** sprawdza się
      * w kolejności realizacji: pozwolenia własne przed pozwoleniami dzieci, bo opiekun kupowany w tym samym zamówieniu
      * uzasadnia pozwolenie dziecka, a „jedno na osobę" liczy też wcześniejsze pozycje (`SameOrderPermits`).
      * `PermitSale::reserve()` blokuje wiersz rodzaju ponownie — w tej samej transakcji to nie zmienia kolejności blokad.
@@ -200,12 +258,6 @@ final class OrderPlacement
      */
     private function holdPermits(Order $order, Fishery $fishery, array $permits, ?FisheryAngler $relation): int
     {
-        $ids = array_values(array_unique(array_map(fn (OrderPermitRequest $permit): int => (int) $permit->permit->getKey(), $permits)));
-
-        if ($ids !== []) {
-            LongTermPermit::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
-        }
-
         $siblings = new SameOrderPermits;
         $total = 0;
 

@@ -36,6 +36,9 @@ enum BookingProblem: string
     /** Rezerwacja z zakupu online — status płatności ustawia płatność, operator go nie zmienia (075 R64). */
     case PaidOnline = 'paid_online';
 
+    /** Rezygnacja wędkarza z rezerwacji opłaconej online — zablokowana w wersji demonstracyjnej (076 R142). */
+    case OnlineResignation = 'online_resignation';
+
     public function label(): string
     {
         return match ($this) {
@@ -48,6 +51,7 @@ enum BookingProblem: string
             self::EmailTaken => __('Another angler of this fishery already uses this email address'),
             self::NotActive => __('The reservation is no longer active'),
             self::PaidOnline => __('This reservation was paid online — its payment status is set by the payment'),
+            self::OnlineResignation => __('The reservation was paid online. To cancel it, contact the fishery.'),
         };
     }
 }

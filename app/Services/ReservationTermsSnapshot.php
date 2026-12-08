@@ -101,9 +101,13 @@ final class ReservationTermsSnapshot
     }
 
     /**
+     * Rozbicie ceny w kształcie `reservation_terms.price_breakdown`. Publiczne dla podglądu PRZED zamówieniem
+     * (konfigurator rezerwacji, zadanie 076): ekran pokazuje doby tą samą funkcją co „Moje rezerwacje" i podsumowanie
+     * (`AnglerAccount::priceLines()`), więc kształt ma jeden dom.
+     *
      * @return array<string, mixed>
      */
-    private static function breakdown(StayPriceBreakdown $breakdown): array
+    public static function breakdown(StayPriceBreakdown $breakdown): array
     {
         $nights = [];
 
@@ -205,9 +209,11 @@ final class ReservationTermsSnapshot
     }
 
     /**
+     * Wybrane usługi w kształcie `reservation_terms.services` — publiczne z tego samego powodu co `breakdown()`.
+     *
      * @return array<int, array<string, mixed>>
      */
-    private static function services(StayServicesQuote $quote): array
+    public static function services(StayServicesQuote $quote): array
     {
         $lines = [];
 

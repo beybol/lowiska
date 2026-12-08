@@ -7,6 +7,7 @@ use App\Mail\VerifyEmailMail;
 use App\Services\FisheryReadCache;
 use App\Services\Orders\Fulfilment\OrderItemFulfillers;
 use App\Services\Orders\Fulfilment\PermitItemFulfiller;
+use App\Services\Orders\Fulfilment\ReservationItemFulfiller;
 use App\Services\Payments\FakePaymentDriver;
 use App\Services\Payments\PaymentDrivers;
 use App\Support\FisheryMediaActivity;
@@ -73,8 +74,9 @@ class AppServiceProvider extends ServiceProvider
         $paymentDriver = config('payments.driver');
         static::assertPaymentDriverIsSafe(app()->environment(), is_string($paymentDriver) ? $paymentDriver : null);
 
-        // Realizatory pozycji opłaconego zamówienia (ADR-036): pozwolenie — zadanie 077; rezerwację dopisuje 076.
+        // Realizatory pozycji opłaconego zamówienia (ADR-036): pozwolenie — zadanie 077, rezerwacja — zadanie 076.
         $this->app->make(OrderItemFulfillers::class)->register(OrderItemKind::Permit, PermitItemFulfiller::class);
+        $this->app->make(OrderItemFulfillers::class)->register(OrderItemKind::Reservation, ReservationItemFulfiller::class);
 
         // Wspólny layout maili (zadanie 040): powiadomienie wysyła wiadomość `PortalMailable`.
         VerifyEmail::toMailUsing(function ($notifiable, $url) {

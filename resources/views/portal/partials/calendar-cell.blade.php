@@ -10,7 +10,10 @@
         <div class="group relative rounded-sm px-1 py-1 outline-none hover:bg-b50 hover:ring-1 hover:ring-b400 focus-visible:ring-2 focus-visible:ring-b400" tabindex="0" data-calendar-tip>
             <span class="block font-semibold whitespace-nowrap text-b600">{{ $cell['price'] }}</span>
             <span class="block text-[11px] whitespace-nowrap text-muted">{{ $cell['nights'] }}@if ($cell['surcharge']) · {{ __('with surcharge') }}@endif</span>
-            <div class="invisible absolute top-full left-1/2 z-40 mt-1 w-64 -translate-x-1/2 rounded-md border border-line bg-white p-3 text-left opacity-0 shadow-3 transition group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100 [@media(hover:none)]:group-focus-within:visible [@media(hover:none)]:group-focus-within:opacity-100" role="tooltip" data-calendar-tip-body>
+            {{-- Dymek niesie przycisk „Rezerwuj" (076): pseudoelementy `before`/`after` zakrywają odstęp między komórką
+                 a dymkiem, żeby mysz doszła do przycisku bez zgubienia najechania; klawiatura dochodzi do niego Tabem
+                 (`group-has-[a:focus-visible]`). ⚠️ Nadal bez zwykłego `:focus-within` dla myszy. --}}
+            <div class="invisible absolute top-full left-1/2 z-40 mt-1 w-64 -translate-x-1/2 rounded-md border border-line bg-white p-3 text-left opacity-0 shadow-3 transition before:absolute before:inset-x-0 before:-top-2 before:h-2 before:content-[''] after:absolute after:inset-x-0 after:-bottom-2 after:h-2 after:content-[''] group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100 group-has-[a:focus-visible]:visible group-has-[a:focus-visible]:opacity-100 [@media(hover:none)]:group-focus-within:visible [@media(hover:none)]:group-focus-within:opacity-100" role="tooltip" data-calendar-tip-body>
                 @include('portal.partials.calendar-breakdown', ['tip' => $cell['tooltip']])
             </div>
         </div>

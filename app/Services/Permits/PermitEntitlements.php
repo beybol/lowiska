@@ -4,6 +4,7 @@ namespace App\Services\Permits;
 
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\SaleUnavailabilityReason;
+use App\Models\LongTermPermit;
 use App\Models\PermitPurchase;
 use App\Models\Position;
 use Carbon\CarbonImmutable;
@@ -26,7 +27,10 @@ use Illuminate\Support\Collection;
  * - **limity rodzaju** (058) liczą się po rezerwacjach zapisanych na pozwoleniu, łącznie dla wszystkich łowisk
  *   zakresu: aktywne naraz — oczekujące i potwierdzone, których pobyt się nie skończył; doby w miesiącu — każda
  *   doba oczekującej albo potwierdzonej rezerwacji w miesiącu dnia, w którym się zaczyna. Zmieniana rezerwacja
- *   (`$excludingReservationId`) nie liczy się sama ze sobą.
+ *   (`$excludingReservationId`) nie liczy się sama ze sobą;
+ * - **pozwolenie kupowane w tym samym zamówieniu** (zadanie 076, R145) liczy się jak posiadane — wymóg stanowiska,
+ *   limity rodzaju, cena posiadacza i wymóg usług — ale dopiero, gdy żadne posiadane pozwolenie nie zostało dobrane;
+ *   wynik niesie wtedy RODZAJ (`PermitEntitlement::$future`), a zakup wskazuje realizacja zamówienia.
  *
  * ⚠️ Klasa tylko czyta. Ścieżka zapisu blokuje wiersze kandydatów (`candidateIds()`) PRZED `resolve()`, żeby dwie
  * równoległe rezerwacje nie przekroczyły limitu (`dostepnosc.md` §6). Warstwa oferty dostaje wyłącznie wynik —
@@ -46,6 +50,11 @@ final class PermitEntitlements
             ->all());
     }
 
+    /**
+     * @param  list<LongTermPermit>  $purchasing  „pozwolenia przyszłe" (zadanie 076, R145): RODZAJE kupowane w tym samym
+     *                                            zamówieniu co pobyt. Podaje je wyłącznie ścieżka zakupu online
+     *                                            (`ReservationBooking::hold()`) i podgląd konfiguratora
+     */
     public static function resolve(
         ?int $personId,
         Position $position,
@@ -53,38 +62,99 @@ final class PermitEntitlements
         int $nights,
         ?int $excludingReservationId = null,
         ?CarbonInterface $now = null,
+        array $purchasing = [],
     ): PermitEntitlement {
         [$from, $to] = self::stay($first, $nights);
         $candidates = self::candidates($personId, (int) $position->fishery_id, $from, $nights);
         $whole = $candidates->filter(fn (PermitPurchase $purchase): bool => $purchase->valid_from->toDateString() <= $from
             && $purchase->valid_to->toDateString() >= $to);
-        $held = array_values(array_unique($whole->map(fn (PermitPurchase $purchase): int => (int) $purchase->long_term_permit_id)->all()));
+        $bought = self::purchased($purchasing, $from, $to);
+        $boughtWhole = array_values(array_filter($bought, fn (LongTermPermit $kind): bool => self::coversWhole($kind, $from, $to)));
+        $held = array_values(array_unique([
+            ...$whole->map(fn (PermitPurchase $purchase): int => (int) $purchase->long_term_permit_id)->all(),
+            ...array_map(fn (LongTermPermit $kind): int => (int) $kind->getKey(), $boughtWhole),
+        ]));
         $required = $position->requiredPermits()->pluck('long_term_permits.id')->map(fn ($id): int => (int) $id)->all();
         $limits = new PermitLimits(PermitLimits::nightsPerMonth($from, $nights), $excludingReservationId, CarbonImmutable::instance($now ?? now()));
 
         // Stanowisko bez wymogu: pozwolenie z wolnym limitem daje cenę posiadacza, bez niego — cena bez zniżki.
         if ($required === []) {
             $chosen = $limits->firstFree($candidates);
+            $future = $chosen === null ? $limits->firstFreeNew($bought) : null;
 
-            return new PermitEntitlement(permit: $chosen, heldPermitIds: $held, remaining: $limits->remaining($chosen));
+            return new PermitEntitlement(
+                permit: $chosen,
+                heldPermitIds: $held,
+                remaining: $future === null ? $limits->remaining($chosen) : $limits->remainingOfNew($future),
+                future: $future,
+            );
         }
 
         $matching = $whole->filter(fn (PermitPurchase $purchase): bool => in_array((int) $purchase->long_term_permit_id, $required, true));
 
         if ($matching->isEmpty()) {
             $partial = $candidates->contains(fn (PermitPurchase $purchase): bool => in_array((int) $purchase->long_term_permit_id, $required, true));
+            $refusal = $partial ? SaleUnavailabilityReason::PermitNotCoveringStay : SaleUnavailabilityReason::PermitHoldersOnly;
 
-            return new PermitEntitlement(
-                refusal: $partial ? SaleUnavailabilityReason::PermitNotCoveringStay : SaleUnavailabilityReason::PermitHoldersOnly,
-                heldPermitIds: $held,
-            );
+            return self::fromPurchased(
+                array_values(array_filter($boughtWhole, fn (LongTermPermit $kind): bool => in_array((int) $kind->getKey(), $required, true))),
+                $limits,
+                $held,
+            ) ?? new PermitEntitlement(refusal: $refusal, heldPermitIds: $held);
         }
 
+        // ⚠️ Posiadacz z wyczerpanym limitem dostaje odmowę także wtedy, gdy dokłada do zamówienia inny rodzaj —
+        // „pozwolenie przyszłe" nie zastępuje posiadanego (073 R40).
         $chosen = $limits->firstFree($matching);
 
         return $chosen === null
             ? new PermitEntitlement(refusal: SaleUnavailabilityReason::PermitLimitReached, exhausted: $matching->first(), heldPermitIds: $held)
             : new PermitEntitlement(permit: $chosen, heldPermitIds: $held, remaining: $limits->remaining($chosen));
+    }
+
+    /**
+     * Wynik dla stanowiska z wymogiem spełnianym przez pozwolenie kupowane w tym samym zamówieniu: pierwsze, którego
+     * limity rodzaju mieszczą pobyt (nowe pozwolenie nie ma jeszcze żadnej rezerwacji); żadne się nie mieści — odmowa
+     * z limitu. `null` — zamówienie nie niesie pozwolenia spełniającego wymóg.
+     *
+     * @param  list<LongTermPermit>  $kinds  rodzaje wymagane przez stanowisko, ważne w całym pobycie
+     * @param  array<int, int>  $held
+     */
+    private static function fromPurchased(array $kinds, PermitLimits $limits, array $held): ?PermitEntitlement
+    {
+        if ($kinds === []) {
+            return null;
+        }
+
+        $future = $limits->firstFreeNew($kinds);
+
+        return $future === null
+            ? new PermitEntitlement(refusal: SaleUnavailabilityReason::PermitLimitReached, heldPermitIds: $held)
+            : new PermitEntitlement(heldPermitIds: $held, remaining: $limits->remainingOfNew($future), future: $future);
+    }
+
+    /**
+     * Rodzaje kupowane w zamówieniu, które mogą mieć znaczenie dla pobytu: nie „dla dziecka", z sezonem nachodzącym
+     * na pobyt — w kolejności doboru (wcześniejszy koniec ważności, potem id), jak pozwolenia posiadane. Czy rodzaj
+     * jest w sprzedaży i obejmuje łowisko, sprawdza `PermitSale::reserve()` w tej samej transakcji zamówienia.
+     *
+     * @param  list<LongTermPermit>  $purchasing
+     * @return list<LongTermPermit>
+     */
+    private static function purchased(array $purchasing, string $from, string $to): array
+    {
+        $kinds = array_values(array_filter($purchasing, fn (LongTermPermit $kind): bool => ! $kind->is_for_child
+            && $kind->valid_from->toDateString() <= $to
+            && $kind->valid_to->toDateString() >= $from));
+
+        usort($kinds, fn (LongTermPermit $a, LongTermPermit $b): int => [$a->valid_to->toDateString(), $a->getKey()] <=> [$b->valid_to->toDateString(), $b->getKey()]);
+
+        return $kinds;
+    }
+
+    private static function coversWhole(LongTermPermit $kind, string $from, string $to): bool
+    {
+        return $kind->valid_from->toDateString() <= $from && $kind->valid_to->toDateString() >= $to;
     }
 
     /**

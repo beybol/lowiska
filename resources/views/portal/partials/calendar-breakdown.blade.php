@@ -15,3 +15,7 @@
 @if ($tip['services'] !== [])
     <p class="text-[11px] text-muted">{{ __('Next to the price, not in the total — services join the price with online purchase.') }}</p>
 @endif
+{{-- „Rezerwuj" (zadanie 076, 073 R49): wejście do konfiguratora z tym pobytem — tylko tam, gdzie działa zakup online. --}}
+@if (($tip['book_url'] ?? null) !== null)
+    <a href="{{ $tip['book_url'] }}" rel="nofollow" class="mt-2 block rounded-md bg-b600 px-3 py-1.5 text-center text-[12.5px] font-semibold text-white hover:bg-b700" data-calendar-book>{{ __('Book') }}</a>
+@endif

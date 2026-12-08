@@ -128,13 +128,7 @@ class PermitPurchaseController extends Controller
     /** Opublikowane łowisko z zakupem online — slug z adresu; każde inne: 404. */
     private function fishery(string $slug): Fishery
     {
-        $record = Fishery::query()->published()->with(['state', 'currency'])->where('slug', $slug)->first();
-
-        if ($record === null || ! OnlineSale::availableIn($record)) {
-            abort(404);
-        }
-
-        return $record;
+        return OnlineSale::fisheryBySlug($slug) ?? abort(404);
     }
 
     /**

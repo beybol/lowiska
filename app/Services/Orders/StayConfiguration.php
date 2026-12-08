@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Services\Orders;
+
+use App\Enums\SaleUnavailabilityReason;
+use App\Models\Fishery;
+use App\Models\PermitPurchase;
+use App\Models\Position;
+use App\Models\ReservationTerms;
+use App\Services\AnglerAccount;
+use App\Services\Permits\PermitEntitlement;
+use App\Services\Permits\PermitOfferCard;
+use App\Services\ReservationTermsSnapshot;
+use App\Services\StayOfferVerdict;
+use App\Services\StayServicesQuote;
+use Carbon\CarbonImmutable;
+
+/**
+ * Wynik `StayConfigurator::configure()` — wszystko, co pokazuje konfigurator rezerwacji w portalu (zadanie 076,
+ * makieta 073 §2), i żądanie zamówienia, które z niego powstaje. Tylko dane i ich prezentacja: reguły i kwoty
+ * pochodzą z warstwy oferty (`StayOffer`), `PermitEntitlements` i `PermitsForStay`.
+ *
+ * - `state` — stan ZNORMALIZOWANY: obsada przycięta do pojemności stanowiska, usługi wyłącznie wybieralne,
+ *   pozwolenie wyłącznie to, które wejdzie do zamówienia. Z niego powstają adresy i pola formularza „Dalej";
+ * - `entitlement` — co pozwolenia dają w tym pobycie, z pozwoleniem wybranym do kupienia liczonym jak posiadane (R145);
+ * - `cards` / `selected` — pozwolenia do kupienia spełniające wymóg stanowiska (puste dla posiadacza i dla stanowiska
+ *   bez wymogu) i wybrane z nich;
+ * - `dropped` — dlaczego pozwolenie z adresu nie weszło do zamówienia (R146) albo `null`.
+ */
+final readonly class StayConfiguration
+{
+    /** Wędkarz okazał się posiadaczem — pozwolenie z adresu znika z zamówienia (R146). */
+    public const DROPPED_HOLDER = 'holder';
+
+    /** Pozwolenia z adresu nie da się już kupić do tego pobytu (wyprzedane, poza ofertą, sezon nie obejmuje pobytu). */
+    public const DROPPED_UNAVAILABLE = 'unavailable';
+
+    /**
+     * @param  list<PermitOfferCard>  $cards
+     */
+    public function __construct(
+        public Fishery $fishery,
+        public Position $position,
+        public CarbonImmutable $first,
+        public StayPurchaseState $state,
+        public PermitEntitlement $entitlement,
+        public array $cards,
+        public ?PermitOfferCard $selected,
+        public StayOfferVerdict $verdict,
+        public StayServicesQuote $quote,
+        public ?string $dropped = null,
+    ) {}
+
+    /** Pozwolenie posiadacza, którego użyje rezerwacja — dobrane przez system regułą 058 (073 R39). */
+    public function usedPermit(): ?PermitPurchase
+    {
+        return $this->entitlement->permit;
+    }
+
+    /** Stanowisko wymaga pozwolenia, wędkarz go nie ma, a jest z czego wybrać — „Dalej" czeka na wybór (R38). */
+    public function needsPermitChoice(): bool
+    {
+        return $this->entitlement->refusal !== null && $this->cards !== [];
+    }
+
+    /**
+     * Odmowa, której wędkarz nie usunie wyborem w konfiguratorze — komunikat z tego samego słownika co panel (G11).
+     * Termin zajęty przez rezerwację i przez zakup innego wędkarza brzmi tak samo (074 R54).
+     */
+    public function refusal(): ?string
+    {
+        if ($this->needsPermitChoice()) {
+            return null;
+        }
+
+        $reason = $this->entitlement->refusal ?? ($this->verdict->available ? null : $this->verdict->reason);
+
+        return match (true) {
+            $reason === null => null,
+            $reason->isOccupancy() => __('This term has just been taken. Go back to the calendar and pick another one.'),
+            $reason === SaleUnavailabilityReason::PermitLimitReached => $this->limitRefusal(),
+            default => $reason->label(),
+        };
+    }
+
+    public function canOrder(): bool
+    {
+        return $this->entitlement->refusal === null && $this->verdict->available && $this->verdict->breakdown !== null;
+    }
+
+    public function stayTotalCents(): int
+    {
+        return (int) $this->verdict->breakdown?->totalInCents();
+    }
+
+    public function totalCents(): int
+    {
+        return $this->stayTotalCents() + $this->quote->totalInCents() + (int) $this->selected?->priceCents;
+    }
+
+    /**
+     * Rozbicie na doby i usługi — ta sama funkcja i ten sam kształt co „Moje rezerwacje" i podsumowanie zamówienia.
+     *
+     * @return array{nights: list<array{label: string, total_cents: int, lines: list<array{label: string, amount_cents: int}>}>, services: list<array{label: string, amount_cents: int}>, total_cents: int, agreed: bool}|null
+     */
+    public function price(): ?array
+    {
+        $breakdown = $this->verdict->breakdown;
+
+        if (! $this->canOrder() || $breakdown === null) {
+            return null;
+        }
+
+        return AnglerAccount::priceLines((new ReservationTerms)->forceFill([
+            'price_breakdown' => ReservationTermsSnapshot::breakdown($breakdown),
+            'services' => ReservationTermsSnapshot::services($this->quote),
+            'total_cents' => $this->stayTotalCents() + $this->quote->totalInCents(),
+        ]));
+    }
+
+    /** Dzień, w którym kończy się ostatnia doba pobytu (data lokalna łowiska). */
+    public function lastDay(): CarbonImmutable
+    {
+        return $this->first->addDays($this->state->nights);
+    }
+
+    public function stayRequest(): OrderStayRequest
+    {
+        return new OrderStayRequest(
+            $this->position,
+            $this->first->toDateString(),
+            $this->state->nights,
+            $this->state->anglers,
+            $this->state->companions,
+            $this->state->services,
+        );
+    }
+
+    /**
+     * @return list<OrderPermitRequest>
+     */
+    public function permitRequests(): array
+    {
+        return $this->selected === null ? [] : [new OrderPermitRequest($this->selected->permit)];
+    }
+
+    /** Posiadacz z wyczerpanym limitem (073 R40): nazwa pozwolenia i odmowa, bez propozycji kupna innego. */
+    private function limitRefusal(): string
+    {
+        $name = $this->entitlement->exhausted->permit_name ?? $this->selected?->permit->name;
+
+        return $name === null
+            ? SaleUnavailabilityReason::PermitLimitReached->label()
+            : __('The reservation limit of the permit ":name" does not allow this stay. You can not book this position until the limit allows it.', ['name' => $name]);
+    }
+}

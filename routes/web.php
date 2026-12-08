@@ -15,6 +15,7 @@ use App\Http\Controllers\Portal\PermitPurchaseController;
 use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\Portal\ReservationLinkController;
 use App\Http\Controllers\Portal\SeoController;
+use App\Http\Controllers\Portal\StayPurchaseController;
 use App\Http\Controllers\ProfileRedirectController;
 use App\Http\Controllers\SocialAuthController;
 use App\Http\Middleware\SetPortalLocale;
@@ -265,6 +266,29 @@ Route::middleware(SetPortalLocale::class)->group(function () {
             ->name($name.'.store')
             ->defaults('locale', $locale);
         Route::get("{$locale}/{$slug}/".PortalRoutes::PERMIT_PURCHASE_SIGN_IN[$locale], [PermitPurchaseController::class, 'signIn'])
+            ->where('fishery', '[a-z0-9-]+')
+            ->middleware(['two_factor', 'throttle:30,1'])
+            ->name($name.'.sign-in')
+            ->defaults('locale', $locale);
+    }
+
+    // Konfigurator rezerwacji (zadanie 076) — PRZED regionem i stroną łowiska (ten sam kształt adresu). Jak zakup
+    // pozwolenia: GET publiczny i bez zapisu (stan w adresie, ADR-022, 073 R36), zamówienie tworzy wyłącznie POST
+    // zalogowanego konta z potwierdzonym adresem, `…/zaloguj` zapisuje adres powrotu.
+    foreach (PortalRoutes::STAY_PURCHASE_PAGE as $locale => $slug) {
+        $name = PortalRoutes::stayPurchaseRouteName($locale);
+
+        Route::get("{$locale}/{$slug}", [StayPurchaseController::class, 'show'])
+            ->where('fishery', '[a-z0-9-]+')
+            ->middleware(['two_factor', PortalRoutes::NO_STORE])
+            ->name($name)
+            ->defaults('locale', $locale);
+        Route::post("{$locale}/{$slug}", [StayPurchaseController::class, 'store'])
+            ->where('fishery', '[a-z0-9-]+')
+            ->middleware(['auth', 'two_factor', 'verified', 'throttle:30,1'])
+            ->name($name.'.store')
+            ->defaults('locale', $locale);
+        Route::get("{$locale}/{$slug}/".PortalRoutes::PERMIT_PURCHASE_SIGN_IN[$locale], [StayPurchaseController::class, 'signIn'])
             ->where('fishery', '[a-z0-9-]+')
             ->middleware(['two_factor', 'throttle:30,1'])
             ->name($name.'.sign-in')

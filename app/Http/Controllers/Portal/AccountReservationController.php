@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
+use App\Models\Reservation;
 use App\Models\User;
 use App\Services\AnglerAccount;
 use App\Services\AnglerLinking;
@@ -71,7 +72,7 @@ class AccountReservationController extends Controller
         $record = $this->account->find($user, $reservation);
 
         if (! AnglerAccount::canResign($record)) {
-            return $this->cannotResign($record->getKey());
+            return $this->cannotResign($record);
         }
 
         return view('portal.account.resign', [
@@ -89,7 +90,7 @@ class AccountReservationController extends Controller
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
 
         if (! AnglerAccount::canResign($record)) {
-            return $this->cannotResign($record->getKey());
+            return $this->cannotResign($record);
         }
 
         $outcome = $this->linking->resign($record, $data['reason'] ?? null);
@@ -100,10 +101,11 @@ class AccountReservationController extends Controller
                 : __('This reservation can no longer be cancelled.'));
     }
 
-    private function cannotResign(int $reservationId): RedirectResponse
+    /** Rezerwacja opłacona online dostaje wyjaśnienie z odesłaniem do łowiska (076 R142), każda inna — „już nie można". */
+    private function cannotResign(Reservation $reservation): RedirectResponse
     {
-        return redirect()->to(PortalRoutes::accountUrl('reservation', null, $reservationId))
-            ->with('account_notice', __('This reservation can no longer be cancelled.'));
+        return redirect()->to(PortalRoutes::accountUrl('reservation', null, $reservation->getKey()))
+            ->with('account_notice', AnglerAccount::resignBlockedMessage($reservation) ?? __('This reservation can no longer be cancelled.'));
     }
 
     private function user(Request $request): User

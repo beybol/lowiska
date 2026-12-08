@@ -11,6 +11,8 @@ use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\PositionAttributeValue;
 use App\Models\PositionGroup;
+use App\Services\Orders\OnlineSale;
+use App\Services\Orders\StayPurchaseState;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -595,7 +597,10 @@ final class PortalCalendar
      * Rozbicie ceny ze wspólnego miejsca (`StayPriceExplanation`, zadanie 047 B2) — ten sam skład co
      * w formularzach panelu; tutaj tylko formatowanie dla wędkarza. Usługi obowiązkowe POD sumą, osobno (§3.4).
      *
-     * @return array{title: string, lines: list<array{label: string, amount: string}>, total: string, discount: string|null, services: list<string>}
+     * `book_url` — adres konfiguratora rezerwacji dla TEGO pobytu (przycisk „Rezerwuj", zadanie 076); `null`, gdy
+     * w łowisku nie działa zakup online (`OnlineSale`).
+     *
+     * @return array{title: string, lines: list<array{label: string, amount: string}>, total: string, discount: string|null, services: list<string>, book_url: string|null}
      */
     private function breakdown(SaleCalendarCell $cell, SaleCalendarRow $row): array
     {
@@ -623,6 +628,11 @@ final class PortalCalendar
             'discount' => $discount > 0 ? '−'.AmountFormatter::forVisitor($discount, $this->currency()) : null,
             'total' => AmountFormatter::forVisitor((int) $cell->totalInCents, $this->currency()),
             'services' => $services,
+            'book_url' => OnlineSale::stayUrl(
+                $this->fishery,
+                new StayPurchaseState((int) $row->position->getKey(), $cell->night->toDateString(), (int) $cell->nights, $this->anglers),
+                $this->locale,
+            ),
         ];
     }
 

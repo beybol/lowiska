@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AnglerLinkStatus;
+use App\Enums\BookingProblem;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\ConsentContext;
@@ -513,9 +514,18 @@ final class AnglerLinking
         });
     }
 
-    /** „Zrezygnuj": anulacja tej rezerwacji przez wędkarza, zwrot z warunków umowy. */
+    /**
+     * „Zrezygnuj": anulacja tej rezerwacji przez wędkarza, zwrot z warunków umowy.
+     *
+     * ⚠️ Rezerwacji opłaconej online wędkarz w wersji demonstracyjnej nie anuluje (076 R142) — odmowa zapada TUTAJ,
+     * dla każdej drogi (konto, link z maila); brak przycisku w koncie jest tylko podpowiedzią.
+     */
     public function resign(Reservation $reservation, ?string $reason = null): BookingOutcome
     {
+        if ($reservation->isOnlinePurchase()) {
+            return BookingOutcome::problem(BookingProblem::OnlineResignation);
+        }
+
         $outcome = $this->booking->cancel($reservation, new CancellationRequest(
             reason: CancellationReason::Angler,
             message: filled($reason) ? $reason : null,

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AnglerLinkStatus;
+use App\Enums\BookingProblem;
 use App\Enums\CancellationReason;
 use App\Enums\PaymentStatus;
 use App\Enums\ReservationStatus;
@@ -149,10 +150,24 @@ final class AnglerAccount
         return $reservation->status === ReservationStatus::Pending;
     }
 
-    /** „Zrezygnuj" — aktywna rezerwacja przed rozpoczęciem pobytu (po rozpoczęciu przycisku nie ma). */
+    /**
+     * „Zrezygnuj" — aktywna rezerwacja przed rozpoczęciem pobytu (po rozpoczęciu przycisku nie ma). Rezerwacji
+     * opłaconej online wędkarz w wersji demonstracyjnej nie anuluje sam (076 R142) — patrz `resignBlockedMessage()`.
+     */
     public static function canResign(Reservation $reservation, ?CarbonImmutable $now = null): bool
     {
-        return $reservation->isActive() && ! $reservation->hasStarted($now);
+        return $reservation->isActive() && ! $reservation->hasStarted($now) && ! $reservation->isOnlinePurchase();
+    }
+
+    /**
+     * Wyjaśnienie zamiast przycisku „Zrezygnuj" dla rezerwacji opłaconej online, z której inaczej dałoby się
+     * zrezygnować (aktywna, przed pobytem): tekst odsyła do łowiska. `null` — nie ma czego wyjaśniać.
+     */
+    public static function resignBlockedMessage(Reservation $reservation, ?CarbonImmutable $now = null): ?string
+    {
+        return $reservation->isOnlinePurchase() && $reservation->isActive() && ! $reservation->hasStarted($now)
+            ? BookingProblem::OnlineResignation->label()
+            : null;
     }
 
     /** Status dla wędkarza — bez „Do kontaktu" i innych stanów pracy łowiska. */

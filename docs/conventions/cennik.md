@@ -286,6 +286,13 @@ pakietu działają **same z siebie**. Odmowa ze spoiwa niesie zakres pakietu, wi
   Korzystają z niej dymek kalendarza portalu (`PortalCalendar`) i formularze rezerwacji panelu
   (`ReservationFormQuote`). Kwoty w groszach — formatuje widok (portal `forVisitor`, panel `cents`).
   ⚠️ Warstwa oferty nie przejmuje prezentacji (granica ADR-015) — nie dokładaj linii rozbicia do `StayOffer`.
+- **Rozbicie NA DOBY dla wędkarza** (podsumowanie zamówienia, „Moje rezerwacje", konfigurator rezerwacji) składa
+  `AnglerAccount::priceLines()` z kształtu zamrożonych warunków. Konfigurator nie ma jeszcze warunków, więc buduje ten
+  sam kształt z oferty przez publiczne `ReservationTermsSnapshot::breakdown()` i `services()` — nie pisz drugiego
+  układania linii na potrzeby podglądu.
+- **Cena posiadacza z pozwoleniem kupowanym w tym samym zamówieniu** (zadanie 076): warstwa oferty dostaje `Holder`
+  z `PermitEntitlement::offerHolding()` tak samo jak dla pozwolenia posiadanego — reguła w
+  [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §6; cennik niczego o zamówieniu nie wie.
 
 - **Tekst warunku dopłaty ma jeden dom — `PriceRule::conditionText()`** (obsada, dni tygodnia jako
   przedział dób, daty), okres stawki — `PriceRule::visitorPeriod()`; `periodText()` zostaje dla

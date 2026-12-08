@@ -4,6 +4,7 @@ namespace App\Services\Permits;
 
 use App\Enums\PermitHolding;
 use App\Enums\SaleUnavailabilityReason;
+use App\Models\LongTermPermit;
 use App\Models\PermitPurchase;
 
 /**
@@ -14,7 +15,10 @@ use App\Models\PermitPurchase;
  * - `refusal` — odmowa z wymogu stanowiska: brak wymaganego rodzaju, sezon nie obejmuje pobytu albo wyczerpany limit.
  *   Stanowisko bez wymogu nie odmawia nigdy — bez pozwolenia rezerwacja idzie po cenie bez zniżki;
  * - `exhausted` — przy odmowie z limitu: pozwolenie, które wyjątek operatora użyje ponad limit (R2);
- * - `heldPermitIds` — rodzaje pozwoleń ważnych w CAŁYM pobycie, dla wymogu pozwolenia usług (059).
+ * - `heldPermitIds` — rodzaje pozwoleń ważnych w CAŁYM pobycie, dla wymogu pozwolenia usług (059);
+ * - `future` — „pozwolenie przyszłe" (zadanie 076, R145): RODZAJ kupowany w tym samym zamówieniu co pobyt, który
+ *   liczy się jak posiadany, choć zakupu jeszcze nie ma w bazie (powstaje przy realizacji, ADR-036). Ustawiany
+ *   wyłącznie wtedy, gdy żadne posiadane pozwolenie nie zostało dobrane; `permit` jest wtedy `null`.
  */
 final readonly class PermitEntitlement
 {
@@ -29,6 +33,7 @@ final readonly class PermitEntitlement
         public ?PermitPurchase $exhausted = null,
         public array $heldPermitIds = [],
         public ?array $remaining = null,
+        public ?LongTermPermit $future = null,
     ) {}
 
     /** Pozwolenie, z którego skorzysta rezerwacja, jeśli przejdzie — także ponad limit, wyjątkiem operatora. */
@@ -40,9 +45,10 @@ final readonly class PermitEntitlement
     /**
      * Kto pyta warstwę oferty. Wymóg stanowiska rozstrzyga ten wynik (odmowa albo wyjątek operatora), więc oferta
      * dostaje `Holder` — cena posiadacza — albo `Unverified`: cena bez zniżki, bez ponownego sprawdzania wymogu.
+     * Pozwolenie kupowane w tym samym zamówieniu (`future`) daje cenę posiadacza tak samo jak posiadane.
      */
     public function offerHolding(): PermitHolding
     {
-        return PermitHolding::of($this->usedPermit() !== null);
+        return PermitHolding::of($this->usedPermit() !== null || $this->future !== null);
     }
 }

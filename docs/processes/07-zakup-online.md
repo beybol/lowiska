@@ -8,6 +8,16 @@ Wędkarz z kontem kupuje online **pobyt na stanowisku, pozwolenia albo jedno i d
 - **Zamówienie powstaje, gdy wędkarz przechodzi do podsumowania.** W tej samej chwili system **blokuje** to, co
   wędkarz kupuje: stanowisko na wybrane doby, egzemplarze usług dodatkowych i miejsce w limicie sprzedaży pozwolenia.
   Blokada trwa **15 minut**.
+- **Pobyt rezerwuje się z kalendarza na stronie łowiska.** Przy cenie terminu jest przycisk „Rezerwuj” — prowadzi do
+  strony, na której wędkarz ustawia liczbę dób, liczbę osób i usługi dodatkowe i widzi cenę rozbitą na doby. Stronę
+  można obejrzeć bez logowania; żeby przejść dalej, trzeba się zalogować — po zalogowaniu wędkarz wraca do swojego wyboru.
+  - **Stanowisko tylko dla posiadaczy pozwolenia:** wędkarz, który pozwolenie już ma, nie wybiera niczego — system
+    sam dobiera pozwolenie i pokazuje które. Wędkarz bez pozwolenia dostaje listę pozwoleń, które pasują do stanowiska
+    i terminu; wybrane pozwolenie kupuje **w tym samym zamówieniu** i od razu płaci za pobyt cenę posiadacza.
+  - **Wyczerpany limit rezerwacji pozwolenia** to odmowa — system nie proponuje wtedy kupna innego pozwolenia.
+  - **Usługa tylko dla posiadaczy pozwolenia** jest widoczna, ale zablokowana do czasu wyboru właściwego pozwolenia.
+  - Jeśli po zalogowaniu okaże się, że wędkarz ma już pozwolenie, pozwolenie wybrane wcześniej znika z zamówienia,
+    a wędkarz dostaje o tym komunikat i nową cenę.
 - **Pozwolenie kupuje się z zakładki „Pozwolenia” na stronie łowiska.** Wędkarz widzi rodzaje w sprzedaży z ceną,
   sezonem i łowiskami, które pozwolenie obejmuje; przy kończącym się limicie — „Ostatnie sztuki”, po wyczerpaniu —
   „Wyprzedane”, a przy rodzaju, który już ma — „Masz to pozwolenie”. Wybór można obejrzeć bez logowania; żeby kupić,
@@ -38,6 +48,11 @@ Wędkarz z kontem kupuje online **pobyt na stanowisku, pozwolenia albo jedno i d
 - **Opłacone zamówienie realizuje się w całości albo wcale.** Rezerwacja i pozwolenia powstają razem, na warunkach
   i w cenie **z chwili zamówienia** — późniejsza zmiana cennika niczego nie zmienia. Dopiero wtedy łowisko widzi
   rezerwację, pozwolenie i wędkarza.
+- **Rezerwacja opłacona online jest od razu potwierdzona i opłacona** — bez maila z prośbą o potwierdzenie. Wędkarz
+  ma ją w „Moich rezerwacjach”, łowisko na liście rezerwacji i w kalendarzu ze źródłem „online”. Jeśli w zamówieniu
+  było pozwolenie, rezerwacja jest zapisana na to pozwolenie.
+- **Z rezerwacji opłaconej online wędkarz nie rezygnuje sam** (wersja demonstracyjna): w koncie zamiast przycisku
+  „Zrezygnuj” jest informacja, żeby skontaktować się z łowiskiem.
 - **Pozwolenie kupione online jest od razu aktywne** — bez potwierdzania mailem, z numerem nadanym w chwili opłacenia.
   Wędkarz ma je w „Moich pozwoleniach”, łowisko na liście pozwoleń ze źródłem „online”. Konto wędkarza zostaje przy tym
   **połączone z łowiskiem**; jeśli łowisko miało już wędkarza zapisanego pod tym samym adresem e-mail, system łączy
@@ -70,6 +85,7 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
+    A0["Kalendarz: „Rezerwuj” → konfigurator<br/>(doby, osoby, usługi, pozwolenie)"] --> A
     A["Wędkarz: Dalej → podsumowanie"] --> B{"Zakup online dostępny<br/>w tym łowisku?"}
     B -- "nie" --> X1["Odmowa"]
     B -- "tak" --> C["Zamknięcie poprzedniego zamówienia konta<br/>(zwolnienie jego blokady)"]
@@ -119,14 +135,19 @@ flowchart TD
 | „Przejdź do płatności” | `OrderPaymentController::start()` → `OrderCheckout::pay()` → `PaymentCheckout::begin()` → `PaymentDriver::start()` | ADR-037, 075 |
 | Realizacja pozwolenia, relacja wędkarza z łowiskiem | `PermitItemFulfiller` → `PurchaseRelation::for()`, `PermitSale::issue()` | ADR-036, 077 R130, R131, R137, R138 |
 | Dobór pozwoleń do stanowiska (dla konfiguratora) | `PermitsForStay` | 077, 073 R38 |
+| Przycisk „Rezerwuj” w kalendarzu | `PortalCalendar::breakdown()` → `OnlineSale::stayUrl()` | 073 R49, 076 R233 |
+| Konfigurator rezerwacji (podgląd, logowanie w trakcie, „Dalej”) | `StayPurchaseController`, `StayConfigurator` → `StayConfiguration`, stan w `StayPurchaseState` | 073 R36–R41, 076 R141, R146 |
+| Pozwolenie z tego samego zamówienia liczone jak posiadane | `PermitEntitlements::resolve(purchasing:)`, `ReservationBooking::hold()` | 076 R145, R224 |
+| Realizacja rezerwacji z migawki | `ReservationItemFulfiller` → `PurchaseRelation::for()`, `ReservationBooking::fulfil()`, `StayHold::transfer()` | ADR-036 R1, 076 R143, R144 |
+| Rezygnacja z rezerwacji online zablokowana | `AnglerAccount::canResign()`, `AnglerLinking::resign()` → `BookingProblem::OnlineResignation` | 076 R142 |
 | Strona atrapy, „Zapłać” | `OrderPaymentController::demo()`, `demoPay()` → `FakePaymentDriver` | 075 R60–R62, R160 |
 | Powiadomienie operatora (opłacenie) | `PaymentNotifications::handle()` → `OrderFulfilment::fulfil()` → zdarzenie `OrderPaid` | ADR-037, 075 R61 |
 | Powrót wędkarza, stan zamówienia | `OrderPaymentController::status()`, `AnglerOrders::stage()` | 075 R163, 073 R104 |
 | Status płatności rezerwacji online bez zmiany ręcznej | `Reservation::manualPaymentProblem()` → `ReservationBooking::setPaymentStatus()` | 075 R64 |
 
-Konfigurator rezerwacji w portalu i realizator pozycji rezerwacji dostarcza zadanie 076 — do tego czasu online
-kupuje się wyłącznie pozwolenia. Maile i pełny ekran potwierdzenia — zadanie 078. Odmowa płatności, porzucenie, ponowna
-płatność i zwroty dochodzą z prawdziwym operatorem; rezygnacja z pozwolenia opłaconego online — wyłącznie przez łowisko.
+Maile i pełny ekran potwierdzenia — zadanie 078. Odmowa płatności, porzucenie, ponowna
+płatność i zwroty dochodzą z prawdziwym operatorem; rezygnacja z rezerwacji i z pozwolenia opłaconych online — wyłącznie
+przez łowisko.
 
 Konwencje: [`zakup-online.md`](../conventions/zakup-online.md), [`dostepnosc.md`](../conventions/dostepnosc.md) §6;
 historia w kanale `orders` ([`dziennik-zmian.md`](../conventions/dziennik-zmian.md) §6).

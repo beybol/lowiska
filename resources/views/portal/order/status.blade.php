@@ -17,6 +17,9 @@
         $stages::STAGE_FAILED => __('The order could not be completed'),
     ];
     $fisheryUrl = $order->fishery ? \App\Services\PortalRoutes::fisheryUrl($order->fishery) : null;
+    // „Sprawdź termin ponownie" (073 R102): zamówienie z rezerwacją wraca do konfiguratora z tym samym wyborem (076).
+    $configuratorState = \App\Services\Orders\OrderSummary::configuratorState($order);
+    $againUrl = $order->fishery && $configuratorState ? \App\Services\PortalRoutes::stayPurchaseUrl($order->fishery, $configuratorState) : $fisheryUrl;
     $deadline = (string) $order->local($order->hold_expires_at)?->format('H:i');
 @endphp
 
@@ -73,8 +76,8 @@
             @elseif ($stage === $stages::STAGE_AWAITING)
                 {{-- Zamówienie czeka na „Przejdź do płatności" — wejście z powrotem na podsumowanie (zadanie 077). --}}
                 <a href="{{ \App\Services\PortalRoutes::orderUrl('summary', $order->routeNumber()) }}" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700" data-order-summary-link>{{ __('Back to the summary') }}</a>
-            @elseif ($fisheryUrl && in_array($stage, [$stages::STAGE_EXPIRED, $stages::STAGE_ABANDONED], true))
-                <a href="{{ $fisheryUrl }}" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ __('Check the term again') }}</a>
+            @elseif ($againUrl && in_array($stage, [$stages::STAGE_EXPIRED, $stages::STAGE_ABANDONED], true))
+                <a href="{{ $againUrl }}" data-order-again class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ __('Check the term again') }}</a>
             @elseif ($fisheryUrl && $stage === $stages::STAGE_FAILED)
                 <a href="{{ $fisheryUrl }}" class="rounded-md border border-line bg-white px-5 py-2.5 font-semibold text-ink">{{ __('Fishery page') }}</a>
             @endif

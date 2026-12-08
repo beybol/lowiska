@@ -115,6 +115,54 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
 - **R148 — kryterium testowe „kanał nie przyjmuje wyjątków operatora”** sprawdzane na tworzeniu zamówienia (tam zapada
   odmowa), a realizacja nie przyjmuje żadnych parametrów wyjątków z zewnątrz.
 
+Decyzje implementacyjne (08.12.2026) — do potwierdzenia przez autora:
+
+- **R221 — adres konfiguratora (decyzja implementacyjna — do potwierdzenia):** `/pl/rezerwuj/{slug}` i `/en/book/{slug}`
+  (nie `rezerwacja/…` — ten segment zajmują strony tokenowe); parametry `st`/`pos`, `od`/`from`, `doby`/`nights`,
+  `lowiacych`/`anglers`, `towarzyszacych`/`companions`, `uslugi[id]`/`services[id]`, `pozwolenie`/`permit`. Wejście do
+  logowania: `…/zaloguj` / `…/sign-in`, jak w zakupie pozwolenia.
+- **R222 — konfigurator bez skryptu (decyzja implementacyjna — do potwierdzenia):** zwykły formularz GET z przyciskiem
+  „Przelicz cenę” (liczba dób, obsada, usługi, pozwolenie jako pola formularza); termin zmienia się w kalendarzu („Zmień
+  termin”). Przeliczanie na żywo to ewentualne stopniowe ulepszenie w `portal.js`, poza zakresem.
+- **R223 — cena przed wyborem pozwolenia (decyzja implementacyjna — do potwierdzenia):** na stanowisku z wymogiem, gdy
+  pasuje więcej niż jeden rodzaj i żaden nie jest wybrany, konfigurator nie pokazuje ceny ani „Dalej” — pokazuje prośbę
+  o wybór. Nie ma zdania „bez pozwolenia kosztowałby…”, bo bez pozwolenia tego stanowiska nie da się zarezerwować.
+- **R224 — pozwolenie przyszłe ustępuje posiadanemu (decyzja implementacyjna — do potwierdzenia):** rodzaj kupowany
+  w zamówieniu liczy się dopiero, gdy żadne posiadane pozwolenie nie zostało dobrane; posiadacz z wyczerpanym limitem
+  na stanowisku z wymogiem dostaje odmowę także wtedy, gdy dokłada inny rodzaj (R40). Limity nowego pozwolenia liczą
+  się od zera (pobyt dłuższy niż limit dób w miesiącu → odmowa `PermitLimitReached`).
+- **R225 — parametr pozwolenia przyszłego (decyzja implementacyjna — do potwierdzenia):** `PermitEntitlements::resolve(…,
+  purchasing: [rodzaje])` i czwarty argument `ReservationBooking::hold()`; `BookingRequest` go nie niesie, więc wpis
+  operatora (`book()`/`rebook()`) nie zna pozwolenia przyszłego. Wynik niesie rodzaj w `PermitEntitlement::$future`.
+- **R226 — migawka pozycji (decyzja implementacyjna — do potwierdzenia):** pozycja rezerwacji zapisuje
+  `snapshot.future_permit_id`; klucz jest opcjonalny, więc `OrderItem::SNAPSHOT_VERSION` zostaje bez zmian. Realizator
+  wskazuje zakup zrealizowany z pozycji pozwolenia TEGO zamówienia o tym rodzaju (nie „dla dziecka”); brak → odmowa
+  pozycji i całe zamówienie `failed`.
+- **R227 — kontakt w warunkach rezerwacji (decyzja implementacyjna — do potwierdzenia):** `reservation_terms.contact_snapshot`
+  i `permit` powstają w chwili realizacji (relacja wędkarza i zakup pozwolenia istnieją dopiero wtedy); cena, rozbicie,
+  usługi, dokumenty i polityka zwrotu pochodzą bez zmian z migawki zamówienia.
+- **R228 — kolejność blokad przy tworzeniu zamówienia (decyzja implementacyjna — do potwierdzenia):** `OrderPlacement`
+  blokuje stanowisko, potem rodzaje pozwoleń (rosnąco po id), a dopiero potem sprawdza pobyt — tak jak realizacja
+  (`OrderFulfilment`); wcześniej rodzaje były blokowane po sprawdzeniu pobytu.
+- **R229 — „Dalej” ze stanem innym niż rozpoznany (decyzja implementacyjna — do potwierdzenia):** gdy serwer rozpozna
+  inny wybór niż wysłany (pozwolenie wypadło, usługa zajęta, obsada ponad pojemność), zamówienie NIE powstaje — wędkarz
+  wraca na konfigurator z komunikatem i nową ceną, a „Dalej” klika ponownie.
+- **R230 — odmowa zajętości słowami dla wędkarza (decyzja implementacyjna — do potwierdzenia):** termin zajęty przez
+  rezerwację i przez zakup innej osoby daje jeden neutralny komunikat („Ten termin został właśnie zajęty…”), zgodnie
+  z 074 R54; pozostałe odmowy — etykiety ze słownika odmów.
+- **R231 — „Zmień wybór” i „Sprawdź termin ponownie” (decyzja implementacyjna — do potwierdzenia):** dla zamówienia
+  z rezerwacją prowadzą do konfiguratora z wyborem odtworzonym z pozycji (pobyt, obsada, usługi nieobowiązkowe,
+  pozwolenie), nie na stronę łowiska.
+- **R232 — odmowa rezygnacji (decyzja implementacyjna — do potwierdzenia):** nowy powód `BookingProblem::OnlineResignation`
+  („Rezerwacja została opłacona online. Aby z niej zrezygnować, skontaktuj się z łowiskiem.”); w szczegółach rezerwacji
+  w koncie tekst zastępuje przycisk „Zrezygnuj”.
+- **R233 — przycisk „Rezerwuj” w dymku (decyzja implementacyjna — do potwierdzenia):** link w rozbiciu ceny (dymek na
+  komputerze, karta stanowiska na telefonie) tylko tam, gdzie działa zakup online; dymek dostał „mostek” CSS nad
+  odstępem i zostaje otwarty przy fokusie na linku, żeby dało się do niego dojechać kursorem i klawiaturą.
+- **R234 — konto bez relacji z łowiskiem jest osobą nieznaną (decyzja implementacyjna — do potwierdzenia):** uprawnienia
+  z pozwoleń w konfiguratorze daje wyłącznie relacja połączona z kontem (jak w `OrderPlacement::relationOf()`); gość
+  i konto bez relacji widzą listę pozwoleń do kupienia.
+
 ## Powiązane ADR-y
 
 - [ADR-024](../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md), [ADR-026](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md), [ADR-033](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)

@@ -4,6 +4,7 @@ namespace App\Services\Orders;
 
 use App\Models\Fishery;
 use App\Services\Payments\PaymentDrivers;
+use App\Services\PortalRoutes;
 
 /**
  * JEDYNE miejsce odpowiadające, czy w łowisku działa zakup online (073 R105, 074 R55, R127).
@@ -24,5 +25,26 @@ final class OnlineSale
             && $fishery->isPublished()
             && (bool) $fishery->public_availability_enabled
             && $fishery->company_id !== null;
+    }
+
+    /**
+     * Adres konfiguratora rezerwacji dla pobytu z kalendarza portalu — przycisk „Rezerwuj" (zadanie 076, 073 R49);
+     * `null`, gdy w łowisku nie działa zakup online (przycisku wtedy nie ma). ⚠️ Woła się na każdą komórkę siatki —
+     * niczego tu nie pytaj w bazie.
+     */
+    public static function stayUrl(Fishery $fishery, StayPurchaseState $state, ?string $locale = null): ?string
+    {
+        return self::availableIn($fishery) ? PortalRoutes::stayPurchaseUrl($fishery, $state, $locale) : null;
+    }
+
+    /**
+     * Łowisko stron zakupu w portalu (zakup pozwolenia — 077, konfigurator rezerwacji — 076) po slugu z adresu:
+     * opublikowane i z działającym zakupem online; każde inne — `null` (strona odpowiada 404).
+     */
+    public static function fisheryBySlug(string $slug): ?Fishery
+    {
+        $fishery = Fishery::query()->published()->with(['state', 'currency'])->where('slug', $slug)->first();
+
+        return $fishery !== null && self::availableIn($fishery) ? $fishery : null;
     }
 }

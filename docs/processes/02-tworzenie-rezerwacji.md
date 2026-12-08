@@ -16,7 +16,11 @@ Trzy rodzaje odpowiedzi:
   pozwolenia, usługa wymagająca pozwolenia. Powód zapisuje się z nazwiskiem i godziną.
 - **Brak ceny** — termin bez stawki w cenniku: obsługa może wpisać **cenę uzgodnioną** (też z powodem).
 
-Wędkarz kupujący sam w portalu (etap 4) nie ma żadnych wyjątków — dostaje odmowę.
+Wędkarz rezerwujący sam w portalu nie ma żadnych wyjątków ani ceny uzgodnionej — dostaje odmowę. Jego termin
+przechodzi **te same reguły w tej samej kolejności**, ale w chwili tworzenia zamówienia: system blokuje wtedy stanowisko
+na czas płatności, a rezerwacja powstaje dopiero po opłaceniu — z warunków i ceny zamrożonych w zamówieniu, bez
+ponownego sprawdzania ([proces 7](07-zakup-online.md)). Pozwolenie kupowane w tym samym zamówieniu liczy się przy tym
+jak posiadane.
 
 **Wędkarz** to wędkarz tego łowiska albo wędkarz innego łowiska tego samego właściciela (zadanie 063). Podpowiedź
 pokazuje przy nim nazwę jego łowiska i tylko dane kontaktowe. Wybór takiego wędkarza zakłada przy zapisie jego
@@ -109,6 +113,7 @@ informacją.
 | Usługi i limit egzemplarzy | `StayOffer::services()`, `Booking\BookingServiceCheck`, `ServiceStock::remaining()` | zadanie 020, 047 |
 | Pozwolenie: status posiadacza, wymóg, dobór, limity (krok 3a) | `Permits\PermitEntitlements`, `Permits\PermitLimits`, `Booking\BookingPermit` | zadanie 064 |
 | Formularze | `ReservationFormSchema`, `ReservationFormSubmission`, `ReservationFormQuote` | zadanie 041, 047, 064 |
+| Rezerwacja wędkarza: reguły przy zamówieniu, zapis z migawki po płatności | `ReservationBooking::hold()` (kroki wspólne z `write()`), `ReservationBooking::fulfil()` | ADR-036, zadanie 076 |
 | Wędkarz z innego łowiska organizacji (wybór, relacja z łowiskiem zapisu) | `OrganizationAnglers::selectable()` / `adopt()` przez `FisheryAnglerResolver` | zadanie 063, ADR-034 |
 
 Konwencje: [`dostepnosc.md`](../conventions/dostepnosc.md) §2–§6, [`rezerwacje.md`](../conventions/rezerwacje.md) §1,

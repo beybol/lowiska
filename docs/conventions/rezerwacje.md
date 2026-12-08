@@ -322,6 +322,11 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
   udostępnia pola wymagane DZIŚ przez łowisko i uzupełnione w koncie (`fishery_anglers.*_shared_at`); reszta nie blokuje
   połączenia. Ekran połączenia (049 w trybie „link” i 067) wymienia te pola wśród danych, które łowisko zobaczy
   (`portal.account.partials.required-data`, `AnglerDataSharing::linkPreview()`).
+- **Z rezerwacji opłaconej online wędkarz nie rezygnuje sam** (zadanie 076, wersja demonstracyjna): reguła ma jeden
+  dom — `Reservation::isOnlinePurchase()` w `AnglerAccount::canResign()` (brak przycisku w koncie) i na początku
+  `AnglerLinking::resign()` (odmowa `BookingProblem::OnlineResignation`, także dla linku z maila). Tekst odsyła do
+  łowiska. Rezerwacja online powstaje wyłącznie przez `ReservationBooking::fulfil()`
+  ([`zakup-online.md`](zakup-online.md) §4) — od razu potwierdzona, bez tokenu i bez maila z prośbą o potwierdzenie.
 - Zdarzenia (`link_requested`, `link_request_limited`, `reservations_confirmed`, `permits_confirmed`, `linked`,
   `linked_from_account`, `link_rejected`, `not_me`, `additional_data_shared`) idą do kanału `reservations` na relacji.
 - Poza zakresem etapu 3 (W9): propozycje zmian kontaktu przez operatora i cofanie dostępu (`revoked`).

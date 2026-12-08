@@ -39,10 +39,13 @@ final readonly class BookingPermitResult
         return new self($entitlement, $permit, $exceptions, $frozen !== null);
     }
 
-    /** Kto pyta warstwę oferty — cena posiadacza wyłącznie z pozwoleniem zapisanym w rezerwacji. */
+    /**
+     * Kto pyta warstwę oferty — cena posiadacza wyłącznie z pozwoleniem zapisanym w rezerwacji albo z pozwoleniem
+     * kupowanym w tym samym zamówieniu (`PermitEntitlement::$future`, zadanie 076), które rezerwacja wskaże przy realizacji.
+     */
     public function holding(): PermitHolding
     {
-        return PermitHolding::of($this->holder ?? $this->permit !== null);
+        return PermitHolding::of($this->holder ?? ($this->permit !== null || $this->entitlement->future !== null));
     }
 
     /**

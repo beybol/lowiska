@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Enums\PlatformAudience;
 use App\Models\Document;
 use App\Models\Fishery;
+use App\Services\Orders\StayPurchaseState;
 use Illuminate\Routing\Route;
 
 /**
@@ -132,18 +133,13 @@ final class PortalRoutes
      */
     public static function switchUrls(?Route $route, array $query): array
     {
-        $alternates = self::alternates($route);
+        $purchase = $route === null ? null : self::purchaseSwitchUrls($route, $query);
 
-        if ($route !== null && self::isPermitPurchase($route)) {
-            $state = self::permitPurchaseStateFrom($query, (string) ($route->defaults['locale'] ?? self::DEFAULT_LOCALE));
-
-            foreach ($alternates as $locale => $url) {
-                $translated = self::permitPurchaseQueryFor($state['permit'], $state['guardian'], $locale);
-                $alternates[$locale] = $translated === [] ? $url : $url.'?'.http_build_query($translated);
-            }
-
-            return $alternates;
+        if ($purchase !== null) {
+            return $purchase;
         }
+
+        $alternates = self::alternates($route);
 
         if ($route?->getName() !== 'portal.fishery') {
             return $alternates;
@@ -398,6 +394,83 @@ final class PortalRoutes
         return $route->getName() === self::permitPurchaseRouteName((string) ($route->defaults['locale'] ?? ''));
     }
 
+    /**
+     * Konfigurator rezerwacji (zadanie 076, makieta 073 §2): GET bez logowania, stan w adresie (ADR-022, 073 R36);
+     * POST pod tym samym adresem tworzy zamówienie (073 R101); `…/zaloguj` prowadzi gościa do logowania z powrotem na
+     * TEN adres. Parametr `{fishery}` to slug łowiska. Trzy segmenty mają kształt strony łowiska — trasy rejestrowane
+     * są PRZED nią. ⚠️ Nie `rezerwacja/…` — ten prefiks mają strony pod tokenem z maila (`RESERVATION_PAGES`).
+     *
+     * @var array<string, string>
+     */
+    public const STAY_PURCHASE_PAGE = ['pl' => 'rezerwuj/{fishery}', 'en' => 'book/{fishery}'];
+
+    /**
+     * Parametry adresu konfiguratora → nazwa w każdym języku. Kształt wartości pilnuje `Orders\StayPurchaseState`;
+     * usługi to tablica `uslugi[ID]=liczba`.
+     *
+     * @var array<string, array{pl: string, en: string}>
+     */
+    public const STAY_PURCHASE_PARAMS = [
+        'position' => ['pl' => 'st', 'en' => 'pos'],
+        'from' => ['pl' => 'od', 'en' => 'from'],
+        'nights' => ['pl' => 'doby', 'en' => 'nights'],
+        'anglers' => ['pl' => 'lowiacych', 'en' => 'anglers'],
+        'companions' => ['pl' => 'towarzyszacych', 'en' => 'companions'],
+        'services' => ['pl' => 'uslugi', 'en' => 'services'],
+        'permit' => ['pl' => 'pozwolenie', 'en' => 'permit'],
+    ];
+
+    public static function stayPurchaseRouteName(string $locale): string
+    {
+        return "portal.stay-purchase.{$locale}";
+    }
+
+    /** Adres konfiguratora z jego stanem — składany z ROZPOZNANEGO stanu, nigdy przepisany z żądania. */
+    public static function stayPurchaseUrl(Fishery $fishery, StayPurchaseState $state, ?string $locale = null): string
+    {
+        $locale ??= app()->getLocale();
+
+        return route(self::stayPurchaseRouteName($locale), ['fishery' => $fishery->slug, ...$state->toQuery($locale)]);
+    }
+
+    private static function isStayPurchase(Route $route): bool
+    {
+        return $route->getName() === self::stayPurchaseRouteName((string) ($route->defaults['locale'] ?? ''));
+    }
+
+    /**
+     * Przełącznik języka na stronach zakupu (pozwolenie — 077, konfigurator rezerwacji — 076): ten sam wybór pod
+     * nazwami parametrów drugiego języka. `null` — to nie strona zakupu.
+     *
+     * @param  array<array-key, mixed>  $query
+     * @return array<string, string>|null
+     */
+    private static function purchaseSwitchUrls(Route $route, array $query): ?array
+    {
+        $current = (string) ($route->defaults['locale'] ?? self::DEFAULT_LOCALE);
+        $permit = self::permitPurchaseStateFrom($query, $current);
+        $stay = StayPurchaseState::fromQuery($query, $current);
+
+        $translate = match (true) {
+            self::isPermitPurchase($route) => fn (string $locale): array => self::permitPurchaseQueryFor($permit['permit'], $permit['guardian'], $locale),
+            self::isStayPurchase($route) => fn (string $locale): array => $stay->toQuery($locale),
+            default => null,
+        };
+
+        if ($translate === null) {
+            return null;
+        }
+
+        $urls = self::alternates($route);
+
+        foreach ($urls as $locale => $url) {
+            $translated = $translate($locale);
+            $urls[$locale] = $translated === [] ? $url : $url.'?'.http_build_query($translated);
+        }
+
+        return $urls;
+    }
+
     /** Kształt numeru zamówienia w adresie; alfabet zawęża `OrderNumber::fromRoute()`. */
     public const ORDER_NUMBER_PATTERN = '[0-9]{4}-[A-Z0-9]{6}';
 
@@ -544,6 +617,10 @@ final class PortalRoutes
         // Strony zamówienia (075): stan i atrapa płatności — ten sam numer zamówienia w drugim języku.
         if (self::isPermitPurchase($route)) {
             return route(self::permitPurchaseRouteName($locale), ['fishery' => $route->parameter('fishery')]);
+        }
+
+        if (self::isStayPurchase($route)) {
+            return route(self::stayPurchaseRouteName($locale), ['fishery' => $route->parameter('fishery')]);
         }
 
         foreach (['status', 'summary', 'demo-payment'] as $orderPage) {

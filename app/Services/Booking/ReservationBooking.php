@@ -5,12 +5,14 @@ namespace App\Services\Booking;
 use App\Enums\BookingProblem;
 use App\Enums\ConfirmationSource;
 use App\Enums\PaymentStatus;
+use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\SaleUnavailabilityReason;
 use App\Enums\SlotType;
 use App\Enums\TermsExceptionKind;
 use App\Models\AdditionalService;
 use App\Models\FisheryAngler;
+use App\Models\LongTermPermit;
 use App\Models\OrderItem;
 use App\Models\PermitPurchase;
 use App\Models\Position;
@@ -317,14 +319,17 @@ final class ReservationBooking
      * `BookingRefused`, który wycofuje całe zamówienie; wynik z odmową składa wołający.
      *
      * @param  callable(PreparedBooking): OrderItem  $item
+     * @param  list<LongTermPermit>  $purchasedPermits  rodzaje pozwoleń kupowane w TYM SAMYM zamówieniu (zadanie 076,
+     *                                                  R145) — liczą się jak posiadane (`PermitEntitlements`); przyjmuje
+     *                                                  je wyłącznie ta metoda, zapis rezerwacji (`book()`) ich nie zna
      */
-    public function hold(BookingRequest $request, callable $item, CarbonInterface $until): OrderItem
+    public function hold(BookingRequest $request, callable $item, CarbonInterface $until, array $purchasedPermits = []): OrderItem
     {
         if ($request->source->allowsExceptions()) {
             throw new InvalidArgumentException('Resources are held for the angler channel only.');
         }
 
-        $prepared = $this->prepare($request);
+        $prepared = $this->prepare($request, null, $purchasedPermits);
         $held = $item($prepared);
         $quantities = [];
 
@@ -335,6 +340,58 @@ final class ReservationBooking
         StayHold::place($held, $prepared->stay, $quantities, $until);
 
         return $held;
+    }
+
+    /**
+     * Rezerwacja z OPŁACONEJ pozycji zamówienia (zadanie 076, ADR-036 R1, R143/R144) — woła wyłącznie realizator pozycji
+     * (`Orders\Fulfilment\ReservationItemFulfiller`), WEWNĄTRZ transakcji `OrderFulfilment`: wiersz stanowiska jest
+     * zablokowany, blokada zasobów pozycji trwa, relacja wędkarza istnieje i jest połączona z kontem.
+     *
+     * Zapis WYŁĄCZNIE z zamrożonej migawki pozycji: bez ponownej wyceny, bez ponownego sprawdzania reguł sprzedaży,
+     * zajętości i limitów — sloty i egzemplarze usług przejmuje się od pozycji (`StayHold::transfer()`), a warunki
+     * przepisuje z `snapshot.terms`. ⚠️ Metoda nie przyjmuje wyjątków operatora ani ceny uzgodnionej — kanał wędkarza
+     * ich nie ma (R148), więc nie ma tu czego przekazać.
+     *
+     * Rezerwacja jest od razu potwierdzona i opłacona (źródło `online`, potwierdzenie `payment`, autor — konto
+     * kupującego); maila z prośbą o potwierdzenie nie ma. Z bieżących danych pochodzą tylko: kontakt relacji
+     * (telefon wędkarz mógł dopisać na podsumowaniu) i pozwolenie zapisane chwilę wcześniej z tego samego zamówienia.
+     *
+     * @param  PermitPurchase|null  $permit  pozwolenie użyte w rezerwacji — posiadane w chwili zamówienia albo
+     *                                       zrealizowane przed chwilą z tego samego zamówienia; `null` = bez pozwolenia
+     */
+    public function fulfil(OrderItem $item, FisheryAngler $angler, ?User $buyer, ?PermitPurchase $permit): Reservation
+    {
+        $now = CarbonImmutable::now();
+
+        $reservation = Reservation::query()->create([
+            'fishery_id' => $angler->fishery_id,
+            'position_id' => $item->position_id,
+            'fishery_angler_id' => $angler->getKey(),
+            'permit_purchase_id' => $permit?->getKey(),
+            'starts_at' => $item->starts_at,
+            'ends_at' => $item->ends_at,
+            'first_night_on' => $item->first_night_on?->toDateString(),
+            'nights' => $item->nights,
+            'status' => ReservationStatus::Confirmed,
+            'payment_status' => PaymentStatus::Paid,
+            'confirmed_at' => $now,
+            'confirmation_source' => ConfirmationSource::Payment,
+            'source' => ReservationSource::Online,
+            'created_by' => $buyer?->getKey(),
+        ]);
+
+        StayHold::transfer($item, $reservation);
+
+        $terms = (array) ($item->snapshot['terms'] ?? []);
+
+        $reservation->terms()->create([
+            ...$terms,
+            'contact_snapshot' => $angler->effectiveContact(),
+            // Zakup usunięty między zamówieniem a płatnością zostaje w zamrożonych warunkach (jak `BookingPermitResult::kept()`).
+            'permit' => ReservationTermsSnapshot::permit($permit) ?? ($terms['permit'] ?? null),
+        ]);
+
+        return $reservation->refresh();
     }
 
     /**
@@ -403,8 +460,10 @@ final class ReservationBooking
     /**
      * Kroki 1–7 zapisu: blokada stanowiska, doby, zajętość, pojemność, pozwolenie, oferta z ceną i usługi z limitem.
      * Wspólne dla rezerwacji (`write()`) i blokady zasobów zamówienia (`hold()`) — reguły sprzedaży mają jeden dom.
+     *
+     * @param  list<LongTermPermit>  $purchasedPermits  wyłącznie z `hold()` — pozwolenia kupowane w tym samym zamówieniu
      */
-    private function prepare(BookingRequest $request, ?BookingChange $change = null): PreparedBooking
+    private function prepare(BookingRequest $request, ?BookingChange $change = null, array $purchasedPermits = []): PreparedBooking
     {
         if ($request->nights < 1 || $request->anglers < 1 || $request->companions < 0) {
             throw new InvalidArgumentException('A stay needs at least one night and one angler.');
@@ -434,7 +493,7 @@ final class ReservationBooking
         // Wycena usług zależy tylko od rodzajów pozwoleń, więc powstaje tu: z nią widać, czy zmiana zostawia cenę
         // zamrożoną — wtedy pozwolenie idzie razem z ceną, bez ponownego doboru (`BookingChange::keepsPrice()`).
         $exceptions = new BookingExceptions($existing?->terms->exceptions ?? []);
-        $entitlement = $this->entitlement($request, $stay, $existing);
+        $entitlement = $this->entitlement($request, $stay, $existing, $purchasedPermits);
         $quote = (new StayOffer($position, heldPermitIds: $entitlement->heldPermitIds))->services($first, $request->nights, $request->services, $existing?->getKey());
         $keepsPrice = $change?->keepsPrice($request, $stay, $quote) ?? false;
         $permit = $change !== null && $keepsPrice
@@ -509,8 +568,10 @@ final class ReservationBooking
      * Krok 4a: co pozwolenia wędkarza dają w tym pobycie (zadanie 064). Osoba wędkarza bez zakładania relacji —
      * relację zapis zakłada dopiero w kroku 8. ⚠️ Wiersze pozwoleń-kandydatów blokowane rosnąco po id PRZED
      * liczeniem limitów: dwie równoległe rezerwacje na tym samym pozwoleniu liczą je kolejno (R6).
+     *
+     * @param  list<LongTermPermit>  $purchasedPermits
      */
-    private function entitlement(BookingRequest $request, BookingStay $stay, ?Reservation $existing): PermitEntitlement
+    private function entitlement(BookingRequest $request, BookingStay $stay, ?Reservation $existing, array $purchasedPermits): PermitEntitlement
     {
         $fisheryId = (int) $stay->position->fishery_id;
         $person = FisheryAnglerResolver::known($request->angler, $fisheryId)?->organization_angler_id;
@@ -521,7 +582,7 @@ final class ReservationBooking
             ->lockForUpdate()
             ->get();
 
-        return PermitEntitlements::resolve($person, $stay->position, $stay->first, count($stay->nights), $existing?->getKey());
+        return PermitEntitlements::resolve($person, $stay->position, $stay->first, count($stay->nights), $existing?->getKey(), purchasing: $purchasedPermits);
     }
 
     /**

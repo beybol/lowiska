@@ -2,6 +2,7 @@
 
 namespace App\Services\Permits;
 
+use App\Models\LongTermPermit;
 use App\Models\PermitPurchase;
 use App\Models\Reservation;
 use Carbon\CarbonImmutable;
@@ -63,6 +64,41 @@ final class PermitLimits
     public function firstFree(Collection $purchases): ?PermitPurchase
     {
         return $purchases->first(fn (PermitPurchase $purchase): bool => self::fits($this->remaining($purchase)));
+    }
+
+    /**
+     * Pierwszy RODZAJ, którego limity mieszczą pobyt na pozwoleniu dopiero kupowanym (zadanie 076, R145) — kolejność
+     * wejścia jest kolejnością doboru.
+     *
+     * @param  list<LongTermPermit>  $kinds
+     */
+    public function firstFreeNew(array $kinds): ?LongTermPermit
+    {
+        foreach ($kinds as $kind) {
+            if (self::fits($this->remainingOfNew($kind))) {
+                return $kind;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Limit pozostały PO tej rezerwacji na pozwoleniu, którego jeszcze nie ma (kupowane w tym samym zamówieniu):
+     * te same progi rodzaju co `remaining()`, bez żadnej wcześniejszej rezerwacji.
+     *
+     * @return array{active: ?int, months: array<string, int>}|null
+     */
+    public function remainingOfNew(LongTermPermit $kind): ?array
+    {
+        if ($kind->max_active_reservations === null && $kind->max_nights_per_month === null) {
+            return null;
+        }
+
+        return [
+            'active' => $kind->max_active_reservations === null ? null : (int) $kind->max_active_reservations - 1,
+            'months' => $this->monthsLeft($kind->max_nights_per_month, new Collection),
+        ];
     }
 
     /**

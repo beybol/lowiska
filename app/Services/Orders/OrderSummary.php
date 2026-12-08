@@ -41,6 +41,39 @@ final class OrderSummary
     }
 
     /**
+     * Stan konfiguratora rezerwacji odtworzony z pozycji rezerwacji (zadanie 076) — „Zmień wybór" wraca z nim do
+     * konfiguratora z tym samym pobytem, obsadą, usługami i pozwoleniem. `null` — zamówienie bez rezerwacji.
+     */
+    public static function configuratorState(Order $order): ?StayPurchaseState
+    {
+        $item = $order->items->first(fn (OrderItem $item): bool => $item->kind === OrderItemKind::Reservation);
+        if ($item === null || $item->position_id === null || $item->first_night_on === null) {
+            return null;
+        }
+
+        $snapshot = $item->snapshot ?? [];
+
+        $services = [];
+
+        foreach ((array) ($snapshot['terms']['services'] ?? []) as $line) {
+            // Usługi obowiązkowe dochodzą same — w adresie są tylko wybrane.
+            if (! ($line['is_required'] ?? false)) {
+                $services[(int) $line['service_id']] = (int) $line['quantity'];
+            }
+        }
+
+        return new StayPurchaseState(
+            position: (int) $item->position_id,
+            from: $item->first_night_on->toDateString(),
+            nights: (int) $item->nights,
+            anglers: (int) ($snapshot['terms']['anglers'] ?? 1),
+            companions: (int) ($snapshot['terms']['companions'] ?? 0),
+            services: $services,
+            permit: isset($snapshot['future_permit_id']) ? (int) $snapshot['future_permit_id'] : null,
+        );
+    }
+
+    /**
      * Zasady zwrotu w brzmieniu z chwili zamówienia — po jednej wypowiedzi na pozycję (obowiązek informacyjny).
      *
      * @return list<array{title: string, rules: list<string>}>

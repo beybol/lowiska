@@ -186,6 +186,13 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   - stanowisko z wymogiem i wszystkie pasujące pozwolenia bez wolnego limitu → odmowa `PermitLimitReached`;
   - ⚠️ stanowisko bez wymogu i wyczerpany limit → rezerwacja **bez pozwolenia**, po cenie bez zniżki — nie odmowa
     (bez pozwolenia to stanowisko i tak wolno zarezerwować).
+- **Pozwolenie przyszłe (zadanie 076)** — rodzaj kupowany w tym samym zamówieniu co pobyt, podany jawnie:
+  `PermitEntitlements::resolve(…, purchasing: [rodzaje])`. Liczy się jak posiadane (wymóg stanowiska, cena posiadacza,
+  wymóg usług, limity rodzaju liczone od zera), z tymi samymi regułami sezonu i bez rodzajów „dla dziecka". Wynik niesie
+  RODZAJ w `PermitEntitlement::$future` (zakupu jeszcze nie ma), a `offerHolding()` daje wtedy `Holder`.
+  ⚠️ **Posiadane ma pierwszeństwo:** pozwolenie przyszłe wchodzi dopiero, gdy żadne posiadane nie zostało dobrane,
+  a posiadacz z wyczerpanym limitem na stanowisku z wymogiem dostaje odmowę także wtedy, gdy dokłada inny rodzaj.
+  Parametr podają wyłącznie `ReservationBooking::hold()` (zamówienie) i `StayConfigurator` (podgląd) — wpis operatora nie.
 - **Wyjątek operatora z powodem (R2)** — `TermsExceptionKind::Permit` z `rule` = powód odmowy, ten sam mechanizm co
   reguły sprzedaży (`BookingExceptions::forPermit()`, pole „powód wyjątku" formularza). Wymóg przekroczony →
   rezerwacja bez pozwolenia, cena bez zniżki; limit przekroczony → rezerwacja NA tym pozwoleniu, ponad limit, z ceną
@@ -239,4 +246,4 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   stanowiska (`PositionPermitRequirement::requiredIds()`), które wędkarz może kupić (karta „do kupienia”), nie „dla
   dziecka”, z sezonem obejmującym CAŁY pobyt (`PermitEntitlements::stay()` — ta sama reguła doby co u posiadacza).
   Kolejność: cena rosnąco, potem nazwa; bez domyślnego wyboru, jedyne pasujące jest zaznaczone (`preselected()`).
-  Ekran doboru buduje konfigurator rezerwacji (zadanie 076).
+  Ekran doboru buduje konfigurator rezerwacji ([`zakup-online.md`](zakup-online.md) §8).

@@ -16,6 +16,17 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
 ### Dodane
+- Rezerwacja przez wędkarza (wersja demonstracyjna): w kalendarzu na stronie łowiska przy cenie terminu pojawił się
+  przycisk „Rezerwuj”. Prowadził do strony, na której wędkarz ustawiał liczbę dób, liczbę osób i usługi dodatkowe
+  i widział cenę rozbitą na doby. Wybór dało się obejrzeć bez logowania, a po zalogowaniu albo założeniu konta wędkarz
+  wracał do niego; „Dalej — podsumowanie” blokowało stanowisko na czas płatności.
+- Stanowisko tylko dla posiadaczy pozwolenia dało się zarezerwować razem z pozwoleniem: wędkarz bez pozwolenia wybierał
+  je z listy pasujących do stanowiska i terminu, kupował w tym samym zamówieniu i od razu płacił za pobyt cenę
+  posiadacza. Posiadaczowi pozwolenie dobierał system i pokazywał które. Usługa dostępna tylko z pozwoleniem była
+  widoczna, ale zablokowana do czasu wyboru pozwolenia; wyczerpany limit rezerwacji pozwolenia kończył się odmową.
+- Rezerwacja opłacona online była od razu potwierdzona i opłacona, pojawiała się w „Moich rezerwacjach” oraz na liście
+  rezerwacji i w kalendarzu łowiska ze źródłem „online”, na warunkach i w cenie z chwili zamówienia; konto wędkarza
+  łączyło się przy tym z łowiskiem.
 - Zakup pozwolenia przez wędkarza (wersja demonstracyjna): strona łowiska dostała zakładkę „Pozwolenia” z rodzajami
   w sprzedaży — ceną, sezonem, łowiskami objętymi pozwoleniem oraz oznaczeniami „Ostatnie sztuki”, „Wyprzedane”
   i „Masz to pozwolenie”; „Cennik” odsyłał do niej jedną linią. Wybór dało się obejrzeć bez logowania, a po zalogowaniu
@@ -98,6 +109,9 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   i poprawić numer z wpisem w historii pozwolenia.
 
 ### Zmienione
+- Z rezerwacji opłaconej online wędkarz nie mógł zrezygnować sam — w koncie zamiast przycisku „Zrezygnuj” widział
+  informację, żeby skontaktować się z łowiskiem.
+- „Zmień wybór” na podsumowaniu zamówienia z rezerwacją wracało na stronę wyboru pobytu z zachowanymi ustawieniami.
 - Status płatności rezerwacji kupionej online ustawiała płatność — obsługa łowiska nie mogła go już zmienić ręcznie
   (akcje „Płatność” i „Oznacz jako opłaconą” znikały dla takich rezerwacji).
 - Zakup online był dostępny w środowisku, w którym działają płatności, zamiast osobnego przełącznika: poza produkcją
