@@ -29,7 +29,14 @@ final class PermitPurchaseActions
      */
     public static function all(): array
     {
-        return [self::confirm(), self::markContacted(), self::refund(), self::cancel()];
+        return [
+            self::confirm(),
+            self::markContacted(),
+            PermitHolderData::viewAction(),
+            PermitHolderData::correctAction(),
+            self::refund(),
+            self::cancel(),
+        ];
     }
 
     public static function confirm(): Action

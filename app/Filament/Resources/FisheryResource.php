@@ -56,6 +56,7 @@ use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ViewField;
 use Filament\Navigation\NavigationItem;
 use Filament\Pages\Enums\SubNavigationPosition;
@@ -65,6 +66,8 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -235,7 +238,11 @@ class FisheryResource extends Resource
             ->placeholder(__('Not specified'));
 
         return [
-            $flag('fishing_license_required', __('Fishing licence required')),
+            // ⚠️ Wymaganie numeru karty wymusza „wymagana" i blokuje zmianę (zadanie 072, R31/R96) — pole zablokowane nie
+            // przychodzi z formularza, wartość ustawia model (`Fishery::booted()`).
+            $flag('fishing_license_required', __('Fishing licence required'))
+                ->disabled(fn (Get $get): bool => (bool) $get('requires_card_number'))
+                ->helperText(fn (Get $get): ?string => $get('requires_card_number') ? __('Required by "Fishing card number" in the requirements for anglers.') : null),
             TextInput::make('rods_included')
                 ->label(__('Rods included in the price'))
                 ->integer()
@@ -244,6 +251,33 @@ class FisheryResource extends Resource
                 ->placeholder(__('Not specified')),
             $flag('no_kill', __('No-kill (fish can not be taken)')),
             $flag('campfires_banned', __('Campfires banned')),
+        ];
+    }
+
+    /**
+     * „Wymagania dla wędkarzy" (zadanie 072, R21/R32) — dane, które wędkarz musi mieć w koncie i udostępnić łowisku przy
+     * zakupie online. Włączenie numeru karty ustawia „Karta wędkarska: wymagana" (R96); wyłączenie niczego nie cofa,
+     * a dotychczasowe udostępnienia zostają (R26).
+     *
+     * @return array<int, mixed>
+     */
+    public static function anglerRequirementComponents(): array
+    {
+        return [
+            Text::make(__('Details the angler must have in their account and share with the fishery to buy a reservation or a permit online. You will see them with the angler and with their permit.'))
+                ->columnSpanFull(),
+            Toggle::make('requires_card_number')
+                ->label(__('Fishing card number'))
+                ->live()
+                ->afterStateUpdated(function (mixed $state, Set $set): void {
+                    if ($state) {
+                        $set('fishing_license_required', 1);
+                    }
+                }),
+            Toggle::make('requires_photo')
+                ->label(__('Angler photo')),
+            Text::make(__('Turning a requirement off does not take away the details from anglers who already shared them. A new requirement applies from the next purchase.'))
+                ->columnSpanFull(),
         ];
     }
 
@@ -404,6 +438,7 @@ class FisheryResource extends Resource
             // ⚠️ Wymagania wobec wędkarza (zadanie 021) — bieżące dane łowiska, bez wersji. Każde ma stan
             // „nie podano": flagi to `Select` z pustą opcją, nie `Toggle`, który zawsze niesie „nie".
             FisherySection::AnglerRules->value => self::anglerRuleComponents(),
+            FisherySection::AnglerRequirements->value => self::anglerRequirementComponents(),
             FisherySection::Conveniences->value => [
                 CheckboxList::make('conveniences')
                     ->relationship('conveniences', 'name')

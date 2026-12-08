@@ -164,6 +164,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   z wypowiedzianą wartością (flaga „nie" i brak wartości się nie pokazują). Kolumna bez żadnej wartości
   w łowisku (np. brak grup) się nie pokazuje. Pod tabelą — grupy: nazwa, stanowiska grupy w sprzedaży
   i opis (HTML z edytora, przez `html()`); grupa bez stanowiska w sprzedaży się nie pokazuje.
+- **„Wymagania dla wędkarzy” (zadanie 072)** — ramka w „Szczegółach” zaraz za „Zanim przyjedziesz”
+  (`PortalFisheryPage::anglerRequirements()`); łowisko niczego nie wymaga — ramki nie ma.
 - **„Łowisko w sieci": adres w Fisherya (link), potem strona WWW, potem Facebook** — dwa ostatnie
   tylko wypełnione.
 - **Zdjęcia i mapa — wyłącznie warianty z `FisheryImages`** (zadanie 036, ADR-023): `url($media, szerokość)`,
@@ -348,7 +350,7 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 ## 11. Konto wędkarza (zadania 066, 067, 068)
 
 - **„Moje konto" to sekcja portalu z własną nawigacją** (`portal.account.partials.hero`: Moje rezerwacje, Pozwolenia,
-  Profil — „Pozwolenia" widoczne zawsze, bez pozwoleń z pustym stanem; płatności i statystyki dochodzą jako kolejne
+  Dane dodatkowe, Profil — „Pozwolenia" widoczne zawsze, bez pozwoleń z pustym stanem; płatności i statystyki dochodzą jako kolejne
   zakładki), w układzie portalu, PL/EN. Ścieżki mają jeden
   dom — `PortalRoutes::ACCOUNT_PAGES` (`/pl/moje-konto`, `/pl/moje-konto/rezerwacje/{id}`, `…/{id}/rezygnacja`,
   `/pl/moje-konto/profil`, `/pl/moje-konto/lowiska/{id}/przekaz-dane`, `…/{id}/to-nie-moje`,
@@ -383,6 +385,11 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   z przejściem do „Przekaż dane do łowiska" **wyłącznie** przy propozycji z `AnglerLinkProposals::forUser()` (niepołączony
   rekord na zweryfikowany adres). „Potwierdź" / „To nie ja" (oczekujące) i rezygnacja — POST, relacja sprawdzana
   ponownie pod blokadą, reguły w [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §4.
+- **„Dane dodatkowe” (zadanie 072)** — zakładka i pozycja menu konta (`/pl/moje-konto/dane-dodatkowe`,
+  `AccountDetailsController`): numer karty i zdjęcie, każde osobnym formularzem (POST), oraz „Komu udostępniasz te dane”
+  (`AnglerDataSharing::sharesFor()`). Usunięcie pola udostępnianego połączonemu łowisku — odmowa z nazwą łowiska,
+  bez zdania o odłączeniu konta (R28, R90); zmiana dozwolona. Zdjęcie wyłącznie przez trasę `…/dane-dodatkowe/photo`
+  ([`autoryzacja.md`](autoryzacja.md) §9).
 - **Statusy dla wędkarza** (`AnglerAccount::statusLabel()`, `paymentLabel()`): „Czeka na Twoje potwierdzenie",
   „W trakcie", „Zakończona", „Anulowana", „Wygasła"; płatność „Do zapłaty" / „Opłacona" — bez „Do kontaktu" i bez
   „Zapłać" (płatności online — etap 7). Wędkarz widzi **id rezerwacji** (M5).
@@ -399,5 +406,5 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 - **Język konta** (`users.locale`) zmienia wyłącznie profil. Przełącznik PL · EN w nagłówku zmienia język strony,
   nie konta (R4).
 - **Menu „Moje konto" w nagłówku** — `<details>` bez skryptu, inicjały z imienia i nazwiska (bez nazwiska — pierwsza
-  litera adresu); pozycje: Moje rezerwacje, Moje pozwolenia, Profil, „Panel łowiska" dla członka organizacji, „Panel administratora"
+  litera adresu); pozycje: Moje rezerwacje, Moje pozwolenia, Dane dodatkowe, Profil, „Panel łowiska" dla członka organizacji, „Panel administratora"
   dla administratora (M1), Wyloguj. Na telefonie te same pozycje w menu ☰.

@@ -430,6 +430,9 @@ final class AnglerLinking
 
             // Konto jest już osobą w organizacji (relacja w innym łowisku) → jedna osoba (zadanie 063, ADR-034).
             OrganizationAnglers::joinAccount($locked);
+            // Dane dodatkowe wymagane dziś przez łowisko i uzupełnione w koncie (zadanie 072, R25/R97) — połączenie jest
+            // zgodą; każde wejście połączenia (link 049 z `registerAndLink()`, konto 067, zakup w etapie 7) przechodzi tędy.
+            AnglerDataSharing::shareRequired($locked, $user);
 
             $this->consents->recordDocuments($user, $attempt->fisheryDocuments, ConsentContext::AnglerLink, $locked, $attempt->ipAddress);
             $this->log($locked, $attempt->event);

@@ -116,8 +116,8 @@ i hub „Zarządzaj łowiskiem", ADR-006).
 ### Formularz łowiska i podgląd „Dane łowiska" — jedna lista sekcji (zadanie 038)
 
 - **Układ obu widoków wyznacza enum `App\Enums\FisherySection`**: kolejność przypadków = kolejność sekcji
-  (Podstawowe → Opis → Adres i dojazd → Kontakt → Akwen → Zanim przyjedziesz → Udogodnienia → Mapa → Galeria
-  → Rozliczenia — jak zakładka „Szczegóły" portalu), `label()`, `columns()` (siatka od `md`, poniżej jedna
+  (Podstawowe → Opis → Adres i dojazd → Kontakt → Akwen → Zanim przyjedziesz → Wymagania dla wędkarzy (072) →
+  Udogodnienia → Mapa → Galeria → Rozliczenia — jak zakładka „Szczegóły" portalu), `label()`, `columns()` (siatka od `md`, poniżej jedna
   kolumna) i `hasFrame()` (Podstawowe bez ramki). Sekcje składa `FisheryResource::layout()` — dla formularza
   (`fisheryDetailComponents()`: edycja w obu panelach i ostatni krok kreatora) i dla podglądu
   (`ManageFishery::infolist()`).

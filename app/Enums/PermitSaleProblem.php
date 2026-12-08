@@ -49,6 +49,9 @@ enum PermitSaleProblem: string
     /** Rezygnacja wędkarza z pozwolenia opłaconego online — do czasu płatności online (etap 7) odsyła do łowiska (R85). */
     case PaidOnline = 'paid_online';
 
+    /** Pozwolenie dla dziecka nie ma kopii danych posiadacza — tylko imię i nazwisko dziecka (zadanie 072, R24). */
+    case ChildWithoutHolderData = 'child_without_holder_data';
+
     public function label(): string
     {
         return match ($this) {
@@ -66,6 +69,7 @@ enum PermitSaleProblem: string
             self::ValidityStarted => __('The permit is already valid — it can no longer be cancelled'),
             self::HasReservations => __('There are reservations on this permit — cancel them first'),
             self::PaidOnline => __('The permit was paid online — contact the fishery to cancel it'),
+            self::ChildWithoutHolderData => __('A permit for a child has no fishing card number'),
         };
     }
 }

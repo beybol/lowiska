@@ -187,16 +187,18 @@ final class ReservationFormSchema
      * wybór wędkarza łowiska, pola nowego wędkarza i podpowiedź istniejącego (052).
      *
      * @param  Closure  $fishery  `fn (Get $get, string $prefix = ''): ?Fishery`
+     * @param  Closure|null  $afterPicked  `fn (?FisheryAngler $angler, ?Fishery $fishery, Set $set): void` — po wyborze wędkarza z listy
+     *                                     (np. podpowiedź numeru karty z konta przy pozwoleniu, zadanie 072)
      */
-    public static function newAnglerSection(Closure $fishery): Section
+    public static function newAnglerSection(Closure $fishery, ?Closure $afterPicked = null): Section
     {
-        return self::anglerSection($fishery, null);
+        return self::anglerSection($fishery, null, $afterPicked);
     }
 
     /**
      * @param  Closure  $fishery  `fn (Get $get, string $prefix = ''): ?Fishery`
      */
-    private static function anglerSection(Closure $fishery, ?Reservation $record): Section
+    private static function anglerSection(Closure $fishery, ?Reservation $record, ?Closure $afterPicked = null): Section
     {
         $editable = $record === null || self::contactEditable($record);
         $fromList = fn (Get $get): bool => $record === null && filled($get('fishery_angler_id'));
@@ -211,13 +213,17 @@ final class ReservationFormSchema
                 ->getSearchResultsUsing(fn (string $search, Get $get): array => self::anglerOptions($fishery($get), $search))
                 ->getOptionLabelUsing(fn ($value, Get $get): ?string => self::anglerOptions($fishery($get), null, (int) $value)[(int) $value] ?? null)
                 ->live()
-                ->afterStateUpdated(function (?string $state, Get $get, Set $set) use ($fishery): void {
+                ->afterStateUpdated(function (?string $state, Get $get, Set $set) use ($fishery, $afterPicked): void {
                     $resolved = $fishery($get);
                     $angler = ReservationFormSubmission::findAngler($resolved, $state);
                     $contact = $angler === null ? null : self::visibleContact($angler, $resolved);
                     $set('angler_name', $contact['name'] ?? null);
                     $set('angler_phone', $contact['phone'] ?? null);
                     $set('angler_email', $contact['email'] ?? null);
+
+                    if ($afterPicked !== null) {
+                        $afterPicked($angler, $resolved, $set);
+                    }
                 });
         }
 

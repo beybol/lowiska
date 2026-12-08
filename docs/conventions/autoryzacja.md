@@ -482,3 +482,12 @@ Zadania źródłowe: 012, 028, 043, 047, 049, 055; security-review 2026-09-20.
 - Fabryki trzymają tę samą spójność: `Company::factory()->forUser($user)` i `Fishery::factory()->forUser($user)`
   dają rekordy w organizacji konta (przez `OrganizationProvisioner`); domyślnie — w organizacji nowego konta.
   Testy dostępu: `OrganizationAccessTest`, `FisheryOwnershipTest`.
+
+## 9. Zdjęcia wędkarzy — wyłącznie autoryzowany odczyt (zadanie 072, R94)
+
+- Plik na dysku prywatnym bez publicznego adresu ([`integracje.md`](integracje.md) §4); jedyna droga —
+  `AnglerPhotoController`: własne zdjęcie konta (`portal.account.details.{język}.photo`), zdjęcie wędkarza w panelu
+  (`angler-photos.angler`: `FisheryPolicy::view` łowiska relacji **i** `AnglerDataSharing::visibleValue()` — relacja
+  `linked` z udostępnionym polem), kopia przy pozwoleniu (`angler-photos.permit`: `PermitPurchasePolicy::viewHolderData`
+  — łowisko z zamrożonego zakresu). ⚠️ W każdym innym przypadku **404**, nie 403; reguła w usłudze i polityce, nie
+  w widoku. Pilnuje `AnglerAdditionalDataTest` (także bezpośredni adres pliku).

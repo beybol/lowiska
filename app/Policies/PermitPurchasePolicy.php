@@ -27,6 +27,20 @@ class PermitPurchasePolicy
         return $user->can('view:permit_purchase') || $this->ownsFishery($user, $purchase);
     }
 
+    /**
+     * Kopia danych posiadacza przy pozwoleniu — numer karty i zdjęcie (zadanie 072, R33/R94): widzi ją KAŻDE łowisko
+     * z zamrożonego zakresu pozwolenia, nie tylko łowisko sprzedaży. Bez nowego literału uprawnienia (`autoryzacja.md` §5).
+     */
+    public function viewHolderData(User $user, PermitPurchase $purchase): bool
+    {
+        if ($user->can('view:permit_purchase') || $this->ownsFishery($user, $purchase)) {
+            return true;
+        }
+
+        return $user->hasRole('owner') && $purchase->coveredFisheries
+            ->contains(fn ($fishery): bool => $user->belongsToOrganization($fishery->organization_id));
+    }
+
     public function create(User $user): bool
     {
         return $user->can('create:permit_purchase') || $user->hasRole('owner');

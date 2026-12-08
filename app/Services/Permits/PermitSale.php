@@ -2,6 +2,7 @@
 
 namespace App\Services\Permits;
 
+use App\Enums\AnglerDataField;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\PermitPurchaseStatus;
@@ -12,6 +13,8 @@ use App\Models\LongTermPermit;
 use App\Models\Organization;
 use App\Models\PermitPurchase;
 use App\Models\User;
+use App\Services\AnglerDataSharing;
+use App\Services\AnglerPhotos;
 use App\Services\FisheryAnglerResolver;
 use App\Services\PortalRoutes;
 use App\Services\WriteTransaction;
@@ -219,12 +222,67 @@ final class PermitSale
             'status' => $pending ? PermitPurchaseStatus::Pending : PermitPurchaseStatus::Active,
             'source' => $request->source,
             'created_by' => $request->actor?->getKey(),
+            ...$this->holderCopy($request, $permit, $angler),
         ]);
 
         // Zamrożony zakres (ADR-031, ADR-033) — status posiadacza sprawdza się po nim, nie po bieżącym rodzaju.
         $purchase->coveredFisheries()->sync($scope);
 
         return $purchase;
+    }
+
+    /**
+     * Kopia zamrożona danych posiadacza przy pozwoleniu (zadanie 072, ADR-033, R29/R91): pola wymagane DZIŚ przez łowisko
+     * sprzedaży (R33). Numer karty — wartość z wpisu (operator dostaje podpowiedź z konta, gdy udostępniona); zdjęcie —
+     * OSOBNA kopia pliku z konta, wyłącznie gdy łowisko sprzedaży je widzi (relacja `linked` i udostępnienie). Operator
+     * zdjęcia nie wgrywa, a brak danych nie blokuje wpisu. Pozwolenie dla dziecka — bez kopii (R24).
+     *
+     * @return array{holder_card_number?: string, holder_photo_path?: string}
+     */
+    private function holderCopy(PermitSaleRequest $request, LongTermPermit $permit, FisheryAngler $angler): array
+    {
+        if ($permit->is_for_child) {
+            return [];
+        }
+
+        $required = AnglerDataSharing::required($request->fishery);
+        $copy = [];
+        $number = trim((string) $request->holderCardNumber);
+
+        if ($number !== '' && in_array(AnglerDataField::CardNumber, $required, true)) {
+            $copy['holder_card_number'] = mb_substr($number, 0, AnglerDataSharing::CARD_NUMBER_MAX);
+        }
+
+        $photo = in_array(AnglerDataField::Photo, $required, true)
+            ? AnglerDataSharing::visibleValue($angler, AnglerDataField::Photo)
+            : null;
+        $photoCopy = $photo === null ? null : AnglerPhotos::copyForPermit($photo);
+
+        if ($photoCopy !== null) {
+            $copy['holder_photo_path'] = $photoCopy;
+        }
+
+        return $copy;
+    }
+
+    /**
+     * Poprawka numeru karty w kopii przy pozwoleniu przez operatora (zadanie 072, R30/R98) — zmiana kolumny wypełnialnej,
+     * więc trafia do kanału dziennika pozwoleń. Konto wędkarza zostaje bez zmian. Pozwolenie dla dziecka nie ma kopii.
+     */
+    public function correctHolderCardNumber(PermitPurchase $purchase, ?string $number): PermitSaleOutcome
+    {
+        return $this->attempt(function () use ($purchase, $number): PermitPurchase {
+            $locked = $this->locked($purchase);
+
+            if ($locked->is_for_child) {
+                throw new PermitSaleRefused(PermitSaleProblem::ChildWithoutHolderData);
+            }
+
+            $number = trim((string) $number);
+            $locked->update(['holder_card_number' => $number === '' ? null : mb_substr($number, 0, AnglerDataSharing::CARD_NUMBER_MAX)]);
+
+            return $locked;
+        });
     }
 
     /**

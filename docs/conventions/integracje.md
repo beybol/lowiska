@@ -1,9 +1,9 @@
 # Konwencje: integracje zewnętrzne
 
-Obowiązuje przy zmianach w `app/Services/CSOService.php`, `app/Rules/IbanValidation.php`,
+Obowiązuje przy zmianach w `app/Services/CSOService.php`, `app/Rules/IbanValidation.php`, `app/Services/AnglerPhotos.php`,
 `app/Services/SharedFormComponents.php`, `app/Mail/**`, `resources/views/emails/**` i `resources/views/components/mail/**`.
 
-Zadania źródłowe: 001, 012, 013, 040, 066.
+Zadania źródłowe: 001, 012, 013, 040, 066, 072.
 
 ⚠️ **Granica między integracją a formularzem.** `CSOService` odpytuje rejestr GUS i **nie zna
 Filamenta**. `SharedFormComponents::fetchDataFromCSO()` jest klejem formularza: przyjmuje
@@ -112,3 +112,16 @@ Zadanie źródłowe: 066 (R4).
   wprost w nowym miejscu wysyłki do wędkarza.
 - Język konta zmienia wyłącznie profil (portal albo panel). Język interfejsu paneli to osobny przełącznik.
 
+## 4. Zdjęcia wędkarzy — prywatny magazyn (zadanie 072)
+
+- **Dysk jawnie prywatny, ten sam co oryginały zdjęć łowisk** — `AnglerPhotos::disk()` = `media-library.disk_name`
+  (lokalnie `local`, w chmurze `gcs-private`, R92). Nie dysk domyślny (lokalnie `public`) i bez nowej zmiennej
+  środowiskowej — ochronę przed dyskiem instancji daje już `AppServiceProvider::assertUploadDiskIsSafe()`.
+- **Zdjęcie konta** (`angler-photos/`) i **osobna kopia przy pozwoleniu** (`permit-photos/`) pod losową nazwą (UUID),
+  bez danych wędkarza w ścieżce. Zmiana zdjęcia usuwa stary plik po zapisie.
+- **Format (R93):** JPG, PNG, WebP do 5 MB (`AnglerPhotos::rules()`), typ sprawdzany ponownie z treści pliku
+  i **przekodowanie tym samym oczyszczaczem co zdjęcia łowisk** (`FisheryImages::sanitizeOriginal()`: obrót wg EXIF,
+  najwyżej 2560 px, bez metadanych). HEIC pomijamy (iOS konwertuje sam).
+- Odczyt wyłącznie przez trasę z autoryzacją ([`autoryzacja.md`](autoryzacja.md) §9), odpowiedź `private, no-store`
+  i `nosniff`. ⚠️ Podstawa i okres przechowywania — TODO-3 (prawnik); usunięcie konta kasuje wiersz danych, plików
+  jeszcze nie sprząta.

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AnglerDataField;
 use App\Enums\DocumentType;
 use App\Enums\PositionAttributeType;
 use App\Models\Fish;
@@ -285,6 +286,17 @@ final class PortalFisheryPage
                 null => null,
             },
         ], fn (?string $value): bool => $value !== null);
+    }
+
+    /**
+     * „Wymagania dla wędkarzy" (zadanie 072, R21) — dane, których łowisko wymaga w koncie wędkarza przy zakupie online.
+     * Pusta lista = ramki nie ma.
+     *
+     * @return list<string>
+     */
+    public function anglerRequirements(): array
+    {
+        return array_map(fn (AnglerDataField $field): string => $field->label(), AnglerDataSharing::required($this->fishery));
     }
 
     /** @return list<string> */

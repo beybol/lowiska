@@ -6,6 +6,7 @@ use App\Enums\ReservationSource;
 use App\Filament\Concerns\CreatesInFisheryContext;
 use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
 use App\Filament\Resources\PermitPurchaseResource;
+use App\Filament\Resources\PermitPurchaseResource\PermitHolderData;
 use App\Filament\Resources\ReservationResource\ReservationActions;
 use App\Filament\Resources\ReservationResource\ReservationFormSchema;
 use App\Filament\Resources\ReservationResource\ReservationFormSubmission;
@@ -64,7 +65,7 @@ class CreatePermitPurchase extends CreateRecord
         return $schema->columns(1)->components([
             Hidden::make('fishery_id')->default(fn (): mixed => request()->get('fishery')),
             Grid::make(['default' => 1, 'lg' => 2])->schema([
-                ReservationFormSchema::newAnglerSection($fishery),
+                ReservationFormSchema::newAnglerSection($fishery, PermitHolderData::afterAnglerPicked()),
                 Section::make(__('Permit'))->schema([
                     Select::make('long_term_permit_id')
                         ->label(__('Permit type'))
@@ -79,6 +80,8 @@ class CreatePermitPurchase extends CreateRecord
                         ->maxLength(255)
                         ->visible(fn (Get $get): bool => (bool) self::permit($fishery($get), $get('long_term_permit_id'))?->is_for_child)
                         ->required(fn (Get $get): bool => (bool) self::permit($fishery($get), $get('long_term_permit_id'))?->is_for_child),
+                    // Dane dodatkowe posiadacza (zadanie 072, R29) — numer do kopii przy pozwoleniu, nie do konta.
+                    ...PermitHolderData::formFields($fishery, fn (?Fishery $resolved, mixed $id): ?LongTermPermit => self::permit($resolved, $id)),
                     TextInput::make('number')
                         ->label(__('Permit number'))
                         ->helperText(__('Leave empty to number it automatically (year/next number). Enter the number of a paper permit to keep it.'))
@@ -178,6 +181,7 @@ class CreatePermitPurchase extends CreateRecord
             agreedPriceCents: ! empty($data['agreed']) ? ReservationActions::toCents($data['agreed_total'] ?? null) : null,
             agreedPriceReason: ! empty($data['agreed']) ? ($data['agreed_reason'] ?? null) : null,
             number: $data['number'] ?? null,
+            holderCardNumber: $data['holder_card_number'] ?? null,
         ));
 
         if (! $outcome->succeeded || $outcome->purchase === null) {

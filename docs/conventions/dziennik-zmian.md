@@ -3,7 +3,7 @@
 Obowiązuje przy zmianach w modelach z traitem `LogsActivity`
 (`Spatie\Activitylog\Models\Concerns\LogsActivity`) i w `config/activitylog.php`.
 
-Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057.
+Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057, 072.
 
 ---
 
@@ -98,6 +98,10 @@ Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057.
   Pozwolenie wędkarza loguje wypełnialne kolumny (`logOnlyDirty`, bez pustych wpisów); zamrożony zakres
   (`permit_purchase_fishery`) zapisuje się raz, przy wpisie, więc nie ma osobnego wpisu relacji. Jawna zmiana warunków
   (`ReservationBooking::rebook()`) dokłada wpis `terms_changed` z powodem w `properties`.
+- **Dane dodatkowe (zadanie 072):** udostępnienie pól łowisku przy połączeniu to jawny wpis `additional_data_shared`
+  na relacji z listą pól w `properties` (kolumny `*_shared_at` nie są wypełnialne); poprawka numeru karty w kopii przy
+  pozwoleniu (`holder_card_number`, wypełnialna) to zwykły wpis `updated` pozwolenia. Dane konta (`AnglerProfile`)
+  logują się w kanale domyślnym (`logOnlyDirty`) — numer, ścieżka pliku i moment zmiany zdjęcia, **nigdy treść zdjęcia**.
 - ⚠️ **Kanał nie podlega czyszczeniu.** `activitylog:clean` idzie przez
   `App\Actions\CleanActivityLogKeepingRetained` (`config/activitylog.php`, `actions.clean_log`), który
   pomija `CleanActivityLogKeepingRetained::RETAINED_LOGS` — także przy jawnym `activitylog:clean reservations`.

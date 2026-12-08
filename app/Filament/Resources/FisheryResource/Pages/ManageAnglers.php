@@ -4,7 +4,9 @@ namespace App\Filament\Resources\FisheryResource\Pages;
 
 use App\Enums\AnglerLinkStatus;
 use App\Filament\Resources\FisheryResource;
+use App\Filament\Resources\FisheryResource\AnglerAdditionalDataSection;
 use App\Filament\Resources\ReservationResource;
+use App\Http\Controllers\AnglerPhotoController;
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
 use App\Models\PermitPurchase;
@@ -346,6 +348,7 @@ class ManageAnglers extends ManageRelatedRecords
                     ->state(fn (FisheryAngler $record): ?string => $record->notes)
                     ->placeholder(__('Not provided'))->columnSpanFull(),
             ]),
+            AnglerAdditionalDataSection::make($this->fishery()->timezoneName()),
             Section::make(__('Reservations'))->schema([
                 // Stan z relacji — formularz akcji jest pusty (`fillForm`), każdy wpis ma jawny `state()`.
                 RepeatableEntry::make('reservationHistory')
@@ -379,7 +382,7 @@ class ManageAnglers extends ManageRelatedRecords
                     ->hiddenLabel()
                     ->placeholder(__('No permits'))
                     ->schema([
-                        Grid::make(['default' => 1, 'sm' => 5])->schema([
+                        Grid::make(['default' => 1, 'sm' => 6])->schema([
                             TextEntry::make('number')->label(__('Number')),
                             TextEntry::make('fishery.name')->label(__('Sold at')),
                             TextEntry::make('permit_name')->label(__('Permit'))
@@ -391,6 +394,10 @@ class ManageAnglers extends ManageRelatedRecords
                                 ->badge()
                                 ->formatStateUsing(fn ($state): string => $state->label())
                                 ->color(fn ($state): string => $state->color()),
+                            // Kopia zamrożona przy pozwoleniu (zadanie 072) — widzi ją każde łowisko zakresu (R33).
+                            TextEntry::make('holder_card_number')->label(__('Fishing card number'))
+                                ->placeholder('—')
+                                ->url(fn (PermitPurchase $record): ?string => $record->holder_photo_path !== null ? AnglerPhotoController::permitUrl($record) : null, shouldOpenInNewTab: true),
                         ]),
                     ]),
             ]),

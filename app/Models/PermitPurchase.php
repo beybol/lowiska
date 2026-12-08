@@ -47,6 +47,9 @@ class PermitPurchase extends Model
         'fishery_angler_id',
         'child_name',
         'child_name_normalized',
+        // Kopia zamrożona danych dodatkowych posiadacza (zadanie 072, ADR-033) — poprawka numeru w dzienniku (R98).
+        'holder_card_number',
+        'holder_photo_path',
         'permit_name',
         'valid_from',
         'valid_to',

@@ -306,8 +306,13 @@ Decyzje: ADR-024 (z aktualizacją 2026-10-11), ADR-028 (zgody).
   zerowane, aktywne rezerwacje (pobyt się nie skończył) i żywe pozwolenia → „Do kontaktu”, po transakcji mail do łowiska
   ([`integracje.md`](integracje.md) §2). Odrzucenie zeruje wyłącznie nowa prośba (`issueLinkToken()`) i zmiana adresu
   relacji (hak `saving` modelu); powiadomienie bez prośby (`PermitNoticeMail`) go nie zeruje.
+- **Dane dodatkowe przy połączeniu (zadanie 072, R97, ADR-024 akt. 2026-12-08 „dane dodatkowe”).** Wspólny rdzeń
+  `attach()` woła `AnglerDataSharing::shareRequired()` pod blokadą wiersza relacji (potem wiersza `angler_profiles`):
+  udostępnia pola wymagane DZIŚ przez łowisko i uzupełnione w koncie (`fishery_anglers.*_shared_at`); reszta nie blokuje
+  połączenia. Ekran połączenia (049 w trybie „link” i 067) wymienia te pola wśród danych, które łowisko zobaczy
+  (`portal.account.partials.required-data`, `AnglerDataSharing::linkPreview()`).
 - Zdarzenia (`link_requested`, `link_request_limited`, `reservations_confirmed`, `permits_confirmed`, `linked`,
-  `linked_from_account`, `link_rejected`, `not_me`) idą do kanału `reservations` na relacji.
+  `linked_from_account`, `link_rejected`, `not_me`, `additional_data_shared`) idą do kanału `reservations` na relacji.
 - Poza zakresem etapu 3 (W9): propozycje zmian kontaktu przez operatora i cofanie dostępu (`revoked`).
 
 ---
@@ -401,6 +406,10 @@ panelach; zaraz za nią „Pozwolenia wędkarzy" (zadanie 062).
 - **Liczba rezerwacji w kolumnie to rezerwacje aktywne, a podgląd pokazuje wszystkie statusy z TEGO łowiska, od najnowszej**
   (`FisheryAngler::reservationHistory()`); numer prowadzi do szczegółów tylko, gdy `ReservationPolicy` pozwala (`view`).
   Liczba i najbliższy pobyt to agregaty w zapytaniu (`withCount`, `withMin`), nie zapytania na wiersz.
+- **„Dane dodatkowe” w podglądzie (zadanie 072)** — `AnglerAdditionalDataSection` z `AnglerDataSharing::operatorView()`:
+  wyłącznie relacja `linked`, bieżące dane konta tylko dla pól udostępnionych temu łowisku, pole wymagane a nieudostępnione
+  — „Nie udostępniono”; relacja niepołączona — sekcji nie ma. Lista pozwoleń osoby pokazuje numer karty z kopii przy
+  pozwoleniu ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §7). Tylko wgląd, bez weryfikacji.
 - Podgląd to `ViewAction` ze schematem: ⚠️ `ViewAction` domyślnie wypełnia stan z `attributesToArray()` — to wkładałoby
   pola `given_*` do stanu Livewire w przeglądarce, także przy cofniętym dostępie. Dlatego `fillForm(fn () => [])`,
   a każdy wpis schematu ma jawny `state()` z rekordu. Treść modala nie trafia do `html()` komponentu w testach Livewire — testy renderują

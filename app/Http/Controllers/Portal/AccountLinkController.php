@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AnglerDataSharing;
 use App\Services\AnglerLinking;
 use App\Services\AnglerLinkProposals;
 use App\Services\ConsentRegistry;
@@ -39,6 +40,8 @@ class AccountLinkController extends Controller
             'fisheryDocuments' => $this->consents->requiredFisheryDocuments($angler->fishery),
             // Rozbieżny numer pokazujemy dopiero tutaj — właściciel zweryfikowanego adresu zdecydował się połączyć (makieta 067, ekran 2).
             'phoneConflict' => $this->linking->hasPhoneConflict($angler, $user),
+            // Dane dodatkowe wymagane przez łowisko — połączenie je udostępnia (zadanie 072, R97).
+            'requiredData' => AnglerDataSharing::linkPreview($user, $angler->fishery),
         ]);
     }
 

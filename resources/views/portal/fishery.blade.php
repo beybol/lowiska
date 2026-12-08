@@ -114,6 +114,22 @@
                         </div>
                     @endif
 
+                    {{-- „Wymagania dla wędkarzy" (zadanie 072, R21) — tylko, gdy łowisko czegoś wymaga. --}}
+                    @if (($requirements = $page->anglerRequirements()) !== [])
+                        <div data-angler-requirements>
+                            <h2 class="font-display text-[19px] font-semibold">{{ __('Requirements for anglers') }}</h2>
+                            <div class="mt-2.5 rounded-lg border border-line bg-white px-4 py-3.5 text-[13.5px]">
+                                <p class="text-ink2">{{ __('For online purchases the fishery requires in your account:') }}</p>
+                                <ul class="mt-1.5 list-inside list-disc font-semibold">
+                                    @foreach ($requirements as $requirement)
+                                        <li>{{ $requirement }}</li>
+                                    @endforeach
+                                </ul>
+                                <p class="mt-2 text-[12.5px] text-muted">{{ __('You can add them in your account or during the purchase. The fishery sees them after you link your account with it.') }}</p>
+                            </div>
+                        </div>
+                    @endif
+
                     {{-- ⚠️ Blok PHP z zamknięciem, nie jednolinijkowy: plik ma też bloki, a Blade łączy wersję jednolinijkową
                          z następnym blokiem i strona przestaje się kompilować (038). W komentarzu nie wolno pisać nazw tych
                          dyrektyw ze znakiem małpy — Blade wyłapuje je przed usunięciem komentarzy. --}}

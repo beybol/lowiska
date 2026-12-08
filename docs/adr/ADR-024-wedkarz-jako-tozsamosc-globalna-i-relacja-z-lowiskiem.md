@@ -173,3 +173,23 @@ TODO-7):
    wyłącznie właściciel zweryfikowanego adresu. Komunikat po wysłaniu prośby w panelu (pkt 3) pozostaje jednakowy.
 3. **Odrzucenie nie ma „Pokaż ukryte”.** Propozycja wraca wyłącznie po nowej prośbie łowiska (kolejna rezerwacja lub
    pozwolenie z prośbą o potwierdzenie) albo po poprawce adresu relacji; wtedy wędkarz łączy się z linku albo z konta.
+
+## Aktualizacja (2026-12-08) — udostępnienie danych dodatkowych przy relacji
+
+Uzupełnienie pkt 2 (decyzje autora z 07–08.12.2026, zadanie
+[072](../tasks/072-dane-dodatkowe-wedkarza-i-warunki-zakupu-pozwolenia.md), R21–R34, R91–R97):
+
+1. **Dane dodatkowe żyją w koncie wędkarza** (numer karty wędkarskiej, zdjęcie — lista zamknięta), w osobnej tabeli
+   1:1 z kontem, nie w relacji. Łowisko ich nie edytuje.
+2. **Udostępnienie zapisuje się PRZY RELACJI** — znacznik czasu per pole na `fishery_anglers`. O wglądzie łowiska
+   decyduje ten zapis, nie bieżące wymaganie łowiska: łowisko, które przestało wymagać pola, widzi je nadal u wędkarzy,
+   którzy już je udostępnili; nowe połączenie niesie wyłącznie pola wymagane w chwili połączenia i uzupełnione w koncie.
+   Pole wymagane później albo nieuzupełnione przy połączeniu udostępnia się dopiero przy zakupie online.
+3. **Podstawą udostępnienia jest połączenie albo zakup** — bez osobnej zgody. Każde wejście połączenia (link z maila,
+   także z założeniem konta; konto; zakup w etapie 7) przechodzi przez jeden rdzeń, który udostępnia pola pod blokadą
+   wiersza relacji. Ekran połączenia wymienia te dane wśród danych, które łowisko zobaczy.
+4. **Wgląd wyłącznie przy relacji `linked`** — bieżące dane konta, tylko pola udostępnione temu łowisku. Relacja
+   niepołączona, z cofniętym dostępem albo z innego łowiska organizacji niczego nie pokazuje (granica z pkt 2 i ADR-034
+   bez zmian). Zdjęcie — wyłącznie przez autoryzowany odczyt; w każdym innym przypadku 404.
+5. **Pole udostępniane połączonemu łowisku nie daje się usunąć z konta** (zmiana na nową wartość — tak). Cofnięcie
+   udostępnienia przyjdzie z odłączeniem konta (zadanie 069).

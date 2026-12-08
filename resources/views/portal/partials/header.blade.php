@@ -16,6 +16,7 @@
     if ($account) {
         $accountLinks[] = ['url' => \App\Services\PortalRoutes::accountUrl('reservations'), 'label' => __('My reservations')];
         $accountLinks[] = ['url' => \App\Services\PortalRoutes::accountUrl('permits'), 'label' => __('My permits')];
+        $accountLinks[] = ['url' => \App\Services\PortalRoutes::accountUrl('details'), 'label' => __('Additional details')];
         $accountLinks[] = ['url' => \App\Services\PortalRoutes::accountUrl('profile'), 'label' => __('Profile')];
 
         if ($account->hasOrganization()) {

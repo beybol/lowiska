@@ -25,6 +25,9 @@ enum FisherySection: string
 
     case AnglerRules = 'angler_rules';
 
+    /** Wymagania wobec wędkarzy przy zakupie online — dane dodatkowe konta (zadanie 072, R21). */
+    case AnglerRequirements = 'angler_requirements';
+
     case Conveniences = 'conveniences';
 
     case Map = 'map';
@@ -42,6 +45,7 @@ enum FisherySection: string
             self::Contact => __('Contact and links'),
             self::Water => __('The water'),
             self::AnglerRules => __('Before you come'),
+            self::AnglerRequirements => __('Requirements for anglers'),
             self::Conveniences => __('Amenities'),
             self::Map => __('Fishery map'),
             self::Gallery => __('Gallery images'),
@@ -54,7 +58,7 @@ enum FisherySection: string
     {
         return match ($this) {
             self::Description, self::Map, self::Gallery, self::Conveniences => 1,
-            self::Basic, self::Address, self::Billing => 2,
+            self::Basic, self::Address, self::Billing, self::AnglerRequirements => 2,
             self::Contact => 3,
             self::Water, self::AnglerRules => 4,
         };

@@ -331,6 +331,10 @@ class ManageFishery extends ViewRecord
                 $flag('no_kill', __('No-kill (fish can not be taken)')),
                 $flag('campfires_banned', __('Campfires banned')),
             ],
+            FisherySection::AnglerRequirements->value => [
+                $flag('requires_card_number', __('Fishing card number')),
+                $flag('requires_photo', __('Angler photo')),
+            ],
             FisherySection::Conveniences->value => [
                 $this->badges('conveniences.name', __('Conveniences'))->hiddenLabel(),
             ],

@@ -71,6 +71,9 @@ class Fishery extends Model implements HasMedia
         'rods_included',
         'no_kill',
         'campfires_banned',
+        // Wymagania dla wędkarzy przy zakupie online (zadanie 072, R21) — `AnglerDataSharing`.
+        'requires_card_number',
+        'requires_photo',
         // Kontakt i adresy w sieci — dane portalu (zadanie 030).
         'phone',
         'email',
@@ -104,6 +107,8 @@ class Fishery extends Model implements HasMedia
         'fishing_license_required' => 'boolean',
         'no_kill' => 'boolean',
         'campfires_banned' => 'boolean',
+        'requires_card_number' => 'boolean',
+        'requires_photo' => 'boolean',
         'rods_included' => 'integer',
         'published_at' => 'datetime',
         'latitude' => 'decimal:7',
@@ -122,6 +127,14 @@ class Fishery extends Model implements HasMedia
      */
     protected static function booted(): void
     {
+        // ⚠️ Wymaganie numeru karty wymusza „Karta wędkarska: wymagana" (zadanie 072, R31/R96) — w modelu, nie tylko
+        // zablokowanym polem formularza, bo pole zablokowane nie przychodzi z formularza. Wyłączenie niczego nie cofa.
+        static::saving(function (Fishery $fishery): void {
+            if ($fishery->requires_card_number) {
+                $fishery->fishing_license_required = true;
+            }
+        });
+
         static::creating(function (Fishery $fishery): void {
             if (blank($fishery->slug)) {
                 $fishery->slug = PortalSlugs::forFishery((string) $fishery->name);

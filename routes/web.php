@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\AnglerPhotoController;
 use App\Http\Controllers\MailPreviewController;
+use App\Http\Controllers\Portal\AccountDetailsController;
 use App\Http\Controllers\Portal\AccountLinkController;
 use App\Http\Controllers\Portal\AccountPermitController;
 use App\Http\Controllers\Portal\AccountProfileController;
@@ -130,6 +132,13 @@ Route::middleware(SetPortalLocale::class)->group(function () {
                 Route::get($paths['profile'], [AccountProfileController::class, 'show'])
                     ->name(PortalRoutes::accountRouteName('profile', $locale))
                     ->defaults('locale', $locale)->defaults('account_page', 'profile');
+                // „Dane dodatkowe" (zadanie 072) i własne zdjęcie — plik wyłącznie przez tę trasę (dysk prywatny, R94).
+                Route::get($paths['details'], [AccountDetailsController::class, 'show'])
+                    ->name(PortalRoutes::accountRouteName('details', $locale))
+                    ->defaults('locale', $locale)->defaults('account_page', 'details');
+                Route::get($paths['details'].'/photo', [AnglerPhotoController::class, 'account'])
+                    ->name(PortalRoutes::accountRouteName('details', $locale).'.photo')
+                    ->defaults('locale', $locale);
 
                 // „Moje pozwolenia" (zadanie 068) — id pozwolenia szuka wyłącznie `AnglerAccount::findPermit()` (obce → 404).
                 foreach (['permits' => 'index', 'permit' => 'show', 'permit-resign' => 'resignForm'] as $page => $method) {
@@ -157,6 +166,12 @@ Route::middleware(SetPortalLocale::class)->group(function () {
                 Route::post($paths['permit-resign'], [AccountPermitController::class, 'resign'])
                     ->name(PortalRoutes::accountRouteName('permit-resign', $locale).'.submit')
                     ->defaults('locale', $locale);
+
+                foreach (['card' => 'updateCard', 'photo-save' => 'updatePhoto', 'photo-remove' => 'removePhoto'] as $form => $method) {
+                    Route::post($paths['details'].'/'.$form, [AccountDetailsController::class, $method])
+                        ->name(PortalRoutes::accountRouteName('details', $locale).'.'.$form)
+                        ->defaults('locale', $locale);
+                }
 
                 foreach (PortalRoutes::ACCOUNT_PROFILE_FORMS as $form) {
                     Route::post($paths['profile'].'/'.$form, [AccountProfileController::class, 'update'.ucfirst($form)])
@@ -206,6 +221,17 @@ Route::middleware(SetPortalLocale::class)->group(function () {
 */
 
 Route::get('profile', ProfileRedirectController::class)->middleware(['auth', 'two_factor'])->name('account.profile-redirect');
+
+// Zdjęcia wędkarzy w panelach łowisk (zadanie 072, R94) — wyłącznie przez autoryzowany odczyt, obce → 404.
+// Pierwszy segment `panel` jest na liście `PortalSlugs::RESERVED`.
+Route::middleware(['auth', 'two_factor', PortalRoutes::NO_STORE])->group(function () {
+    Route::get('panel/angler-photos/{angler}', [AnglerPhotoController::class, 'angler'])
+        ->whereNumber('angler')
+        ->name('angler-photos.angler');
+    Route::get('panel/permit-photos/{permit}', [AnglerPhotoController::class, 'permit'])
+        ->whereNumber('permit')
+        ->name('angler-photos.permit');
+});
 
 // Zgody przed założeniem konta przez dostawcę logowania (zadanie 049) — PRZED `auth/{provider}`,
 // które inaczej przechwyciłoby ten adres jako nazwę dostawcy.

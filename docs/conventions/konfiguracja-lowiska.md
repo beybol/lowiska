@@ -8,7 +8,7 @@ zachowana** — odsyłacze „`panel-wlasciciela.md` §N" w kodzie i w zrealizow
 odsyłacze w tamtym pliku tutaj. Reguły ogólne panelu (natywne komponenty, sub-nawigacja, formularze współdzielone,
 skrypty, testy) zostają w `panel-wlasciciela.md` §1–§5.
 
-Zadania źródłowe: 014, 015, 016, 019, 020, 021, 030, 057. Uzasadnienia w [ADR-006](../adr/ADR-006-natywne-komponenty-filamenta-zamiast-recznych-przeplywow.md)
+Zadania źródłowe: 014, 015, 016, 019, 020, 021, 030, 057, 072. Uzasadnienia w [ADR-006](../adr/ADR-006-natywne-komponenty-filamenta-zamiast-recznych-przeplywow.md)
 i [ADR-010](../adr/ADR-010-doba-wedkarska-jako-przedzial-czasu.md).
 
 ---
@@ -401,3 +401,21 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
 - **Kolumna „Sprzedane / limit"** (`LongTermPermit::soldLabel()`, agregat `sold_count`): sprzedane to pozwolenia wędkarzy
   oczekujące i aktywne (zadanie 062). **Pozwolenia wędkarzy — zakupy tych rodzajów — mają własny plik:**
   [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md); zmiana rodzaju po wpisie nie zmienia zakupów (zamrożenie).
+
+---
+
+## 12. Wymagania dla wędkarzy (zadanie 072)
+
+- **Wymagania są globalne w łowisku, nie w rodzaju pozwolenia** (R21): `fisheries.requires_card_number`
+  i `requires_photo`, sekcja „Wymagania dla wędkarzy” (`FisherySection::AnglerRequirements`, zaraz pod „Zanim
+  przyjedziesz”) w formularzu i w podglądzie „Dane łowiska”. Obowiązują przy **każdym zakupie online** w łowisku —
+  rezerwacji i pozwoleniu (R32); pozwolenie na kilka łowisk — wymagania łowiska sprzedaży (R33). Lista pól jest
+  zamknięta (`AnglerDataField`, R22).
+- ⚠️ **Wymaganie numeru karty wymusza „Karta wędkarska: wymagana”** (R31/R96) — w modelu (`Fishery::booted()`, hak
+  `saving`), nie tylko zablokowanym polem: pole zablokowane nie przychodzi z formularza. Wyłączenie wymagania niczego
+  nie cofa.
+- ⚠️ **Wyłączenie wymagania nie odbiera wglądu** wędkarzom, którzy już udostępnili pole — o wglądzie decyduje
+  udostępnienie przy relacji, nie bieżące ustawienie (R26; [`rezerwacje.md`](rezerwacje.md) §6). Pytania „co łowisko
+  wymaga”, „czego brakuje do zakupu” i „co łowisko widzi” mają jeden dom — `AnglerDataSharing` (R95).
+- Wymagania nie blokują wpisów operatora (rezerwacja, pozwolenie) — operator wpisuje numer karty do kopii przy
+  pozwoleniu ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §7).

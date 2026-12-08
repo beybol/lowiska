@@ -52,6 +52,18 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   i historia. Szczegóły pokazywały zakres łowisk, cenę, rezerwacje w ramach pozwolenia i kontakt łowiska, a łowisko
   zakresu niepołączone z kontem — z przejściem do „Przekaż dane do łowiska”.
 - Wędkarz rezygnował z pozwolenia z konta przed rozpoczęciem jego ważności, tak jak linkiem z maila.
+- Zakładka „Dane dodatkowe” w „Moim koncie” (i w menu konta): numer karty wędkarskiej i zdjęcie (JPG, PNG albo WebP,
+  do 5 MB, zapisywane bez metadanych) oraz lista łowisk, którym wędkarz je udostępnia, z datą udostępnienia. Pola
+  udostępnianego połączonemu łowisku nie dało się usunąć — tylko zmienić na nowe.
+- „Dane łowiska” miały sekcję „Wymagania dla wędkarzy” — numer karty wędkarskiej i zdjęcie wymagane przy zakupie online;
+  wymaganie numeru karty ustawiało „Karta wędkarska: wymagana”. Strona łowiska w portalu pokazywała w „Szczegółach”
+  ramkę „Wymagania dla wędkarzy”.
+- Połączenie konta z łowiskiem (z linku w mailu i z konta) udostępniało łowisku wymagane i uzupełnione dane dodatkowe,
+  a ekran połączenia je wymieniał. Łowisko widziało je przy wędkarzu z połączonym kontem — także po rezygnacji
+  z wymagania; zdjęcie otwierało się wyłącznie dla uprawnionych.
+- Formularz „Dodaj pozwolenie” miał pole numeru karty wędkarskiej z podpowiedzią z konta wędkarza; numer i zdjęcie
+  z konta zapisywały się przy pozwoleniu jako kopia z chwili wpisu, którą operator mógł przejrzeć („Dane posiadacza”)
+  i poprawić numer z wpisem w historii pozwolenia.
 
 ### Zmienione
 - Rezygnacja wędkarza z pozwolenia, na którym są oczekujące albo potwierdzone rezerwacje, była zablokowana — z konta

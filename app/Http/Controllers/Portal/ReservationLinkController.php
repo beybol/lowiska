@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FisheryAngler;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Services\AnglerDataSharing;
 use App\Services\AnglerLinking;
 use App\Services\AnglerLinkSession;
 use App\Services\ConsentRegistry;
@@ -132,6 +133,8 @@ class ReservationLinkController extends Controller
             'platformDocuments' => $this->consents->requiredPlatformDocuments(),
             'phoneConflict' => $user instanceof User && $this->linking->hasPhoneConflict($angler, $user),
             'accountPhone' => $user?->phone,
+            // Dane dodatkowe wymagane przez łowisko — połączenie je udostępnia (zadanie 072, R97).
+            'requiredData' => AnglerDataSharing::linkPreview($user instanceof User ? $user : null, $angler->fishery),
         ]);
     }
 

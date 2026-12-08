@@ -57,6 +57,9 @@ class FisheryAngler extends Model
         'status' => AnglerLinkStatus::class,
         'link_expires_at' => UtcDateTime::class,
         'linked_at' => UtcDateTime::class,
+        // Udostępnienie danych dodatkowych łowisku (zadanie 072, R26) — ustawia wyłącznie `AnglerDataSharing`.
+        'card_number_shared_at' => UtcDateTime::class,
+        'photo_shared_at' => UtcDateTime::class,
         'revoked_at' => UtcDateTime::class,
         'link_rejected_at' => UtcDateTime::class,
     ];

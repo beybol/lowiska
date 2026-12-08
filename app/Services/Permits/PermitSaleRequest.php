@@ -14,6 +14,8 @@ use App\Services\AnglerDetails;
  *
  * `number` puste = numer automatyczny „RRRR/kolejny" w organizacji; wpisany = numer z papierowego pozwolenia (R4).
  * `agreedPriceCents` wymaga powodu, jak cena uzgodniona rezerwacji.
+ * `holderCardNumber` — numer karty wędkarskiej podany przez operatora (zadanie 072, R29): trafia do kopii przy pozwoleniu,
+ * nie do konta wędkarza; brak nie blokuje wpisu.
  */
 final readonly class PermitSaleRequest
 {
@@ -27,5 +29,6 @@ final readonly class PermitSaleRequest
         public ?int $agreedPriceCents = null,
         public ?string $agreedPriceReason = null,
         public ?string $number = null,
+        public ?string $holderCardNumber = null,
     ) {}
 }

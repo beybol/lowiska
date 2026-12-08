@@ -140,6 +140,30 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
   pozwolenia, wpis w kanale dziennika pozwoleń.
 - **R99 — numer karty:** tekst do 50 znaków, bez walidacji formatu.
 
+Rozstrzygnięcia z `/implement-task` (08.12.2026):
+
+- **R182 — przekodowanie zdjęcia tym samym oczyszczaczem co zdjęcia łowisk** (`FisheryImages::sanitizeOriginal()`:
+  libvips, obrót wg EXIF, najwyżej 2560 px, bez metadanych, format zachowany) — bez nowej zależności i drugiego
+  domu tej reguły. **(decyzja implementacyjna — do potwierdzenia)**
+- **R183 — zakres kopii przy pozwoleniu:** pola wymagane DZIŚ przez łowisko sprzedaży; numer z wpisu zapisuje się
+  tylko, gdy łowisko go wymaga; zdjęcie kopiuje się tylko, gdy łowisko sprzedaży je widzi (relacja `linked`
+  i udostępnienie). **(decyzja implementacyjna — do potwierdzenia)**
+- **R184 — trasy zdjęć w panelu:** `/panel/angler-photos/{id}` i `/panel/permit-photos/{id}` (segment `panel` jest już
+  zastrzeżony w `PortalSlugs::RESERVED`), własne zdjęcie konta `/{język}/moje-konto/dane-dodatkowe/photo`. Kopii przy
+  pozwoleniu nie widzi przez trasę sam wędkarz — R94 tego nie wymienia. **(decyzja implementacyjna — do potwierdzenia)**
+- **R185 — „Dane posiadacza” i „Popraw numer karty” to akcje wiersza listy pozwoleń (modale)** — pozwolenie nie ma
+  strony szczegółów; w podglądzie wędkarza lista pozwoleń osoby ma kolumnę numeru z kopii (z odnośnikiem do zdjęcia
+  kopii). **(decyzja implementacyjna — do potwierdzenia)**
+- **R186 — usunięcie numeru karty = zapis pustego pola** (bez osobnego „Usuń”, jak w makiecie); blokada R28 działa
+  tak samo jak dla zdjęcia. **(decyzja implementacyjna — do potwierdzenia)**
+- **R187 — lista udostępnień w koncie pokazuje też pola wymagane, a jeszcze nieudostępnione** („udostępnisz przy
+  następnym zakupie online”) — odpowiednik „nie udostępniono” operatora (R34). **(decyzja implementacyjna — do potwierdzenia)**
+- **R188 — dziennik udostępnienia:** jawny wpis `additional_data_shared` na relacji (kanał `reservations`) z listą pól;
+  dane konta (`angler_profiles`) logują się w kanale domyślnym — numer, ścieżka i moment zmiany zdjęcia, bez treści.
+  **(decyzja implementacyjna — do potwierdzenia)**
+- **R189 — pliki zdjęć nie są sprzątane przy usunięciu konta** (wiersz danych znika kaskadowo) — okres przechowywania
+  rozstrzygnie TODO-3 / zadanie 069. **(decyzja implementacyjna — do potwierdzenia)**
+
 ## Powiązane ADR-y
 
 - [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)

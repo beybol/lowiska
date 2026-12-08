@@ -69,7 +69,20 @@
             </div>
         @elseif ($mode === 'link')
             <p>{{ __('You are signed in with the address the fishery sent the reservation to.') }}</p>
-            <p class="text-muted">{{ __('After linking, the fishery sees your name, email address and phone number from your Fisherya account — and nothing else.') }}</p>
+            @if ($requiredData === [])
+                <p class="text-muted">{{ __('After linking, the fishery sees your name, email address and phone number from your Fisherya account — and nothing else.') }}</p>
+            @else
+                <div class="rounded-md border border-line bg-white px-5 py-4 text-[14.5px]" data-account-link-preview>
+                    <p class="font-semibold text-ink">{{ __('The fishery will see the details from your account') }}</p>
+                    <dl class="mt-3 grid gap-2 sm:grid-cols-[10rem_1fr]">
+                        <dt class="text-muted">{{ __('Name and surname') }}</dt><dd>{{ trim(auth()->user()?->name.' '.auth()->user()?->surname) }}</dd>
+                        <dt class="text-muted">{{ __('Email') }}</dt><dd>{{ $email }}</dd>
+                        <dt class="text-muted">{{ __('Phone') }}</dt><dd>{{ $accountPhone ?: '—' }}</dd>
+                        @include('portal.account.partials.required-data')
+                    </dl>
+                    <p class="mt-3 text-[13.5px] text-muted">{{ __('Additional details — because the fishery requires them ("Requirements for anglers").') }}</p>
+                </div>
+            @endif
 
             <form method="POST" action="{{ $action }}" class="flex flex-col gap-4">
                 @csrf

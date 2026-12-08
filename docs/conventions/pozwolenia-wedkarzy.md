@@ -9,7 +9,7 @@ o pozwoleniach (`PermitRequestMail`, `PermitNoticeMail`).
 Rodzaje pozwoleń (definicja, zakres łowisk, limity rezerwacji) to [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11.
 Wspólny z rezerwacjami mechanizm potwierdzenia — [`rezerwacje.md`](rezerwacje.md) §3 i §5.
 
-Zadania źródłowe: 062, 063, 064, 068. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
+Zadania źródłowe: 062, 063, 064, 068, 072. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
 ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 
 ---
@@ -184,3 +184,22 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   anulowano po rezerwacji albo wędkarz kupił pozwolenie później.
 - **Panel:** pasek kalendarza ma ikonę posiadacza (`ReservationCalendarBar::permitLabel()`), lista rezerwacji — filtr
   „Posiadacz pozwolenia", szczegóły — wiersz „Pozwolenie", rozbicie ceny — nazwę pozwolenia przy zniżce.
+
+## 7. Kopia danych posiadacza przy pozwoleniu (zadanie 072)
+
+- **Numer karty wędkarskiej i zdjęcie posiadacza zamrażają się przy wpisie** (ADR-033, R91):
+  `permit_purchases.holder_card_number` i `holder_photo_path` — **osobna kopia pliku** (`AnglerPhotos::copyForPermit()`),
+  więc zmiana albo usunięcie zdjęcia w koncie kopii nie rusza. Zapis w `PermitSale::write()` (`holderCopy()`): pola
+  wymagane DZIŚ przez łowisko sprzedaży; numer — wartość z wpisu; zdjęcie — z konta, wyłącznie gdy łowisko sprzedaży
+  je widzi (relacja `linked` i udostępnienie, `AnglerDataSharing::visibleValue()`). Pozwolenie dla dziecka — bez kopii
+  (R24).
+- **Wpis operatora (R29):** pole „Numer karty wędkarskiej” tylko, gdy łowisko go wymaga i rodzaj nie jest „dla dziecka”;
+  podpowiedź z konta wyłącznie z relacji wędkarza z ŁOWISKIEM FORMULARZA i wyłącznie pola udostępnionego temu łowisku
+  (`PermitHolderData`) — wędkarz wybrany z innego łowiska organizacji nie niesie danych tamtego łowiska. Wartość trafia
+  do kopii, nie do konta. Zdjęcia operator nie wgrywa; brak danych nie blokuje wpisu.
+- **Kopię widzi każde łowisko z zamrożonego zakresu** (R33) — `PermitPurchasePolicy::viewHolderData()` (bez nowego
+  literału uprawnienia): akcja wiersza „Dane posiadacza” na liście pozwoleń i kolumna numeru w podglądzie wędkarza.
+  Zdjęcie kopii — wyłącznie trasa `angler-photos.permit` ([`autoryzacja.md`](autoryzacja.md) §9).
+- **Poprawka numeru w kopii (R30/R98)** — `PermitSale::correctHolderCardNumber()` (blokada wiersza pozwolenia),
+  akcja „Popraw numer karty” z `PermitPurchasePolicy::update`; kolumna jest wypełnialna, więc zmiana trafia do kanału
+  `reservations` ([`dziennik-zmian.md`](dziennik-zmian.md) §6). Konto wędkarza zostaje bez zmian.

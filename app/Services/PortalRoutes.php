@@ -261,6 +261,8 @@ final class PortalRoutes
         'permits' => ['pl' => 'moje-konto/pozwolenia', 'en' => 'my-account/permits'],
         'permit' => ['pl' => 'moje-konto/pozwolenia/{permit}', 'en' => 'my-account/permits/{permit}'],
         'permit-resign' => ['pl' => 'moje-konto/pozwolenia/{permit}/rezygnacja', 'en' => 'my-account/permits/{permit}/cancel'],
+        // „Dane dodatkowe" — numer karty i zdjęcie (zadanie 072).
+        'details' => ['pl' => 'moje-konto/dane-dodatkowe', 'en' => 'my-account/additional-details'],
     ];
 
     /** Formularze kart profilu (zadanie 066) — każda karta zapisuje się osobno. */

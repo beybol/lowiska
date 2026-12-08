@@ -23,7 +23,11 @@
                 <dt class="text-muted">{{ __('Name and surname') }}</dt><dd>{{ trim($user->name.' '.$user->surname) }}</dd>
                 <dt class="text-muted">{{ __('Email') }}</dt><dd>{{ $user->email }}</dd>
                 <dt class="text-muted">{{ __('Phone') }}</dt><dd>{{ $user->phone ?: '—' }}</dd>
+                @include('portal.account.partials.required-data')
             </dl>
+            @if ($requiredData !== [])
+                <p class="mt-3 text-[13.5px] text-muted">{{ __('Additional details — because the fishery requires them ("Requirements for anglers").') }}</p>
+            @endif
         </div>
 
         <form method="POST" action="{{ route(\App\Services\PortalRoutes::accountRouteName('link', app()->getLocale()).'.submit', ['proposal' => $angler->getKey()]) }}" class="mt-6 flex flex-col gap-4">

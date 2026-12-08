@@ -12,6 +12,7 @@ use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -167,6 +168,16 @@ class User extends Authenticatable implements FilamentUser, HasLocalePreference,
             // bieżący hash — dziennik kumulowałby każdy historyczny przez rok.
             ->logExcept(['password', 'two_factor_code', 'two_factor_expires_at'])
             ->logOnlyDirty();
+    }
+
+    /**
+     * Dane dodatkowe konta wędkarza — numer karty i zdjęcie (zadanie 072). Brak wiersza = nic nie uzupełniono.
+     *
+     * @return HasOne<AnglerProfile, $this>
+     */
+    public function anglerProfile(): HasOne
+    {
+        return $this->hasOne(AnglerProfile::class);
     }
 
     /**
