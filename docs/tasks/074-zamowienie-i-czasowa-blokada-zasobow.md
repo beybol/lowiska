@@ -131,6 +131,35 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
 - **R125 — limit sprzedaży w formularzu operatora** pokazuje „N sprzedanych + M w zakupie online”.
 - **R126 — wykrywanie kolizji konfiguracji** (ADR-027) pomija blokady zamówień.
 - **R127 — sprzedaż online bez przełącznika w łowisku** (073 R105); warunek w jednej usłudze.
+- **R191 — wiersze blokady pisze osobna klasa `Booking\StayHold`, a termin blokady jest powtórzony na wierszach
+  zajętości (`hold_expires_at`) (decyzja implementacyjna — do potwierdzenia):** `StayHold` jest drugim dozwolonym
+  pisarzem `reservation_slots` i `reservation_service_items` (`ReservationWritePathTest` dopuszcza dokładnie dwa pliki);
+  reguły pobytu sprawdza nadal `ReservationBooking` (`hold()`, kroki 1–7 wspólne z zapisem rezerwacji). Kopia terminu
+  na wierszu pozwala czytać zajętość bez łączenia z `orders`; `beginPayment()` aktualizuje ją razem z zamówieniem.
+  „Dokładnie jeden właściciel wiersza” pilnuje ograniczenie CHECK w bazie.
+- **R192 — spóźniona płatność zamówienia porzuconego („Zmień wybór”, nowe zamówienie konta) jest traktowana jak
+  płatność zamówienia wygasłego (decyzja implementacyjna — do potwierdzenia):** zasoby nadal wolne → realizacja,
+  zajęte → `failed`. Pieniądze już pobrane nie mogą trafić w próżnię; zwrot zamiast realizacji to decyzja etapu rozliczeń.
+- **R193 — „środowisko ma włączone płatności” to do zadania 075 przełącznik `ONLINE_SALE_ENABLED`
+  (`config/orders.php`, domyślnie wyłączony) (decyzja implementacyjna — do potwierdzenia);** czasy blokady są w tym
+  samym pliku (`ORDER_HOLD_MINUTES`, `ORDER_PAYMENT_EXTENSION_MINUTES`, oba 15). Zadanie 075 może warunek zastąpić
+  własnym — żyje w jednej usłudze (`OnlineSale::availableIn()`).
+- **R194 — uprawnienia z pozwoleń w chwili zamówienia daje wyłącznie relacja wędkarza POŁĄCZONA z kontem (w tym
+  łowisku albo w łowisku tej samej organizacji) (decyzja implementacyjna — do potwierdzenia):** bez dopasowania po
+  adresie e-mail; konto bez relacji kupuje jak wędkarz nieznany. Reguły „jedno pozwolenie na osobę” i „opiekun dziecka”
+  między pozycjami TEGO SAMEGO zamówienia oraz pozwolenie kupowane razem z pobytem jako uprawnienie do tego pobytu
+  zostają dla zadań 077 i 076 (R132, R133, R145) — 074 sprawdza każdą pozycję wobec stanu zapisanego w bazie.
+- **R195 — rodzaj pozwolenia bez ceny nie jest sprzedawany online (decyzja implementacyjna — do potwierdzenia):**
+  odmowa jak dla rodzaju nieaktywnego; operator nadal może go wpisać z ceną uzgodnioną.
+- **R196 — szczegóły blokady w kalendarzu operatora otwiera natywny popover HTML, bez akcji Livewire (decyzja
+  implementacyjna — do potwierdzenia):** treść (numer, pobyt, termin, możliwe przedłużenie, zdanie wyjaśnienia) jest
+  w stronie od razu; blokada nie ma żadnej akcji, a `ManageCalendar` jest ponad progiem złożoności i nie może rosnąć.
+- **R197 — R56 w panelach (decyzja implementacyjna — do potwierdzenia):** numer i stan zamówienia przy rezerwacji —
+  wpis „Zamówienie” w szczegółach rezerwacji; przy pozwoleniu — kolumna „Zamówienie” na liście pozwoleń (domyślnie
+  ukryta). „Zamówienia” w `/admin` to pozycja menu bez grupy (po „Łowiskach”), sama lista z filtrem stanu — bez strony
+  szczegółów; szczegóły pozycji i płatności dojdą z zadaniami 075–078.
+- **R198 — usunięcie konta nie usuwa zamówień (decyzja implementacyjna — do potwierdzenia):** `orders.user_id`
+  zeruje się (`nullOnDelete`), zamówienie zostaje w historii admina; usunięcie łowiska usuwa jego zamówienia kaskadowo.
 
 ## Powiązane ADR-y
 

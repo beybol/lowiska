@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\Order;
 use App\Models\Reservation;
 use Spatie\Activitylog\Actions\CleanActivityLogAction;
 use Spatie\Activitylog\Models\Activity;
@@ -13,12 +14,15 @@ use Spatie\Activitylog\Models\Activity;
  * tabeli wersji, więc ich historię niesie wyłącznie dziennik. Wyczyszczenie go po
  * `clean_after_days` odebrałoby zamrożeniu warunków ochronę historii.
  *
+ * Kanał `orders` (zamówienia zakupu online, zadanie 074, R122) jest trwały z tego samego powodu: migawka warunków
+ * pozycji i historia stanów zamówienia żyją wyłącznie w dzienniku.
+ *
  * Jawne `activitylog:clean reservations` też nic nie usuwa — kanał trwały jest pomijany zawsze.
  */
 class CleanActivityLogKeepingRetained extends CleanActivityLogAction
 {
     /** @var array<int, string> */
-    public const RETAINED_LOGS = [Reservation::LOG_NAME];
+    public const RETAINED_LOGS = [Reservation::LOG_NAME, Order::LOG_NAME];
 
     protected function deleteOldActivities(string $cutOffDate, ?string $logName): int
     {

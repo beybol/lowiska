@@ -409,8 +409,14 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   przyleganie 13–15 / 15–17 jest dozwolone, częściowe nakładanie 13–15 / 14–16 nie.
   ⚠️ Kolumny momentów rezerwacji czyta i pisze rzut `App\Casts\UtcDateTime` — strefą aplikacji jest
   `Europe/Warsaw`, a wbudowany rzut `datetime` przesunąłby moment o różnicę stref.
-- **`PositionAvailability` zna zajętość dwojako:** jako czwarty powód w łańcuchu (`Occupied`) i jako
-  osobne pytanie `isOccupied()`. ⚠️ Łańcuch niesie tylko pierwszy powód, więc na stanowisku wycofanym
+- **Wiersz zajętości należy do rezerwacji ALBO do pozycji zamówienia** (zadanie 074, ADR-036): slot i egzemplarz
+  usługi z `order_item_id` to czasowa blokada zakupu online z terminem `hold_expires_at`. Blokada po terminie nie
+  zajmuje niczego — **każdy odczyt tych tabel filtruje przez `live()` / `isLive()`** (trait
+  `OccupiesForReservationOrOrder`), a wykluczenie własnej rezerwacji idzie przez `exceptReservation()`, nie przez
+  `reservation_id != …` (porównanie z `NULL` zgubiłoby blokady). Reguły blokady: [`zakup-online.md`](zakup-online.md) §2–§3.
+- **`PositionAvailability` zna zajętość dwojako:** jako czwarty powód w łańcuchu (`Occupied` dla rezerwacji,
+  `HeldByOnlineOrder` dla blokady zakupu online — `occupancyReason()`, rezerwacja ma pierwszeństwo;
+  `SaleUnavailabilityReason::isOccupancy()` łączy oba) i jako osobne pytanie `isOccupied()`. ⚠️ Łańcuch niesie tylko pierwszy powód, więc na stanowisku wycofanym
   albo zablokowanym zajętości nie zgłosi — **ścieżka zapisu pyta o nią wprost**, zanim zapyta o ofertę.
   Sloty stanowiska wczytuje się raz na instancję (odczyt w obrębie pytania, §2).
 - ⚠️ **Wszystkie zapisy slotów, egzemplarzy usług i warunków idą przez
@@ -418,15 +424,18 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   `cancel()`, `expire()`): transakcja → `lockForUpdate` na wierszu stanowiska (przy zmianie stanowiska
   na obu, rosnąco po id) → **wyczyszczenie odczytów łowiska w `FisheryReadCache`** (siatka w tym samym
   żądaniu mogła je wczytać przed blokadą wiersza; ADR-029) → NOWA instancja dostępności → zapis. Zapis gdzie indziej jest defektem;
-  pilnuje tego `tests/Unit/ReservationWritePathTest.php`. `unique(position_id, starts_at)` w bazie to
+  pilnuje tego `tests/Unit/ReservationWritePathTest.php`. Jedyny drugi pisarz to `Booking\StayHold` — wiersze blokady
+  zamówienia; wygasłe usuwa pod blokadą wiersza stanowiska (`purgeExpired()` w `lockedPosition()`), zanim zapis
+  zapyta o zajętość. Reguły pobytu dla zamówienia sprawdza ta sama klasa: `ReservationBooking::hold()` (kroki 1–7
+  wspólne z `write()` w `prepare()`), wołana wewnątrz transakcji `OrderPlacement`. `unique(position_id, starts_at)` w bazie to
   siatka bezpieczeństwa, nie gwarancja — MySQL nie ma ograniczenia wykluczającego przedziały.
 - ⚠️ **Transakcje zapisu rezerwacji i pozwoleń biegną w READ COMMITTED** (`App\Services\WriteTransaction`).
   Wzorzec „blokada wiersza → ponowne liczenie" (limit pozwolenia, egzemplarze usług, zajętość) wymaga, żeby odczyt PO
   blokadzie widział zapisy zatwierdzone przez poprzedniego posiadacza blokady; w domyślnym REPEATABLE READ zwykły odczyt
   widzi migawkę sprzed blokady. Nie wracaj do odczytów blokujących (`sharedLock()`) zamiast tego — blokady luk na
   indeksie zakleszczają się z zapisami bez pozwolenia. Nowa ścieżka zapisu z blokadą wiersza otwiera transakcję przez
-  `WriteTransaction::run()`, nie `DB::transaction()` (dla `app/Services/Booking` i `app/Services/Permits` pilnuje tego
-  `tests/Unit/WriteTransactionTest.php`). ⚠️ Nie owijaj wywołań `ReservationBooking` ani `PermitSale` własnym
+  `WriteTransaction::run()`, nie `DB::transaction()` (dla `app/Services/Booking`, `app/Services/Permits`
+  i `app/Services/Orders` pilnuje tego `tests/Unit/WriteTransactionTest.php`). ⚠️ Nie owijaj wywołań `ReservationBooking` ani `PermitSale` własnym
   `DB::transaction()` — poziom izolacji ustawia się tylko przed transakcją najwyższego poziomu, więc zapis w środku
   cudzej transakcji biegłby w REPEATABLE READ.
 - ⚠️ **Ścieżka zapisu żyje w `app/Services/Booking/`; zapisy, blokady i odmowy wyłącznie w
@@ -450,6 +459,8 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   po wycenie, czyli z obowiązkowymi): pokazuje pozwolenie z warunków, nie zgłasza odmowy z pozwolenia i nie pyta
   o powód wyjątku od niej. ⚠️ Nie wracaj do osobnego porównania w formularzu (np. przez `priceDriversChanged()`) —
   żądane ilości usług różnią się od wyceny, więc przy usłudze obowiązkowej formularz i zapis by się rozjechały.
+- **Termin trzymany przez zakup online jest odmową bez wyjątku operatora** (`BookingOccupancy::refusal()`): powód
+  `HeldByOnlineOrder` z godziną zwolnienia w `BookingOutcome::$heldUntil` — operator nie zwalnia i nie nadpisuje blokady.
 - **Konflikt jest odmową z powodem (`BookingOutcome`), nie błędem.** Odmowa wewnątrz transakcji wycofuje
   wszystko — także sloty zwolnione na początku `rebook()`.
 - **Zajętości nie omija nikt.** Kanał operatora i admina (`ReservationSource::allowsExceptions()`) może
@@ -457,7 +468,8 @@ Zadanie źródłowe: 039. Uzasadnienia: [ADR-025](../adr/ADR-025-zajetosc-stanow
   wyłącznie z powodem, jako wyjątek w `reservation_terms.exceptions` (rodzaj, reguła, doba, powód, kto,
   kiedy). Zapisuje się pierwszy powód odmowy. Kanał wędkarza (`Online`, etap 4) nie zapisuje wyjątków nigdy.
 - **Pojemność stanowiska jest walidacją składu** (`BookingProblem::CapacityExceeded`), nie zajętością.
-  **Usługi z limitem** sprawdza się pod blokadą wiersza usługi, po jej założeniu (`ServiceStock`).
+  **Usługi z limitem** sprawdza się pod blokadą wiersza usługi, po jej założeniu (`ServiceStock`) — egzemplarze
+  trzymane przez zakupy online w toku liczą się do limitu, także przy zmianie innej rezerwacji.
 - **Zwolnienie zasobu usuwa sloty i egzemplarze usług**; rezerwacja i warunki zostają. Dlatego przedział
   pobytu (`starts_at`, `ends_at`, `first_night_on`, `nights`) jest powtórzony na rezerwacji — historia
   pokazuje termin anulowanej rezerwacji bez slotów.

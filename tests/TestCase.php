@@ -237,6 +237,11 @@ abstract class TestCase extends BaseTestCase
         'delete:platform_document',
     ];
 
+    private array $orderPermissions = [
+        'view_any:order',
+        'view:order',
+    ];
+
     private array $userPermissions = [
         'view_any:user',
         'view:user',
@@ -266,6 +271,7 @@ abstract class TestCase extends BaseTestCase
             $this->userPermissions,
             $this->documentTemplatePermissions,
             $this->platformDocumentPermissions,
+            $this->orderPermissions,
         );
 
         foreach ($requiredPermissions as $permission) {

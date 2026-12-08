@@ -573,8 +573,9 @@ final class PortalCalendar
         }
 
         // „Zajęte" — neutralnie, bez powodu i BEZ ŻADNYCH danych rezerwacji (zadanie 046, W10): ani kto,
-        // ani numer, ani czy potwierdzona. Niepotwierdzona rezerwacja też jest zajęta.
-        if ($cell->reason === SaleUnavailabilityReason::Occupied) {
+        // ani numer, ani czy potwierdzona. Niepotwierdzona rezerwacja też jest zajęta. Termin trzymany przez zakup
+        // online innego wędkarza wygląda tak samo — bez odróżnienia (zadanie 074, R54).
+        if ($cell->reason?->isOccupancy()) {
             return [
                 'state' => 'occupied',
                 'text' => __('Booked'),

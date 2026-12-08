@@ -237,10 +237,12 @@ Wzorzec: `tests/Feature/OwnerPanelTest.php`, przypadki „Owner can not…".
 ## 5. Polityka odpowiada zasobowi Filamenta; model bez zasobu autoryzuje się przez rodzica
 
 - **Niezmiennik:** plik w `app/Policies/` istnieje dla modelu, który ma **zarejestrowany zasób
-  Filamenta**. Dziś dwadzieścia jeden polityk odpowiada dwudziestu zasobom z `app/Filament/Resources/`
+  Filamenta**. Dziś dwadzieścia dwie polityki odpowiadają dwudziestu jeden zasobom z `app/Filament/Resources/`
   **plus zasobowi ról dostarczanemu przez Shielda** (stąd `RolePolicy` bez pliku w katalogu
-  zasobów) — licznik zgadza się dopiero z tą dwudziestą pierwszą. Ostatnie zasoby to `PlatformDocumentResource`
-  (zadanie 049) i `PermitPurchaseResource` (zadanie 062).
+  zasobów) — licznik zgadza się dopiero z tą dwudziestą drugą. Ostatnie zasoby to `PlatformDocumentResource`
+  (zadanie 049), `PermitPurchaseResource` (zadanie 062) i `OrderResource` (zadanie 074 — tylko `/admin`, tylko odczyt:
+  `OrderPolicy` pyta wyłącznie o `view_any:order` i `view:order`, a metody zapisu zwracają `false` bez pytania
+  o uprawnienie, bo zamówienie żyje wyłącznie przez usługi; `OrderItem` autoryzuje się przez zamówienie).
 - **Model bez własnego zasobu autoryzuje się przez rodzica.** `SalePeriod` istnieje wyłącznie
   przez łowisko: edytuje się go `Repeaterem` na stronie ustawień, a dostępu pilnuje
   `FisheryPolicy` — kto może edytować łowisko, ten edytuje jego sezony.

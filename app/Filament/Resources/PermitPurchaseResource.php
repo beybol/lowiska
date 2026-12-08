@@ -100,6 +100,12 @@ class PermitPurchaseResource extends Resource
                     ->label(__('Created by'))
                     ->description(fn (PermitPurchase $record): string => $record->source->label())
                     ->toggleable(isToggledHiddenByDefault: true),
+                // Zakup online (zadanie 074, R56): numer i stan zamówienia, z którego pozwolenie powstało.
+                TextColumn::make('order')
+                    ->label(__('Order'))
+                    ->state(fn (PermitPurchase $record): ?string => OrderResource::referenceOf($record->orderItem?->order))
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -165,6 +171,6 @@ class PermitPurchaseResource extends Resource
      */
     public static function eagerLoads(): array
     {
-        return ['fishery', 'angler.user', 'creator'];
+        return ['fishery', 'angler.user', 'creator', 'orderItem.order'];
     }
 }

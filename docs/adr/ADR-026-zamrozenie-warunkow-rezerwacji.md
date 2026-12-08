@@ -97,3 +97,11 @@ sprzedaż tego samego przedmiotu, jak zajęty slot (ADR-025 pkt 7). Kanał wędk
 
 Przy zmianie warunków (`rebook()`) zapisane wyjątki są punktem wyjścia: wyjątek od tej samej reguły (albo usługi)
 przenosi się bez nowego powodu, a nowe się dopisują (zadanie 047, C2).
+
+## Aktualizacja (2026-12-08)
+
+Zadanie 074, [ADR-036](ADR-036-zamowienie-blokada-i-realizacja.md): w zakupie online **warunki zamraża się w chwili
+ZAMÓWIENIA, nie w chwili powstania rezerwacji**. Pozycja zamówienia niesie migawkę w kształcie `reservation_terms`
+(dla pozwolenia — nazwa, okres, cena i zakres łowisk), a realizacja po płatności zapisuje rezerwację i pozwolenie
+z tej migawki, bez ponownej wyceny i bez ponownego sprawdzania reguł sprzedaży. Zmiana cennika, reguł albo polityki
+zwrotu między zamówieniem a płatnością nie zmienia umowy. Kanał wędkarza nadal nie zapisuje wyjątków (pkt 7, 8).

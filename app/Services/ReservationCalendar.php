@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\OrderItemKind;
 use App\Enums\PaymentStatus;
 use App\Enums\PositionStatus;
 use App\Enums\ReservationStatus;
 use App\Models\AvailabilityBlock;
 use App\Models\Fishery;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Position;
 use App\Models\Reservation;
 use Carbon\CarbonImmutable;
@@ -30,6 +33,9 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * Oferta w pustych dobach (047, A3) przychodzi z zewnątrz jako siatka `SaleCalendar` — ta klasa tylko
  * przypina komórkę oferty do doby; o cenie i sprzedawalności nie rozstrzyga.
+ *
+ * Blokady zakupu online (zadanie 074, R52) to osobne paski (`ReservationCalendarHold`) z jednego zapytania na siatkę;
+ * zajętość ich dób zgłasza `PositionAvailability`, jak dla rezerwacji.
  *
  * Filtry (licznik, status, „wymagają reakcji") nie usuwają pasków, tylko przygaszają niepasujące
  * (`ReservationCalendarBar::dimmed`) — zajęta doba bez paska wyglądałaby na wolną.
@@ -77,6 +83,7 @@ final class ReservationCalendar
         // Od północy pierwszego dnia: jego pierwsza połowa należy do doby zaczętej dzień wcześniej.
         $positions = $this->positions($groupId, $first);
         $reservations = $this->reservations($first, $lastNight->endsAt)->groupBy('position_id');
+        $holds = $this->holds($first, $lastNight->endsAt, $now)->groupBy('position_id');
         $filter = in_array($filter, self::FILTERS, true) ? $filter : null;
         $rows = [];
 
@@ -135,6 +142,7 @@ final class ReservationCalendar
                 $bars,
                 $position->status === PositionStatus::Withdrawn,
                 $this->blockBars($nightBlocks, $bars, $first, count($days), $previousBlock),
+                $this->holdBars($holds->get($position->getKey()) ?? [], $first, count($days)),
             );
         }
 
@@ -216,6 +224,53 @@ final class ReservationCalendar
             ->with(['angler.user', 'terms'])
             ->get()
             ->each(fn (Reservation $reservation) => $reservation->setRelation('fishery', $this->fishery));
+    }
+
+    /**
+     * Pozycje rezerwacji zamówień, które TRZYMAJĄ stanowiska łowiska w oknie (zadanie 074, R52) — jedno zapytanie
+     * na siatkę, z zamówieniem (numer, termin blokady). Blokada po terminie nie jest paskiem: nie zajmuje niczego.
+     *
+     * @return Collection<int, OrderItem>
+     */
+    private function holds(CarbonImmutable $from, CarbonImmutable $to, CarbonImmutable $now): Collection
+    {
+        return OrderItem::query()
+            ->where('kind', OrderItemKind::Reservation->value)
+            ->whereNotNull('position_id')
+            ->where('starts_at', '<', $to->utc()->format('Y-m-d H:i:s'))
+            ->where('ends_at', '>', $from->utc()->format('Y-m-d H:i:s'))
+            ->whereIn('order_id', Order::query()->where('fishery_id', $this->fishery->getKey())->holding($now)->select('id'))
+            ->with('order')
+            ->orderBy('starts_at')
+            ->get();
+    }
+
+    /**
+     * Paski blokad zakupu online — model połówek jak pasek rezerwacji (`barFor()`).
+     *
+     * @param  iterable<int, OrderItem>  $items
+     * @return array<int, ReservationCalendarHold>
+     */
+    private function holdBars(iterable $items, CarbonImmutable $first, int $dayCount): array
+    {
+        $bars = [];
+
+        foreach ($items as $item) {
+            $start = (int) $first->diffInDays(CarbonImmutable::parse((string) $item->first_night_on?->toDateString(), $first->timezone), false);
+            $departure = $start + (int) $item->nights;
+            $column = max(0, $start);
+
+            $bars[] = new ReservationCalendarHold(
+                item: $item,
+                column: $column,
+                span: max(1, min($dayCount - 1, $departure) - $column + 1),
+                startsBefore: $start < 0,
+                endsAfter: $departure > $dayCount - 1,
+                timezone: $this->fishery->timezoneName(),
+            );
+        }
+
+        return $bars;
     }
 
     /**

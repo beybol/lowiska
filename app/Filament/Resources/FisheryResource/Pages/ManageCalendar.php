@@ -632,6 +632,7 @@ class ManageCalendar extends Page
             SaleUnavailabilityReason::PermitHoldersOnly => __('for holders'),
             SaleUnavailabilityReason::SaleBlocked => __('blocked'),
             SaleUnavailabilityReason::Occupied => __('booked'),
+            SaleUnavailabilityReason::HeldByOnlineOrder => __('online purchase'),
             SaleUnavailabilityReason::PositionWithdrawn => __('withdrawn'),
             SaleUnavailabilityReason::StayTooShort => __('too short'),
             SaleUnavailabilityReason::StayTooLong => __('too long'),

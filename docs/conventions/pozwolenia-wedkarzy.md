@@ -47,7 +47,9 @@ ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 - **Reguły wpisu, w tej kolejności:**
   1. rodzaj aktywny, tej samej organizacji co łowisko, z niepustym zakresem, który **obejmuje łowisko sprzedaży**;
   2. **brak wpisu po końcu sezonu** rodzaju (dzień w strefie łowiska); wpis w trakcie sezonu i przed nim dozwolony;
-  3. **limit sprzedaży** rodzaju: żywe pozwolenia < `sales_limit` (`NULL` = bez limitu);
+  3. **limit sprzedaży** rodzaju: żywe pozwolenia **plus miejsca trzymane przez zakupy online w toku** < `sales_limit`
+     (`NULL` = bez limitu) — liczy wyłącznie `PermitSalesCount` (zadanie 074); formularz operatora pokazuje obie liczby
+     („Sprzedane: N / limit · M w zakupie online w toku (do gg:mm)”);
   4. **jedno pozwolenie danego rodzaju na osobę w nakładającym się sezonie** — osoba = osoba wędkarza w organizacji
      (`organization_angler_id` relacji posiadacza — pozwolenia ze WSZYSTKICH łowisk organizacji, ADR-034;
      `child_name_normalized` puste), a przy pozwoleniu dla dziecka para (osoba opiekuna, znormalizowane imię dziecka);
@@ -56,6 +58,10 @@ ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
      organizacji przez tę samą osobę), którego ZAMROŻONY zakres obejmuje łowisko sprzedaży, a sezon nakłada się na sezon
      pozwolenia dziecka. Oczekujące się liczy — opiekun
      i dziecko dostają często pozwolenia jednym wpisem i jednym kliknięciem potwierdzenia.
+- **Pozycja zamówienia zakupu online przechodzi te same reguły** — `PermitSale::reserve()` (zadanie 074): sprawdza je
+  pod blokadą wiersza rodzaju i zwraca migawkę warunków, ale pozwolenia, numeru ani relacji wędkarza NIE tworzy; miejsce
+  w limicie trzyma pozycja zamówienia do terminu blokady. Rodzaj bez ceny nie jest sprzedawany online. Woła się
+  wyłącznie wewnątrz transakcji zamówienia ([`zakup-online.md`](zakup-online.md) §2).
 - **Cena uzgodniona wymaga powodu** (jak w rezerwacji); kwota do zapłaty = uzgodniona, a bez niej zamrożona cena rodzaju
   (`PermitPurchase::totalCents()`).
 - **Status nowego pozwolenia ustala ustawienie łowiska** `manual_reservation_confirmation_required` (sekcja „Rezerwacje

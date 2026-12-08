@@ -10,7 +10,7 @@ namespace App\Enums;
  * (zadanie 015, kryteria akceptacji).
  *
  * ⚠️ Enum jest JEDEN dla całej sprzedaży (`docs/conventions/dostepnosc.md` §2).
- * Pierwsze osiem wartości dotyczy pojedynczej DOBY (`PositionAvailability`; zajętość — zadanie 039),
+ * Pierwsze dziewięć wartości dotyczy pojedynczej DOBY (`PositionAvailability`; zajętość — zadania 039 i 074),
  * kolejne sześć — POBYTU, czyli ciągu dób kupowanego razem (`StaySellability`,
  * zadanie 017, ADR-013), a ostatnia — braku ceny, który też jest odmową sprzedaży
  * (zadanie 018, ADR-014/ADR-015). Nowy warunek dokłada wartość tutaj, nie zakłada
@@ -51,6 +51,15 @@ enum SaleUnavailabilityReason: string
      * Publicznie pokazuje się jako neutralne „Zajęte", bez danych rezerwującego (zadanie 046).
      */
     case Occupied = 'occupied';
+
+    /**
+     * Dobę trzyma zamówienie wędkarza na czas płatności (zadanie 074, R53, R124) — sprawdzane tam, gdzie `Occupied`.
+     *
+     * ⚠️ Osobny powód, nie `Occupied`: operator ma wiedzieć, że blokada minie sama (najwyżej po 30 minutach),
+     * i dostaje czas jej końca. Wyjątku operatora NIE MA — tak jak dla zajętości. Portal nie odróżnia obu powodów
+     * i pokazuje „Zajęte" (R54) — pytaj `isOccupancy()`, nie porównuj z `Occupied`.
+     */
+    case HeldByOnlineOrder = 'held_by_online_order';
 
     /** Pobyt jest krótszy niż `min_nights` łowiska (zadanie 017). */
     case StayTooShort = 'stay_too_short';
@@ -119,6 +128,12 @@ enum SaleUnavailabilityReason: string
      */
     case PermitLimitReached = 'permit_limit_reached';
 
+    /** Zajętość stanowiska — rezerwacja albo blokada zakupu online. Jedyna odmowa bez wyjątku operatora. */
+    public function isOccupancy(): bool
+    {
+        return $this === self::Occupied || $this === self::HeldByOnlineOrder;
+    }
+
     public function label(): string
     {
         return match ($this) {
@@ -130,6 +145,7 @@ enum SaleUnavailabilityReason: string
             self::PositionWithdrawn => __('The position is withdrawn from sale'),
             self::SaleBlocked => __('Sale at this position is blocked on that day'),
             self::Occupied => __('The position is already booked on that day'),
+            self::HeldByOnlineOrder => __('The term is held by an online purchase in progress'),
             self::StayTooShort => __('The stay is shorter than this fishery allows'),
             self::StayTooLong => __('The stay is longer than this fishery allows'),
             self::WeekendBroken => __('This weekend is sold whole — take all of its nights or none'),

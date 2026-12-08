@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Services\Booking;
+
+use App\Enums\SlotType;
+use App\Models\AdditionalService;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Position;
+use App\Models\Reservation;
+use App\Models\ReservationServiceItem;
+use App\Models\ReservationSlot;
+use App\Services\FishingDay;
+use App\Services\ServiceStock;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+
+/**
+ * JEDYNE miejsce piszące BLOKADY zasobów pobytu dla pozycji zamówienia (zadanie 074, ADR-036 opcja A): sloty
+ * stanowiska i egzemplarze usług z `order_item_id` i terminem `hold_expires_at`. Wiersze rezerwacji pisze wyłącznie
+ * `ReservationBooking` — te dwie klasy to cała ścieżka zapisu zajętości (`tests/Unit/ReservationWritePathTest.php`).
+ *
+ * ⚠️ Klasa nie otwiera transakcji i (poza `retake()`) nie zakłada blokad wierszy — woła się ją WEWNĄTRZ transakcji
+ * `WriteTransaction::run()` wołającego (`ReservationBooking::hold()`, usługi `App\Services\Orders`):
+ * - `place()` — po krokach 1–7 zapisu, pod blokadą wiersza stanowiska;
+ * - `purgeExpired()` — pod blokadą wiersza stanowiska, zanim ścieżka zapisu zapyta o zajętość (R114): blokada po
+ *   terminie nie zajmuje niczego, ale jej wiersz nadal trzyma `unique(position_id, starts_at)`;
+ * - `release()`, `extend()`, `transfer()` — pod blokadą wiersza zamówienia;
+ * - `retake()` — spóźniona płatność (R117): sama blokuje stanowisko i usługi i zakłada blokadę od nowa, o ile zasoby
+ *   są wolne. Reguł sprzedaży NIE sprawdza — obowiązują warunki z chwili zamówienia (R1).
+ */
+final class StayHold
+{
+    /**
+     * Slot na każdą dobę i egzemplarze wybranych usług na cały pobyt — należące do pozycji zamówienia, do `$until`.
+     *
+     * @param  array<int, int>  $quantities  id usługi → liczba egzemplarzy (z obowiązkowymi)
+     */
+    public static function place(OrderItem $item, BookingStay $stay, array $quantities, CarbonInterface $until): void
+    {
+        foreach ($stay->nights as $night) {
+            ReservationSlot::query()->create([
+                'order_item_id' => $item->getKey(),
+                'position_id' => $stay->position->getKey(),
+                'slot_type' => SlotType::FishingDay,
+                'starts_at' => $night->startsAt,
+                'ends_at' => $night->endsAt,
+                'hold_expires_at' => $until,
+            ]);
+        }
+
+        foreach ($quantities as $serviceId => $quantity) {
+            ReservationServiceItem::query()->create([
+                'order_item_id' => $item->getKey(),
+                'additional_service_id' => $serviceId,
+                'quantity' => $quantity,
+                'starts_at' => $stay->startsAt(),
+                'ends_at' => $stay->endsAt(),
+                'hold_expires_at' => $until,
+            ]);
+        }
+    }
+
+    /** Zwolnienie blokady zamówienia: sloty i egzemplarze usług jego pozycji znikają, zamówienie zostaje. */
+    public static function release(Order $order): void
+    {
+        $itemIds = $order->items()->pluck('id')->all();
+
+        if ($itemIds === []) {
+            return;
+        }
+
+        ReservationSlot::query()->whereIn('order_item_id', $itemIds)->delete();
+        ReservationServiceItem::query()->whereIn('order_item_id', $itemIds)->delete();
+    }
+
+    /** Nowy termin blokady na wierszach zajętości — razem ze zmianą `orders.hold_expires_at` (R116). */
+    public static function extend(Order $order, CarbonInterface $until): void
+    {
+        $itemIds = $order->items()->pluck('id')->all();
+
+        if ($itemIds === []) {
+            return;
+        }
+
+        ReservationSlot::query()->whereIn('order_item_id', $itemIds)->update(['hold_expires_at' => $until]);
+        ReservationServiceItem::query()->whereIn('order_item_id', $itemIds)->update(['hold_expires_at' => $until]);
+    }
+
+    /**
+     * Usunięcie wygasłych blokad stanowisk — pod blokadą wiersza stanowiska, przed pytaniem o zajętość (R114).
+     *
+     * @param  array<int, int>  $positionIds
+     */
+    public static function purgeExpired(array $positionIds, ?CarbonInterface $now = null): void
+    {
+        if ($positionIds === []) {
+            return;
+        }
+
+        ReservationSlot::query()->whereIn('position_id', $positionIds)->expiredHolds($now)->delete();
+    }
+
+    /**
+     * Przejęcie blokady przez rezerwację przy realizacji (ADR-036): sloty i egzemplarze pozycji stają się wierszami
+     * rezerwacji, bez terminu. Woła realizator pozycji rezerwacji, gdy blokada trwa albo po udanym `retake()`.
+     */
+    public static function transfer(OrderItem $item, Reservation $reservation): void
+    {
+        $owner = ['reservation_id' => $reservation->getKey(), 'order_item_id' => null, 'hold_expires_at' => null];
+
+        ReservationSlot::query()->where('order_item_id', $item->getKey())->update($owner);
+        ReservationServiceItem::query()->where('order_item_id', $item->getKey())->update($owner);
+    }
+
+    /**
+     * Ponowne założenie blokady pozycji rezerwacji po jej wygaśnięciu (R117) — `false`, gdy stanowisko albo
+     * egzemplarze usług zajął w międzyczasie ktoś inny. Kolejność blokad jak w zapisie: stanowisko, potem usługi.
+     */
+    public static function retake(OrderItem $item, CarbonInterface $until): bool
+    {
+        $position = Position::query()->whereKey($item->position_id)->lockForUpdate()->first();
+        $stay = $position === null ? null : self::stayOf($item, $position);
+
+        if ($stay === null) {
+            return false;
+        }
+
+        // Własne resztki (blokada po terminie, której nikt jeszcze nie sprzątnął) nie kolidują same ze sobą.
+        ReservationSlot::query()->where('order_item_id', $item->getKey())->delete();
+        ReservationServiceItem::query()->where('order_item_id', $item->getKey())->delete();
+        self::purgeExpired([(int) $position->getKey()]);
+
+        $quantities = self::quantitiesOf($item);
+
+        if (BookingOccupancy::refusal($stay) !== null || ! self::stockAllows($quantities, $stay)) {
+            return false;
+        }
+
+        self::place($item, $stay, $quantities, $until);
+
+        return true;
+    }
+
+    /**
+     * Pobyt pozycji odtworzony z migawki — przedziały dób z chwili zamówienia, bez liczenia ich od nowa.
+     */
+    private static function stayOf(OrderItem $item, Position $position): ?BookingStay
+    {
+        $position->load('fishery');
+        $fishery = $position->fishery;
+        $slots = $item->snapshot['slots'] ?? [];
+
+        if ($fishery === null || $slots === []) {
+            return null;
+        }
+
+        $timezone = $fishery->timezoneName();
+        $nights = [];
+
+        foreach ($slots as $slot) {
+            $startsAt = CarbonImmutable::parse($slot['starts_at'])->setTimezone($timezone);
+
+            $nights[] = new FishingDay($startsAt->startOfDay(), $startsAt, CarbonImmutable::parse($slot['ends_at'])->setTimezone($timezone));
+        }
+
+        return new BookingStay($position, $nights[0]->startsOn, $nights);
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private static function quantitiesOf(OrderItem $item): array
+    {
+        $quantities = [];
+
+        foreach ($item->snapshot['terms']['services'] ?? [] as $line) {
+            $quantities[(int) $line['service_id']] = (int) $line['quantity'];
+        }
+
+        ksort($quantities);
+
+        return $quantities;
+    }
+
+    /**
+     * Limit egzemplarzy pod blokadą wiersza każdej usługi (rosnąco po id), ponowne liczenie po blokadzie.
+     *
+     * @param  array<int, int>  $quantities
+     */
+    private static function stockAllows(array $quantities, BookingStay $stay): bool
+    {
+        if ($quantities === []) {
+            return true;
+        }
+
+        $services = AdditionalService::query()->whereKey(array_keys($quantities))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+        foreach ($quantities as $serviceId => $quantity) {
+            $service = $services->get($serviceId);
+            $remaining = $service === null ? 0 : ServiceStock::remaining($service, $stay->nights);
+
+            if ($remaining !== null && $quantity > $remaining) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

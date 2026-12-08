@@ -294,8 +294,9 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
 
 ## 6. Nawigacja panelu: grupy i kolejność
 
-- **Pozycje bez grupy są pierwsze i są celowo nieliczne**: Panel, Firmy, Łowiska. To są ekrany
-  codziennej pracy; reszta jest konfiguracją albo administracją i idzie do grup.
+- **Pozycje bez grupy są pierwsze i są celowo nieliczne**: Panel, Firmy, Łowiska, Zamówienia. To są ekrany
+  codziennej pracy; reszta jest konfiguracją albo administracją i idzie do grup. „Zamówienia” (`OrderResource`,
+  zadanie 074) to lista tylko do odczytu, bez stron tworzenia i edycji ([`zakup-online.md`](zakup-online.md) §5).
 - **Pozwolenia długookresowe NIE mają pozycji w menu głównym** — także w `/admin`
   (`LongTermPermitResource::shouldRegisterNavigation()` zwraca `false`). Administrator, tak jak operator, tworzy
   i edytuje je wyłącznie z poziomu łowiska (sub-nawigacja); strony zasobu bez `?fishery` dają 404

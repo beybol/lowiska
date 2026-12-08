@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ReservationResource\Pages;
 
 use App\Enums\TermsExceptionKind;
 use App\Filament\Resources\FisheryResource\Pages\ManageReservations;
+use App\Filament\Resources\OrderResource;
 use App\Filament\Resources\ReservationResource;
 use App\Filament\Resources\ReservationResource\ReservationActions;
 use App\Models\Reservation;
@@ -85,6 +86,10 @@ class ViewReservation extends ViewRecord
                             ->state(fn (Reservation $record): string => $record->stayLabel()),
                         TextEntry::make('creator.name')->label(__('Created by'))->placeholder('—')
                             ->helperText(fn (Reservation $record): string => $record->source->label()),
+                        // Zakup online (zadanie 074, R56): numer i stan zamówienia, z którego rezerwacja powstała.
+                        TextEntry::make('order')->label(__('Order'))
+                            ->state(fn (Reservation $record): ?string => OrderResource::referenceOf($record->orderItem?->order))
+                            ->visible(fn (Reservation $record): bool => $record->orderItem !== null),
                         TextEntry::make('internal_note')->label(__('Internal note'))->placeholder('—'),
                         TextEntry::make('cancellation')->label(__('Cancellation'))
                             ->visible(fn (Reservation $record): bool => $record->cancelled_at !== null)

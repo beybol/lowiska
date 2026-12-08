@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -155,6 +156,16 @@ class PermitPurchase extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Pozycja zamówienia, z której pozwolenie powstało (zakup online, zadanie 074 R120) — `null` przy wpisie operatora.
+     *
+     * @return HasOne<OrderItem, $this>
+     */
+    public function orderItem(): HasOne
+    {
+        return $this->hasOne(OrderItem::class);
     }
 
     /**

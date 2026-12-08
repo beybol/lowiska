@@ -6,10 +6,10 @@ use Symfony\Component\Finder\Finder;
 
 /**
  * Jedna ścieżka zapisu rezerwacji (ADR-025 pkt 4, G10): sloty, egzemplarze usług i warunki pisze
- * wyłącznie `ReservationBooking`. Zapis gdzie indziej ominąłby blokadę wiersza stanowiska i ponowne
+ * wyłącznie `ReservationBooking`, a blokady zamówień zakupu online — `StayHold` (ADR-036). Zapis gdzie indziej ominąłby blokadę wiersza stanowiska i ponowne
  * sprawdzenie dostępności — a działałby, więc żaden test funkcjonalny by tego nie zauważył.
  */
-test('only ReservationBooking writes slots, service items and terms', function () {
+test('only ReservationBooking and StayHold write slots, service items and terms', function () {
     $patterns = [
         '/(ReservationSlot|ReservationServiceItem|ReservationTerms)::(query\(\)\s*->\s*)?(create|insert|update|delete|upsert|forceCreate|updateOrCreate|firstOrCreate)\b/',
         '/->\s*(slots|serviceItems|terms|reservationSlots)\(\)\s*->\s*(create|createMany|insert|update|delete|updateOrCreate|firstOrCreate|save)\b/',
@@ -19,7 +19,9 @@ test('only ReservationBooking writes slots, service items and terms', function (
     $offenders = [];
 
     foreach ((new Finder)->files()->in(dirname(__DIR__, 2).'/app')->name('*.php') as $file) {
-        if ($file->getFilename() === 'ReservationBooking.php') {
+        // `StayHold` pisze wyłącznie BLOKADY zamówień (wiersze z `order_item_id`, ADR-036) — po krokach 1–7
+        // `ReservationBooking::hold()`, pod tą samą blokadą wiersza stanowiska.
+        if (in_array($file->getFilename(), ['ReservationBooking.php', 'StayHold.php'], true)) {
             continue;
         }
 

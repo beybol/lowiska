@@ -24,3 +24,4 @@ opis (pozycja w „Zmianach dokumentacji" zadania). Opis przedstawia stan obowi�
 | 4 | [Kolizje zmian konfiguracji z rezerwacjami](04-kolizje-zmian-konfiguracji.md) | blokady, wycofanie stanowiska |
 | 5 | [Logowanie i zakładanie konta](05-logowanie-i-zakladanie-konta.md) | hasło, Google, kod, zgody |
 | 6 | [Wycena pobytu](06-wycena-pobytu.md) | cennik, dopłaty, przedsprzedaż, usługi |
+| 7 | [Zakup online — zamówienie, blokada terminu i realizacja](07-zakup-online.md) | portal, zamówienie, blokada, płatność |

@@ -378,6 +378,12 @@ Komenda **`php artisan reservations:expire`** wygasza rezerwacje, którym miną�
 przy równoległym uruchomieniu** (blokada wiersza rezerwacji i ponowne sprawdzenie w `ReservationBooking::expire()`),
 więc nakładające się wywołania niczego nie psują.
 
+**Ta sama komenda wygasza zamówienia zakupu online po terminie blokady** (zadanie 074, `OrderLifecycle::expire()`,
+również idempotentnie) — **bez nowego Joba i bez nowego harmonogramu**. Zasoby zwalnia sam upływ czasu (blokada po
+terminie nie liczy się do zajętości), więc opóźnienie albo brak Joba nie blokuje terminów; komenda porządkuje stan
+zamówień i usuwa wiersze blokad. Zmienne środowiska zakupu online (`config/orders.php`): `ONLINE_SALE_ENABLED`
+(domyślnie `false` — zakup online wyłączony), `ORDER_HOLD_MINUTES` (15), `ORDER_PAYMENT_EXTENSION_MINUTES` (15).
+
 - **Lokalnie:** harmonogram Laravela (`routes/console.php`, co 5 minut) — usługa `scheduler` z profilem
   (`docker compose --profile scheduler up -d scheduler`) albo ręcznie `docker compose exec app php artisan schedule:run`.
 - **Cloud Run (staging, prod):** procesu harmonogramu nie ma (§8). Wyzwalaczem jest **Cloud Scheduler → Cloud Run Job**

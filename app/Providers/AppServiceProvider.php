@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Mail\VerifyEmailMail;
 use App\Services\FisheryReadCache;
+use App\Services\Orders\Fulfilment\OrderItemFulfillers;
 use App\Support\FisheryMediaActivity;
 use App\Support\SanitizingMediaFilesystem;
 use BezhanSalleh\LanguageSwitch\LanguageSwitch;
@@ -39,6 +40,8 @@ class AppServiceProvider extends ServiceProvider
         // Odczyty dostępności raz na żądanie (ADR-029) — `scoped`, nigdy `singleton`: instancja ginie z żądaniem
         // i z zadaniem kolejki; w trybie worker singleton stałby się po cichu trwałym buforem.
         $this->app->scoped(FisheryReadCache::class);
+        // Rejestr realizatorów pozycji zamówienia (zadanie 074) — realizatory dopisują zadania 076 i 077 w `boot()`.
+        $this->app->singleton(OrderItemFulfillers::class);
     }
 
     /**

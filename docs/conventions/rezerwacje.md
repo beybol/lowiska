@@ -225,6 +225,13 @@ popover nad albo pod wierszem, oferta w pustych dobach), obowiązuje ten plik.
   własnej reguły kolizji): bez kolizji zapisuje blokadę jednego stanowiska (`AvailabilityBlockWriter`), przy
   kolizji przechodzi na ekran decyzji E (§4). Klik w pasek blokady: powód, okres, „Edytuj blokadę",
   „Usuń blokadę…" (polityka blokady).
+- **Blokada zakupu online (zadanie 074) to osobny pasek** — `ReservationCalendarHold` w `ReservationCalendarRow::$holds`,
+  z jednego zapytania na siatkę (`ReservationCalendar::holds()`): żółty, kreskowany, „Zakup online w toku · do gg:mm”
+  i numer zamówienia; wpis w legendzie tylko wtedy, gdy taki pasek jest widoczny. Klik otwiera **natywny popover HTML**
+  (numer, pobyt, termin blokady i możliwe przedłużenie, zdanie wyjaśnienia) — bez żądania do serwera i **bez akcji**:
+  operator blokady nie zwalnia. ⚠️ Pasek nie niesie danych wędkarza — do opłacenia łowisko nie wie, kto kupuje.
+  Na telefonie stanowisko trzymane trafia na listę pozostałych z tą samą etykietą. Reguły blokady:
+  [`zakup-online.md`](zakup-online.md) §3.
 - **Telefon:** pasek dni i lista dnia (przyjazdy, wyjazdy, aktualnie na łowisku, wolne stanowiska z „wolne do
   dd.mm · maks. N dób"). Wolne stanowisko → arkusz od dołu: krok 1 — liczba dób, przyjazd i wyjazd, cena
   (`ManageCalendar::quote()`, bez przerysowania strony); „Dalej" → krok 2 — krótki formularz „Zarezerwuj…"
@@ -373,6 +380,8 @@ Decyzja: [ADR-027](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md); zasad
   sprawdzenie — idempotentne, bezpieczne równolegle), co 5 minut z harmonogramu. Na Cloud Run wyzwala ją Cloud
   Scheduler → Cloud Run Job, bez endpointu HTTP ([`obraz-produkcyjny.md`](../operations/obraz-produkcyjny.md) §13).
   Po wygaszeniu mail do wędkarza z adresem (decyzja autora); rezerwacja bez adresu nie trafia do „Do kontaktu".
+  Ta sama komenda wygasza zamówienia zakupu online po terminie blokady (`OrderLifecycle::expire()`,
+  [`zakup-online.md`](zakup-online.md) §3) — bez maila.
 - Potwierdzenie (operator albo wędkarz linkiem) czyści `confirm_by`. Plakietka „≤ 24 h" liczy się z `confirm_by`
   (`Reservation::expiringWithin()`, §1).
 

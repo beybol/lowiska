@@ -96,3 +96,18 @@ Ustalenia wiążące:
     kolizji nowych przedziałów z blokadami i innymi rezerwacjami. Szczegóły w zadaniu.
 11. **Zakres rezerwacji etapu 3:** jedna rezerwacja = jedno stanowisko; jeden slot na stanowisku =
     jedna rezerwacja (stanowisko nie jest współdzielone przez niezależne rezerwacje).
+
+## Aktualizacja (2026-12-08)
+
+Zadanie 074, [ADR-036](ADR-036-zamowienie-blokada-i-realizacja.md) (opcja A): **slot i egzemplarz usługi należą do
+rezerwacji ALBO do pozycji zamówienia** (`reservation_id` albo `order_item_id`, dokładnie jedno — ograniczenie CHECK).
+Wiersz pozycji zamówienia to czasowa blokada zakupu online z terminem (`hold_expires_at`).
+
+- Pkt 2: `reservation_id` jest opcjonalne; dochodzą `order_item_id` i `hold_expires_at`.
+- Pkt 4: wiersze blokady pisze `StayHold` — drugi, jedyny poza ścieżką zapisu rezerwacji, pisarz tabel zajętości;
+  reguły pobytu dla zamówienia sprawdza nadal ta sama klasa (`ReservationBooking::hold()`). Konflikt z blokadą jest
+  odmową z osobnym powodem (`HeldByOnlineOrder`), bez wyjątku operatora.
+- Pkt 6: koniec blokady czasowej zwalnia zasób **z upływem terminu** — blokada po terminie nie liczy się przy odczycie;
+  wiersze usuwa ścieżka zapisu (pod blokadą wiersza stanowiska) albo wygaszenie zamówienia.
+- Pkt 7: egzemplarze usług trzymane przez blokady liczą się do limitu.
+- Pkt 11: jeden slot na stanowisku = jedna rezerwacja albo jedna blokada zamówienia.

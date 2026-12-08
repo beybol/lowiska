@@ -107,6 +107,9 @@ Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057, 072.
   pomija `CleanActivityLogKeepingRetained::RETAINED_LOGS` — także przy jawnym `activitylog:clean reservations`.
   Warunki rezerwacji nie mają tabeli wersji; ich historię niesie wyłącznie ten kanał. Nie przywracaj
   akcji pakietu w konfiguracji.
+- **Zamówienia zakupu online logują się w osobnym kanale `orders`** (`Order::LOG_NAME`; `Order` i `OrderItem`,
+  wypełnialne kolumny, `logOnlyDirty`) — zadanie 074. Kanał jest na liście `RETAINED_LOGS`, więc tak samo nie podlega
+  czyszczeniu: wygasłe, porzucone i nieudane zamówienia zostają wyłącznie tu i na liście admina.
 - Sloty i egzemplarze usług (`ReservationSlot`, `ReservationServiceItem`) **nie** mają dziennika — są czystą
   zajętością, a historię niesie rezerwacja. Tokeny (`link_token_hash`, `manage_token_hash` rezerwacji
   i pozwolenia) nie są wypełnialne, więc nie trafiają do wpisów.

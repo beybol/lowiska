@@ -1,0 +1,123 @@
+# Konwencje: zakup online — zamówienie, blokada zasobów, realizacja
+
+Obowiązuje przy zmianach w `app/Models/Order.php`, `app/Models/OrderItem.php`, `app/Services/Orders/**`,
+`app/Services/Booking/StayHold.php`, `app/Services/Booking/BookingOccupancy.php`, `app/Services/Permits/PermitSalesCount.php`,
+`app/Models/Concerns/OccupiesForReservationOrOrder.php`, `app/Filament/Resources/OrderResource*`, `config/orders.php`
+oraz w każdym miejscu, które czyta zajętość stanowiska, stan usług albo limit sprzedaży pozwoleń.
+
+Zajętość i jedyna ścieżka zapisu rezerwacji — [`dostepnosc.md`](dostepnosc.md) §6. Sprzedaż pozwoleń —
+[`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §2. Opis procesu — [`docs/processes/07-zakup-online.md`](../processes/07-zakup-online.md).
+
+Zadania źródłowe: 073 (makieta ścieżki zakupu), 074. Decyzje: [ADR-036](../adr/ADR-036-czasowa-blokada-zasobow-zamowienia.md)
+(blokada w tabelach zajętości, opcja A + R1), ADR-025 (sloty), ADR-026 (zamrożenie warunków).
+
+---
+
+## 1. Zamówienie
+
+- **Zamówienie (`Order`) = jedno łowisko sprzedaży, jedno konto, pozycje (`OrderItem`) opłacane i realizowane razem**:
+  najwyżej jedna rezerwacja i dowolnie wiele pozwoleń. Kwoty w groszach, waluta jak w `reservation_terms`.
+- **Zamówienie wskazuje KONTO (`user_id`), nie relację wędkarza z łowiskiem.** Relacja (`FisheryAngler`), rezerwacja
+  i pozwolenie powstają dopiero przy realizacji — do opłacenia łowisko nie wie, kto kupuje. Pozycja po realizacji
+  niesie `reservation_id` albo `permit_purchase_id`; tędy panele pokazują numer i stan zamówienia
+  (`Reservation::orderItem()`, `PermitPurchase::orderItem()`, `OrderResource::referenceOf()`), z eager-loadem.
+- **Pozycja niesie zamrożoną migawkę** (`OrderItem::$snapshot`, wersja `OrderItem::SNAPSHOT_VERSION`): dla rezerwacji —
+  warunki w kształcie `reservation_terms` (`terms`), sloty (`slots`) i skład; dla pozwolenia — to, co zwraca
+  `PermitSale::reserve()` (nazwa, okres, cena, zakres łowisk, dziecko). **Realizacja pisze z migawki — bez ponownej
+  wyceny i bez ponownego sprawdzania reguł sprzedaży** (ADR-026, aktualizacja).
+- **Stany** (`OrderStatus`): `awaiting_payment` → `paid` | `expired` | `abandoned` | `failed`. Stany końcowe się nie
+  zmieniają; wyjątek: spóźniona płatność zamówienia `expired`/`abandoned` (§4).
+- **Numer** — `OrderNumber`: rok + `/` + 6 losowych znaków z alfabetu bez znaków mylących (`0/O`, `1/I/L`), unikalny;
+  w adresie `/` zamienia się na `-` (`Order::routeNumber()`, `Order::findByRouteNumber()`). Numer nie zdradza liczby
+  sprzedaży — nie zamieniaj go na licznik.
+- ⚠️ **Zamówienia nie zapisuje się poza `App\Services\Orders`.** Stan i blokada zasobów zmieniają się razem; zapis
+  z boku (zasób Filamenta, kontroler, test) zostawia blokadę bez zamówienia albo zamówienie bez blokady.
+- **Kiedy zakup online jest dostępny** — jedna reguła: `OnlineSale::availableIn()` (przełącznik środowiska
+  `config('orders.online_sale_enabled')`, łowisko opublikowane, z publiczną dostępnością i z firmą). Łowisko nie ma
+  własnego przełącznika sprzedaży online.
+
+## 2. Tworzenie zamówienia i blokada
+
+- **Zamówienie powstaje razem z blokadą zasobów, w jednej transakcji** — `OrderPlacement::place(OrderRequest)`:
+  stanowisko na doby pobytu, egzemplarze usług z limitem i miejsce w limicie sprzedaży pozwoleń, na
+  `config('orders.hold_minutes')` minut.
+- **Reguły sprzedaży mają jeden dom — te same ścieżki zapisu co wpis operatora:** pobyt sprawdza
+  `ReservationBooking::hold()` (kroki 1–7 `prepare()`, kanał `Online`), pozwolenie — `PermitSale::reserve()`.
+  `OrderPlacement` niczego nie sprawdza sam. ⚠️ Kanał wędkarza nie ma wyjątków operatora ani ceny uzgodnionej;
+  `hold()` rzuca wyjątek programisty dla źródła, które je dopuszcza.
+- **Blokada to wiersze w tabelach zajętości** (ADR-036 A): `reservation_slots` i `reservation_service_items` należą
+  do rezerwacji ALBO do pozycji zamówienia (`reservation_id` / `order_item_id`, dokładnie jedno — ograniczenie CHECK
+  `<tabela>_single_owner`) i niosą kopię terminu blokady (`hold_expires_at`), żeby odczyt zajętości nie łączył tabel.
+  Miejsce w limicie pozwoleń trzyma sama pozycja zamówienia (bez osobnego wiersza) — liczy je `PermitSalesCount`.
+- ⚠️ **Wiersze blokady pisze wyłącznie `StayHold`** (`place`, `extend`, `release`, `purgeExpired`, `transfer`,
+  `retake`) — obok `ReservationBooking` jedyny dozwolony pisarz tabel zajętości (`tests/Unit/ReservationWritePathTest.php`).
+- **O zajętości decyduje CZAS, nie harmonogram** (R114): blokada po terminie nie zajmuje niczego — każdy odczyt
+  filtruje przez `live()` / `isLive()` z traita `OccupiesForReservationOrOrder`, a zamówienie przez `Order::holding()`
+  / `isHolding()`. ⚠️ Zapytanie o `reservation_slots` albo `reservation_service_items` bez `live()` liczy wygasłe
+  blokady jako zajętość — to defekt. Ścieżka zapisu dodatkowo USUWA wygasłe wiersze blokad pod blokadą wiersza
+  stanowiska (`StayHold::purgeExpired()` w `ReservationBooking::lockedPosition()`), bo `unique(position_id, starts_at)`
+  nie zna czasu.
+- **Konto ma najwyżej jedno zamówienie oczekujące** (R113): nowe zamówienie zamyka poprzednie (`abandoned`, a po
+  terminie `expired`) i zwalnia jego blokadę w tej samej transakcji; odmowa nowego wycofuje także to zamknięcie.
+- ⚠️ **Kolejność blokad wierszy** (jedna dla tworzenia i realizacji, zgodna z zapisem operatora — inaczej zakleszczenia):
+  konto → zamówienia konta / wiersz zamówienia → stanowisko → rodzaje pozwoleń rosnąco po id → dalej jak w
+  `ReservationBooking` i `PermitSale`.
+- **Wszystkie transakcje przez `WriteTransaction::run()`**, nigdy `DB::transaction()` (`tests/Unit/WriteTransactionTest.php`
+  obejmuje `app/Services/Orders`). Metody wołane wewnątrz cudzej transakcji (`ReservationBooking::hold()`,
+  `PermitSale::reserve()`, `OrderLifecycle::closePendingOf()`, `StayHold::*`) własnej nie otwierają.
+- **Uprawnienia z pozwolenia w chwili zamówienia** daje wyłącznie relacja POŁĄCZONA z kontem w tym łowisku albo
+  w łowisku tej samej organizacji (`OrderPlacement::relationOf()`); konto bez relacji kupuje jak wędkarz nieznany.
+  Nie dopasowuj relacji po adresie e-mail.
+
+## 3. Cykl życia blokady
+
+- **`OrderLifecycle`** — każda metoda blokuje wiersz zamówienia i sama sprawdza termin:
+  - `abandon()` — „Zmień wybór”: `abandoned`, blokada zwolniona od razu;
+  - `beginPayment()` — rozpoczęcie płatności przedłuża blokadę **jeden raz**, o `config('orders.payment_extension_minutes')`
+    od pierwotnego terminu (`hold_extended_at`); po terminie blokady płatności się nie zaczyna (`OrderProblem::HoldExpired`);
+    zapisuje też wersje dokumentów zaakceptowane na podsumowaniu (`orders.documents`);
+  - `expire()` — `expired` i usunięcie wierszy blokady; idempotentne.
+- **Wygasza `reservations:expire`** (ta sama komenda i ten sam harmonogram co niepotwierdzone rezerwacje, bez nowego
+  Joba) — to sprzątanie i zmiana stanu dla dziennika; zajętość zwolnił już czas.
+- **Operator nie rezerwuje terminu trzymanego przez zakup online i nie ma na to wyjątku** (R53): odmowa
+  `SaleUnavailabilityReason::HeldByOnlineOrder` z godziną zwolnienia (`BookingOutcome::$heldUntil`, strefa łowiska).
+  Rozstrzyga `BookingOccupancy::refusal()` — rezerwacja jako powód ma pierwszeństwo przed blokadą.
+  `SaleUnavailabilityReason::isOccupancy()` łączy oba powody tam, gdzie liczy się samo „zajęte” (portal, formularz).
+- **Co widać:** kalendarz operatora — osobny pasek blokady z numerem zamówienia i terminem, bez danych wędkarza i bez
+  akcji ([`rezerwacje.md`](rezerwacje.md) §2); portal — „Zajęte”, nie do odróżnienia od rezerwacji; formularz
+  pozwolenia operatora — „N sprzedanych” oraz „M w zakupie online w toku (do gg:mm)” (`PermitSalesCount::heldLabel()`).
+- **Wykrywanie kolizji konfiguracji (ADR-027) pomija blokady** — dotyczy wyłącznie rezerwacji.
+
+## 4. Realizacja opłaconego zamówienia
+
+- **Realizuje wyłącznie `OrderFulfilment::fulfil(Order)`** — woła ją obsługa wyniku płatności. Jedna transakcja:
+  blokada zamówienia → blokady stanowiska i rodzajów pozwoleń → (po terminie blokady) ponowne założenie blokady →
+  realizacja pozycji w kolejności **pozwolenia własne → pozwolenia dzieci → rezerwacja** → stan `paid`.
+  Idempotentna: zamówienie już opłacone zwraca sukces bez zmian.
+- **Kontrakt pozycji:** `Fulfilment\OrderItemFulfiller::fulfil(OrderItem, Order)`; realizator rodzaju rejestruje się
+  w `Fulfilment\OrderItemFulfillers` (singleton, `register(OrderItemKind, klasa|instancja)`). Gwarancje wołającego
+  i obowiązki realizatora są spisane w docblocku interfejsu — to on jest źródłem prawdy. Najważniejsze: zapis z migawki
+  przez jedyną ścieżkę zapisu bytu, bez własnej transakcji; pozycja rezerwacji przejmuje sloty przez
+  `StayHold::transfer()`; realizator ustawia `reservation_id` / `permit_purchase_id` na pozycji i
+  `fishery_angler_id` na zamówieniu; odmowa to `OrderItemRefused`.
+  ⚠️ Brak zarejestrowanego realizatora to `LogicException`, nie cicha „realizacja” — realizatory rezerwacji
+  i pozwolenia dostarczają zadania 076 i 077.
+- **„Wszystko albo nic”** (R118): odmowa którejkolwiek pozycji wycofuje całą transakcję, a zamówienie przechodzi
+  w `failed` (z `failure_reason`) w osobnej transakcji. Nie realizuj pozycji pojedynczo.
+- **Spóźniona płatność** (R117) — po terminie blokady albo dla zamówienia `expired`/`abandoned`: `StayHold::retake()`
+  i `PermitSalesCount` sprawdzają pod blokadami, czy zasoby są nadal wolne; wolne → realizacja jak zwykle, zajęte →
+  `failed` (`OrderProblem::ResourcesTaken`). Zwrot pieniędzy nie należy do tej warstwy.
+- **Maile i inne skutki poza bazą wysyła wołający po zatwierdzeniu transakcji**, nie realizator.
+
+## 5. Panele i dziennik
+
+- **Zasób „Zamówienia” (`OrderResource`) — wyłącznie `/admin`, wyłącznie odczyt.** Polityka `OrderPolicy`:
+  `view_any:order` i `view:order`; metody zapisu zwracają `false` bez pytania o uprawnienie
+  ([`autoryzacja.md`](autoryzacja.md) §5). Po wdrożeniu nowe uprawnienia nadaje `admins:sync`. Lista pokazuje także
+  zamówienia wygasłe, porzucone i nieudane, których wędkarz i łowisko nie widzą.
+- **Dziennik zmian zamówień — kanał `orders`, wyłączony z czyszczenia** ([`dziennik-zmian.md`](dziennik-zmian.md) §6).
+
+## 6. Płatność
+
+Sekcję uzupełnia zadanie 075 (atrapa płatności, obsługa wyniku). Do tego czasu warstwa zamówień nie wie nic
+o operatorze płatności: wejściem jest `OrderLifecycle::beginPayment()`, wyjściem — `OrderFulfilment::fulfil()`.

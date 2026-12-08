@@ -36,6 +36,9 @@
         'in_progress' => 'bg-slate-700 text-white shadow-sm',
     ];
     $blockClasses = 'border border-gray-400/60 bg-[repeating-linear-gradient(-45deg,rgba(156,163,175,.15)_0_5px,rgba(156,163,175,.4)_5px_10px)] text-gray-700 dark:text-gray-200';
+    // Blokada zakupu online (zadanie 074, R52): żółty, kreskowany pasek — bez danych wędkarza i bez akcji.
+    $holdClasses = 'border border-dashed border-yellow-600 bg-[repeating-linear-gradient(45deg,#fef9c3_0_5px,#fde047_5px_10px)] text-yellow-950';
+    $hasHolds = collect($grid?->rows ?? [])->contains(fn ($row): bool => $row->holds !== []);
     $chips = [
         'arrivals' => [__('Arrivals today'), $counters['arrivals'], 'gray'],
         'departures' => [__('Departures today'), $counters['departures'], 'gray'],
@@ -379,6 +382,53 @@
                                             </button>
                                         @endforeach
 
+                                        {{-- Blokada zakupu online (R52): numer zamówienia, pobyt i termin — natywny popover, bez żądania
+                                             do serwera i bez akcji (operator blokady nie zwalnia, R53). --}}
+                                        @foreach ($row->holdsStartingAt($index) as $holdBar)
+                                            @php
+                                                $shape = $barShape($holdBar->span, ! $holdBar->startsBefore, ! $holdBar->endsAfter);
+                                                $holdId = 'order-hold-'.$holdBar->item->id;
+                                            @endphp
+                                            <button
+                                                type="button"
+                                                popovertarget="{{ $holdId }}"
+                                                wire:key="hold-{{ $holdBar->item->id }}-{{ $index }}"
+                                                data-hold-bar="{{ $holdBar->item->id }}"
+                                                title="{{ $holdBar->label() }}"
+                                                style="{{ $shape['style'] }}"
+                                                @class([
+                                                    'absolute top-1 bottom-1 left-0 flex flex-col justify-center overflow-hidden text-left leading-tight focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                                                    $holdClasses,
+                                                ])
+                                            >
+                                                <span class="truncate font-semibold" style="{{ $shape['name'] }}">⏱ {{ $holdBar->label() }}</span>
+                                                <span class="truncate text-[10.5px] opacity-80" style="{{ $shape['meta'] }}">{{ $holdBar->number() }}</span>
+                                            </button>
+                                            <div
+                                                popover
+                                                id="{{ $holdId }}"
+                                                wire:key="hold-popover-{{ $holdBar->item->id }}-{{ $index }}"
+                                                data-hold-popover
+                                                class="w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white p-4 text-left text-sm text-gray-700 shadow-xl dark:border-white/10 dark:bg-gray-900 dark:text-gray-200"
+                                            >
+                                                <p class="font-semibold text-gray-950 dark:text-white">{{ __('Online purchase in progress') }}</p>
+                                                <dl class="mt-2 space-y-1">
+                                                    <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ __('Order') }}</dt><dd class="font-mono">{{ $holdBar->number() }}</dd></div>
+                                                    <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ __('Stay') }}</dt><dd>{{ $row->position->name }} · {{ $holdBar->stayLabel() }}</dd></div>
+                                                    <div class="flex justify-between gap-3">
+                                                        <dt class="text-gray-500">{{ __('Held until') }}</dt>
+                                                        <dd>
+                                                            {{ $holdBar->until()?->format('H:i') }}
+                                                            @if ($holdBar->mayExtendTo() !== null)
+                                                                <span class="text-xs text-gray-500">({{ __('may extend to :time', ['time' => $holdBar->mayExtendTo()->format('H:i')]) }})</span>
+                                                            @endif
+                                                        </dd>
+                                                    </div>
+                                                </dl>
+                                                <p class="mt-3 text-xs text-gray-500">{{ __('The term is held for the time of payment. If the angler does not pay, it will be released automatically.') }}</p>
+                                            </div>
+                                        @endforeach
+
                                         {{-- Zaznaczenie: od połowy dnia przyjazdu do połowy dnia wyjazdu (kotwica popovera). --}}
                                         @if ($selection !== null && $selection['position']->id === $row->position->id && $dayString === $selection['from'])
                                             @php
@@ -507,6 +557,9 @@
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded border border-dashed border-amber-600 bg-amber-200"></span>{{ __('Awaiting confirmation (expires)') }}</span>
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded bg-slate-700"></span>{{ __('In progress') }}</span>
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded {{ $blockClasses }}"></span>{{ __('Block') }}</span>
+                @if ($hasHolds)
+                    <span class="flex items-center gap-1" data-hold-legend><span class="inline-block h-3 w-5 rounded {{ $holdClasses }}"></span>{{ __('Online purchase in progress') }}</span>
+                @endif
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded bg-amber-100 dark:bg-amber-500/20"></span>{{ __('Weekend') }}</span>
                 <span>{{ __('Grey figures — price of a stay starting that night') }}</span>
                 <span>☎ {{ __('To contact') }}</span>
@@ -549,7 +602,7 @@
                     } elseif ($phoneCell !== null && $phoneCell->isSelectable() && $row->blockOn($phoneDay) === null && ($nights = $this->reservationCalendar()->freeNightsFrom($row->position, $phoneDay)) > 0) {
                         $free[] = [$row, $nights];
                     } else {
-                        $other[] = [$row, $row->blockOn($phoneDay)];
+                        $other[] = [$row, $row->blockOn($phoneDay), $row->holdOn($phoneDay)];
                     }
                 }
             @endphp
@@ -625,10 +678,10 @@
                     <p class="border-t border-gray-200 px-1 py-2.5 text-sm text-gray-500 dark:border-white/10">{{ __('No free positions on this day.') }}</p>
                 @endforelse
 
-                @foreach ($other as [$row, $blockBar])
+                @foreach ($other as [$row, $blockBar, $holdBar])
                     <div class="flex items-center justify-between gap-3 border-t border-gray-200 px-1 py-2.5 text-sm text-gray-500 dark:border-white/10" wire:key="phone-other-{{ $row->position->id }}">
                         <strong>{{ $row->position->name }}</strong>
-                        <span class="text-xs">{{ $blockBar !== null ? $blockBar->label() : ($phonePast ? __('past') : __('booked')) }}</span>
+                        <span class="text-xs">{{ $blockBar?->label() ?? ($holdBar !== null ? \Illuminate\Support\Str::lcfirst($holdBar->label()) : ($phonePast ? __('past') : __('booked'))) }}</span>
                     </div>
                 @endforeach
 

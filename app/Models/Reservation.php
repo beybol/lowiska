@@ -163,6 +163,16 @@ class Reservation extends Model
     }
 
     /**
+     * Pozycja zamówienia, z której rezerwacja powstała (zakup online, zadanie 074 R120) — `null` przy wpisie operatora.
+     *
+     * @return HasOne<OrderItem, $this>
+     */
+    public function orderItem(): HasOne
+    {
+        return $this->hasOne(OrderItem::class);
+    }
+
+    /**
      * @return HasOne<ReservationTerms, $this>
      */
     public function terms(): HasOne

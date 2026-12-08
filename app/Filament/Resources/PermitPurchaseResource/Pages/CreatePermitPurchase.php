@@ -19,6 +19,7 @@ use App\Services\FisheryNavigation;
 use App\Services\Permits\PermitLinking;
 use App\Services\Permits\PermitSale;
 use App\Services\Permits\PermitSaleRequest;
+use App\Services\Permits\PermitSalesCount;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -145,6 +146,8 @@ class CreatePermitPurchase extends CreateRecord
         return collect([
             __('Price').': '.$permit->priceLabel($fishery?->currency?->name),
             __('Sold').': '.$permit->soldLabel(),
+            // Miejsca trzymane przez zakupy online w toku liczą się do limitu (zadanie 074, R125).
+            PermitSalesCount::heldLabel($permit, $fishery),
             $permit->is_for_child ? __('Permit for a child') : null,
         ])->filter()->implode(' · ');
     }

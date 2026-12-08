@@ -9,6 +9,7 @@ use App\Models\AvailabilityBlock;
 use App\Models\Position;
 use App\Models\PositionAttribute;
 use App\Models\ReservationSlot;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -44,7 +45,7 @@ final class PositionAvailability
     private array $blocksByEffect = [];
 
     /**
-     * Sloty rezerwacji stanowiska wczytane RAZ na instancję (zadanie 039).
+     * Sloty stanowiska (rezerwacje i blokady zamówień) wczytane RAZ na instancję (zadanie 039, 074).
      *
      * @var Collection<int, ReservationSlot>|null
      */
@@ -96,16 +97,18 @@ final class PositionAvailability
             return FishingDayAvailability::refused(SaleUnavailabilityReason::SaleBlocked);
         }
 
-        // 4. Zajętość — przyczyna najbardziej przemijająca (ADR-025 pkt 5).
-        if ($this->includeOccupancy && $this->isOccupied($fishingDay)) {
-            return FishingDayAvailability::refused(SaleUnavailabilityReason::Occupied);
+        // 4. Zajętość — przyczyna najbardziej przemijająca (ADR-025 pkt 5): rezerwacja albo blokada zakupu online.
+        $occupancy = $this->includeOccupancy ? $this->occupancyReason($fishingDay) : null;
+
+        if ($occupancy !== null) {
+            return FishingDayAvailability::refused($occupancy);
         }
 
         return FishingDayAvailability::sellable();
     }
 
     /**
-     * Czy dobę zajmuje rezerwacja — NIEZALEŻNIE od trwalszych przyczyn odmowy.
+     * Czy dobę zajmuje rezerwacja albo niewygasła blokada zakupu online — NIEZALEŻNIE od trwalszych przyczyn odmowy.
      *
      * ⚠️ `availability()` niesie pierwszy powód, więc dla stanowiska wycofanego ALBO zablokowanego
      * zajętości nie zgłosi. Ścieżka zapisu operatora omija tamte przyczyny wyjątkiem, ale zajętości
@@ -122,9 +125,62 @@ final class PositionAvailability
             return false;
         }
 
-        return $this->slots()->contains(
-            fn (ReservationSlot $slot): bool => $fishingDay->overlaps($slot->starts_at, $slot->ends_at),
-        );
+        return $this->slotsOn($fishingDay)->isNotEmpty();
+    }
+
+    /**
+     * Powód zajętości doby: `Occupied` (rezerwacja) albo `HeldByOnlineOrder` (blokada zamówienia na czas płatności,
+     * zadanie 074, R124) — `null`, gdy doba jest wolna. Blokada po terminie nie zajmuje niczego (R114).
+     *
+     * Operator widzi oba powody osobno (blokada minie sama), portal oba pokazuje jako „Zajęte" (R54) —
+     * `SaleUnavailabilityReason::isOccupancy()`.
+     */
+    public function occupancyReason(FishingDay|CarbonInterface|string $day): ?SaleUnavailabilityReason
+    {
+        $fishingDay = $day instanceof FishingDay ? $day : $this->calendar()->dayStartingOn($day);
+        $slots = $fishingDay instanceof FishingDay ? $this->slotsOn($fishingDay) : collect();
+
+        if ($slots->isEmpty()) {
+            return null;
+        }
+
+        return $slots->contains(fn (ReservationSlot $slot): bool => ! $slot->isHold())
+            ? SaleUnavailabilityReason::Occupied
+            : SaleUnavailabilityReason::HeldByOnlineOrder;
+    }
+
+    /**
+     * Do kiedy dobę trzyma blokada zakupu online — `null`, gdy doba jest wolna albo zajęta rezerwacją.
+     * Rozpoczęta płatność może ten termin jeszcze przesunąć (R116).
+     */
+    public function heldUntil(FishingDay|CarbonInterface|string $day): ?CarbonImmutable
+    {
+        $fishingDay = $day instanceof FishingDay ? $day : $this->calendar()->dayStartingOn($day);
+
+        if (! $fishingDay instanceof FishingDay) {
+            return null;
+        }
+
+        /** @var CarbonImmutable|null $until */
+        $until = $this->slotsOn($fishingDay)
+            ->filter(fn (ReservationSlot $slot): bool => $slot->isHold())
+            ->max(fn (ReservationSlot $slot): ?CarbonImmutable => $slot->hold_expires_at);
+
+        return $until;
+    }
+
+    /**
+     * Sloty zajmujące dobę w chwili pytania — rezerwacje i niewygasłe blokady. Semantyka nakładania, nie zawierania.
+     *
+     * @return Collection<int, ReservationSlot>
+     */
+    private function slotsOn(FishingDay $day): Collection
+    {
+        $now = CarbonImmutable::now();
+
+        return $this->slots()
+            ->filter(fn (ReservationSlot $slot): bool => $slot->isLive($now) && $day->overlaps($slot->starts_at, $slot->ends_at))
+            ->values();
     }
 
     public function isSellable(FishingDay|CarbonInterface|string $day): bool
@@ -265,7 +321,7 @@ final class PositionAvailability
             $this->slots = $this->position->reservationSlots;
         }
 
-        return $this->slots ??= $this->position->reservationSlots()->get(['id', 'reservation_id', 'starts_at', 'ends_at']);
+        return $this->slots ??= $this->position->reservationSlots()->get(['id', 'reservation_id', 'order_item_id', 'starts_at', 'ends_at', 'hold_expires_at']);
     }
 
     /**

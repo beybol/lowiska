@@ -16,6 +16,15 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
 ### Dodane
+- Zamówienie zakupu online: wybrany pobyt i pozwolenia trafiały do jednego zamówienia z numerem, a system na czas
+  płatności (15 minut, po rozpoczęciu płatności jednorazowo o 15 minut dłużej) blokował stanowisko, usługi dodatkowe
+  i miejsce w limicie sprzedaży pozwoleń. Nieopłacone zamówienie wygasało samo i zwalniało termin. (Ekrany zakupu
+  w portalu i płatność dochodzą w kolejnych krokach.)
+- Kalendarz łowiska pokazywał termin trzymany przez zakup online jako osobny pasek „Zakup online w toku · do gg:mm”
+  z numerem zamówienia, bez danych wędkarza; obsługa nie mogła zarezerwować takiego terminu i widziała, do kiedy jest
+  zajęty. W portalu taki termin wyglądał jak „Zajęte”.
+- Formularz pozwolenia wędkarza pokazywał obok liczby sprzedanych pozwoleń miejsca trzymane przez zakupy online w toku.
+- Administrator miał listę „Zamówienia” (tylko do odczytu) — także zamówień wygasłych, porzuconych i nieudanych.
 - Strona „Załóż konto łowiska” — nowe konto albo, po zalogowaniu, istniejące konto wędkarza (z zachowaniem jego
   rezerwacji i połączeń z łowiskami) stawało się kontem łowiska i przechodziło do kreatora łowiska. Prowadził do niej
   wyłącznie przycisk na stronie „Dla łowisk”, która dostała opis przebiegu rejestracji (wersja robocza).

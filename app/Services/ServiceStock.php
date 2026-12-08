@@ -10,7 +10,8 @@ use App\Models\ReservationServiceItem;
  *
  * `available_count` to liczba egzemplarzy dostępnych w KAŻDEJ dobie, a egzemplarz wzięty do pobytu
  * zajmuje każdą jego dobę przy obu jednostkach rozliczenia (`dostepnosc.md` §5). Zostaje więc
- * `limit − największa suma zajętych egzemplarzy w którejkolwiek dobie zakresu`.
+ * `limit − największa suma zajętych egzemplarzy w którejkolwiek dobie zakresu`. Egzemplarze trzymane przez
+ * zamówienie na czas płatności zajmują tak samo jak egzemplarze rezerwacji — do terminu blokady (ADR-036).
  *
  * ⚠️ Odczyt bez blokady jest PODPOWIEDZIĄ dla formularza („zostało N z M"). Gwarancję daje
  * `ReservationBooking`, który woła tę klasę po założeniu blokady wiersza usługi, w tej samej
@@ -43,7 +44,10 @@ final class ServiceStock
             ->where('additional_service_id', $service->getKey())
             ->where('starts_at', '<', $last->endsAt->utc()->format('Y-m-d H:i:s'))
             ->where('ends_at', '>', $first->startsAt->utc()->format('Y-m-d H:i:s'))
-            ->when($excludingReservationId !== null, fn ($query) => $query->where('reservation_id', '!=', $excludingReservationId))
+            // Blokady zamówień liczą się zawsze, do terminu (ADR-036, R112): `exceptReservation()` nie gubi wierszy
+            // bez rezerwacji, a `live()` pomija blokady po terminie.
+            ->live()
+            ->exceptReservation($excludingReservationId)
             ->get(['quantity', 'starts_at', 'ends_at']);
 
         $busiest = 0;

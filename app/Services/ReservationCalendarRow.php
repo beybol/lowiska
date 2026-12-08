@@ -22,7 +22,32 @@ final readonly class ReservationCalendarRow
         public array $bars,
         public bool $withdrawn,
         public array $blocks = [],
+        public array $holds = [],
     ) {}
+
+    /**
+     * Paski blokad zakupu online zaczynające się w danej kolumnie (zadanie 074, R52).
+     *
+     * @return array<int, ReservationCalendarHold>
+     */
+    public function holdsStartingAt(int $column): array
+    {
+        return array_values(array_filter($this->holds, fn (ReservationCalendarHold $hold): bool => $hold->column === $column));
+    }
+
+    /** Blokada zakupu online obejmująca dobę zaczynającą się w danym dniu — lista dnia na telefonie. */
+    public function holdOn(CarbonImmutable $day): ?ReservationCalendarHold
+    {
+        $index = $this->indexOf($day);
+
+        foreach ($index === null ? [] : $this->holds as $hold) {
+            if ($hold->coversNight($index)) {
+                return $hold;
+            }
+        }
+
+        return null;
+    }
 
     /**
      * Paski rezerwacji zaczynające się w tej kolumnie — widok kładzie je warstwą nad dniami. Bywają dwa:

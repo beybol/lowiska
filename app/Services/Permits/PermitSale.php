@@ -196,7 +196,7 @@ final class PermitSale
             (int) $fishery->getKey(),
             fn () => throw new PermitSaleRefused(PermitSaleProblem::EmailTaken),
         );
-        $this->assertOnePerPerson($permit, $angler, PermitPurchase::normalizeChildName($childName));
+        $this->assertOnePerPerson($permit, $angler->organization_angler_id, PermitPurchase::normalizeChildName($childName));
 
         [$number, $year, $sequence] = $this->number($fishery, $permit, $request->number);
         $pending = (bool) $fishery->manual_reservation_confirmation_required;
@@ -229,6 +229,59 @@ final class PermitSale
         $purchase->coveredFisheries()->sync($scope);
 
         return $purchase;
+    }
+
+    /**
+     * Miejsce w sprzedaży rodzaju dla POZYCJI ZAMÓWIENIA (zadanie 074, ADR-036): te same reguły co wpis — rodzaj
+     * aktywny i obejmujący łowisko sprzedaży, sezon, limit sprzedaży (z blokadami innych zamówień), opiekun przy
+     * pozwoleniu dla dziecka, „jedno na osobę" — pod blokadą wiersza rodzaju. Pozwolenie, numer i relacja wędkarza
+     * NIE powstają; miejsce trzyma pozycja zamówienia do terminu blokady (`PermitSalesCount`). Zwraca migawkę
+     * warunków, z której pozwolenie powstanie przy realizacji — bez ponownego sprawdzania reguł i limitu (R1).
+     *
+     * ⚠️ Woła się WEWNĄTRZ transakcji zamówienia (`WriteTransaction::run()` w `OrderPlacement` albo
+     * `OrderFulfilment`); odmowa to `PermitSaleRefused`, który wycofuje całość.
+     *
+     * @param  int|null  $person  osoba wędkarza w organizacji (ADR-034); `null` — konto bez relacji z organizacją
+     * @param  int|null  $excludingOrderId  zamówienie zakładające blokadę ponownie (R117) — nie liczy się samo ze sobą
+     * @return array<string, mixed>
+     */
+    public function reserve(Fishery $fishery, LongTermPermit $permit, ?int $person, ?string $childName = null, ?int $excludingOrderId = null): array
+    {
+        $locked = LongTermPermit::query()->whereKey($permit->getKey())->lockForUpdate()->first()
+            ?? throw new PermitSaleRefused(PermitSaleProblem::PermitInactive);
+
+        $scope = $this->assertSellable($locked, $fishery);
+        $this->assertLimit($locked, $excludingOrderId);
+
+        $childName = $locked->is_for_child ? trim((string) $childName) : '';
+        $price = $locked->priceInCents();
+
+        if ($locked->is_for_child && $childName === '') {
+            throw new PermitSaleRefused(PermitSaleProblem::ChildNameRequired);
+        }
+
+        // Zakup online zawsze ma cenę — rodzaj bez ceny sprzedaje wyłącznie operator.
+        if ($price === null) {
+            throw new PermitSaleRefused(PermitSaleProblem::PermitInactive);
+        }
+
+        if ($locked->is_for_child) {
+            $this->assertGuardian($locked, $person, $fishery);
+        }
+
+        $this->assertOnePerPerson($locked, $person, PermitPurchase::normalizeChildName($childName));
+
+        return [
+            'permit_id' => (int) $locked->getKey(),
+            'permit_name' => $locked->name,
+            'valid_from' => $locked->valid_from->toDateString(),
+            'valid_to' => $locked->valid_to->toDateString(),
+            'is_for_child' => (bool) $locked->is_for_child,
+            'child_name' => $childName === '' ? null : $childName,
+            'currency' => $fishery->currency?->name,
+            'price_cents' => $price,
+            'covered_fishery_ids' => $scope,
+        ];
     }
 
     /**
@@ -317,10 +370,13 @@ final class PermitSale
         return $scope;
     }
 
-    /** Limit sprzedaży — oczekujące i aktywne zajmują miejsce (062). Liczony pod blokadą wiersza rodzaju. */
-    private function assertLimit(LongTermPermit $permit): void
+    /**
+     * Limit sprzedaży — miejsce zajmują pozwolenia oczekujące i aktywne (062) oraz pozycje zamówień z niewygasłą
+     * blokadą (074, ADR-036). Liczony pod blokadą wiersza rodzaju; reguła w `PermitSalesCount`.
+     */
+    private function assertLimit(LongTermPermit $permit, ?int $excludingOrderId = null): void
     {
-        if ($permit->sales_limit !== null && $permit->purchases()->live()->count() >= $permit->sales_limit) {
+        if (PermitSalesCount::limitReached($permit, excludingOrderId: $excludingOrderId)) {
             throw new PermitSaleRefused(PermitSaleProblem::SalesLimitReached);
         }
     }
@@ -330,11 +386,16 @@ final class PermitSale
      * (relacje posiadacza we wszystkich łowiskach, ADR-034), a przy pozwoleniu dla dziecka — para (osoba opiekuna,
      * znormalizowane imię i nazwisko dziecka) — ADR-033.
      */
-    private function assertOnePerPerson(LongTermPermit $permit, FisheryAngler $angler, ?string $child): void
+    private function assertOnePerPerson(LongTermPermit $permit, ?int $person, ?string $child): void
     {
+        // Osoba nieznana organizacji (pierwszy zakup online) nie ma jeszcze żadnego pozwolenia.
+        if ($person === null) {
+            return;
+        }
+
         $taken = $permit->purchases()
             ->live()
-            ->ofPerson($angler->organization_angler_id)
+            ->ofPerson($person)
             ->when($child === null, fn (Builder $query) => $query->whereNull('child_name_normalized'))
             ->when($child !== null, fn (Builder $query) => $query->where('child_name_normalized', $child))
             ->overlapping($permit->valid_from, $permit->valid_to)

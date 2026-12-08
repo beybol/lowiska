@@ -85,7 +85,8 @@ final readonly class ReservationFormQuote
         $position->setRelation('fishery', $fishery);
 
         if ($existing !== null) {
-            $position->setRelation('reservationSlots', $position->reservationSlots()->where('reservation_id', '!=', $existing->getKey())->get());
+            // `exceptReservation()`, nie `!=`: blokady zakupu online nie mają rezerwacji i muszą zostać (zadanie 074, R112).
+            $position->setRelation('reservationSlots', $position->reservationSlots()->exceptReservation((int) $existing->getKey())->get());
         }
 
         try {
@@ -253,10 +254,10 @@ final readonly class ReservationFormQuote
             && $exceptions->forSale($this->verdict->reason, null, null, $sale->day?->startsOn) === null;
     }
 
-    /** Termin zajęty przez inną rezerwację — twarda odmowa, bez wyjątku (ADR-025). */
+    /** Termin zajęty przez inną rezerwację albo trzymany przez zakup online — twarda odmowa, bez wyjątku (ADR-025, 074). */
     public function occupied(): bool
     {
-        return $this->verdict->reason === SaleUnavailabilityReason::Occupied;
+        return $this->verdict->reason?->isOccupancy() ?? false;
     }
 
     public function needsServiceException(): bool
@@ -309,7 +310,7 @@ final readonly class ReservationFormQuote
 
         if ($this->occupied()) {
             $parts[] = '<div class="rounded-lg border border-red-500/50 bg-red-500/10 p-2 text-sm" data-quote-occupied><strong>'
-                .e(SaleUnavailabilityReason::Occupied->label()).'</strong> '.e(__('Pick other nights or another position.')).'</div>';
+                .e((string) $this->verdict->reason?->label()).'</strong> '.e(__('Pick other nights or another position.')).'</div>';
         } elseif ($this->refused()) {
             $parts[] = '<div class="rounded-lg border border-amber-500/50 bg-amber-500/10 p-2 text-sm" data-quote-refusal><strong>'
                 .e(__('Outside the sale rules')).'</strong><ul class="list-disc ps-5">'

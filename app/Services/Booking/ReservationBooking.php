@@ -11,6 +11,7 @@ use App\Enums\SlotType;
 use App\Enums\TermsExceptionKind;
 use App\Models\AdditionalService;
 use App\Models\FisheryAngler;
+use App\Models\OrderItem;
 use App\Models\PermitPurchase;
 use App\Models\Position;
 use App\Models\Reservation;
@@ -40,6 +41,8 @@ use LogicException;
  * JEDYNA ścieżka zapisu rezerwacji (ADR-025 pkt 4, G10) — zakładanie, zmiana warunków, potwierdzenie,
  * anulacja i wygaśnięcie. Wszystkie zapisy do `reservation_slots`, `reservation_service_items`
  * i `reservation_terms` idą przez tę klasę; zapis poza nią jest defektem i pilnuje tego test.
+ * Jedyny wyjątek: wiersze BLOKAD zamówień (zakup online, ADR-036) pisze `StayHold` — po krokach 1–7 tej klasy
+ * (`hold()`), więc reguły sprzedaży i kolejność blokad wierszy zostają w jednym miejscu.
  *
  * Zapis: transakcja → blokada wiersza stanowiska (`lockForUpdate`) → NOWE pytanie do
  * `PositionAvailability` (przez warstwę oferty) → sloty, pozycje usług i warunki.
@@ -301,6 +304,36 @@ final class ReservationBooking
     }
 
     /**
+     * Blokada zasobów pobytu dla pozycji zamówienia (zadanie 074, ADR-036): kroki 1–7 jak każda rezerwacja kanału
+     * wędkarza — bez wyjątków operatora i bez ceny uzgodnionej — a w kroku 8 sloty i egzemplarze usług należą do
+     * pozycji zamówienia i wygasają o `$until`. Rezerwacja, warunki i relacja wędkarza NIE powstają (dopiero przy
+     * realizacji); `$item` dostaje wynik kroków 1–7 i zwraca pozycję z zamrożoną migawką.
+     *
+     * ⚠️ Woła się WEWNĄTRZ transakcji zamówienia (`WriteTransaction::run()` w `OrderPlacement`) — odmowa to
+     * `BookingRefused`, który wycofuje całe zamówienie; wynik z odmową składa wołający.
+     *
+     * @param  callable(PreparedBooking): OrderItem  $item
+     */
+    public function hold(BookingRequest $request, callable $item, CarbonInterface $until): OrderItem
+    {
+        if ($request->source->allowsExceptions()) {
+            throw new InvalidArgumentException('Resources are held for the angler channel only.');
+        }
+
+        $prepared = $this->prepare($request);
+        $held = $item($prepared);
+        $quantities = [];
+
+        foreach ($prepared->quote->chosen() as $line) {
+            $quantities[(int) $line->service->getKey()] = $line->quantity;
+        }
+
+        StayHold::place($held, $prepared->stay, $quantities, $until);
+
+        return $held;
+    }
+
+    /**
      * @param  callable(): Reservation  $operation
      */
     private function attempt(callable $operation): BookingOutcome
@@ -314,11 +347,60 @@ final class ReservationBooking
 
     /**
      * Zapis nowej rezerwacji albo nowych warunków istniejącej (`$change`). Kroki 1–8 w kolejności, która
-     * jest niezmiennikiem (`dostepnosc.md` §6). Decyzje kroków 4a–7 podejmują klasy bez efektów ubocznych
-     * (`BookingPermit`, `BookingPricing`, `BookingServiceCheck`, `BookingExceptions`); każda odmowa zapada TUTAJ,
-     * przez `refuseWith()`, więc każde wyjście z zapisu widać w tej metodzie (zadanie 061, R1).
+     * jest niezmiennikiem (`dostepnosc.md` §6): kroki 1–7 w `prepare()`, krok 8 tutaj. Decyzje kroków 3–7 podejmują
+     * klasy bez efektów ubocznych (`BookingOccupancy`, `BookingPermit`, `BookingPricing`, `BookingServiceCheck`,
+     * `BookingExceptions`); każda odmowa zapada w tej klasie, przez `refuseWith()` (zadanie 061, R1).
      */
     private function write(BookingRequest $request, ?BookingChange $change = null): Reservation
+    {
+        $existing = $change?->reservation;
+        $prepared = $this->prepare($request, $change);
+        $position = $prepared->position;
+        $stay = $prepared->stay;
+        $quote = $prepared->quote;
+        $permit = $prepared->permit;
+        $pricing = $prepared->pricing;
+        $exceptions = $prepared->exceptions;
+
+        // 8. Zapis.
+        // Wędkarz z innego łowiska organizacji z adresem zajętym tutaj przez inną osobę → odmowa (063, R4).
+        $angler = FisheryAnglerResolver::resolve(
+            $request->angler,
+            (int) $position->fishery_id,
+            fn () => $this->refuseWith(BookingOutcome::problem(BookingProblem::EmailTaken)),
+        );
+        $reservation = $this->saveReservation($request, $stay, $angler, $existing, $permit->permit);
+        $this->occupy($reservation, $stay, $quote);
+
+        $terms = ReservationTermsSnapshot::build(
+            $position,
+            $stay->nights,
+            $request->anglers,
+            $request->companions,
+            $pricing->breakdown,
+            $quote,
+            $request->agreedTotalCents,
+            [
+                ...$exceptions->unaffected(),
+                ...$permit->exceptions,
+                ...$pricing->exceptions,
+                ...$prepared->services->exceptions,
+                ...$exceptions->forAgreedPrice($request, $pricing->agreedPriceUnchanged, $pricing->computedTotalCents($quote)),
+            ],
+            $angler->effectiveContact(),
+            $permit->permit,
+        );
+
+        $this->saveTerms($reservation, $terms, $request, $change, $prepared->keepsPrice);
+
+        return $reservation->refresh();
+    }
+
+    /**
+     * Kroki 1–7 zapisu: blokada stanowiska, doby, zajętość, pojemność, pozwolenie, oferta z ceną i usługi z limitem.
+     * Wspólne dla rezerwacji (`write()`) i blokady zasobów zamówienia (`hold()`) — reguły sprzedaży mają jeden dom.
+     */
+    private function prepare(BookingRequest $request, ?BookingChange $change = null): PreparedBooking
     {
         if ($request->nights < 1 || $request->anglers < 1 || $request->companions < 0) {
             throw new InvalidArgumentException('A stay needs at least one night and one angler.');
@@ -365,38 +447,7 @@ final class ReservationBooking
 
         $this->assertStock($services->limited, $stay, $existing);
 
-        // 8. Zapis.
-        // Wędkarz z innego łowiska organizacji z adresem zajętym tutaj przez inną osobę → odmowa (063, R4).
-        $angler = FisheryAnglerResolver::resolve(
-            $request->angler,
-            (int) $fishery->getKey(),
-            fn () => $this->refuseWith(BookingOutcome::problem(BookingProblem::EmailTaken)),
-        );
-        $reservation = $this->saveReservation($request, $stay, $angler, $existing, $permit->permit);
-        $this->occupy($reservation, $stay, $quote);
-
-        $terms = ReservationTermsSnapshot::build(
-            $position,
-            $stay->nights,
-            $request->anglers,
-            $request->companions,
-            $pricing->breakdown,
-            $quote,
-            $request->agreedTotalCents,
-            [
-                ...$exceptions->unaffected(),
-                ...$permit->exceptions,
-                ...$pricing->exceptions,
-                ...$services->exceptions,
-                ...$exceptions->forAgreedPrice($request, $pricing->agreedPriceUnchanged, $pricing->computedTotalCents($quote)),
-            ],
-            $angler->effectiveContact(),
-            $permit->permit,
-        );
-
-        $this->saveTerms($reservation, $terms, $request, $change, $keepsPrice);
-
-        return $reservation->refresh();
+        return new PreparedBooking($position, $first, $stay, $exceptions, $permit, $pricing, $quote, $services, $keepsPrice);
     }
 
     /**
@@ -420,6 +471,10 @@ final class ReservationBooking
         if ($position->fishery !== null) {
             FisheryReadCache::instance()->forget($position->fishery);
         }
+
+        // Blokady zakupu online po terminie nie zajmują niczego, ale ich wiersze trzymają indeks unikalny —
+        // znikają tu, pod blokadą wiersza stanowiska, zanim zapis zapyta o zajętość (zadanie 074, R114).
+        StayHold::purgeExpired($positionIds);
 
         return $position;
     }
@@ -482,15 +537,16 @@ final class ReservationBooking
         return $result;
     }
 
-    /** Krok 3: zajętość — nowa instancja, czyta stan PO założeniu blokady. Nieomijalna. */
+    /**
+     * Krok 3: zajętość — nowa instancja dostępności, czyta stan PO założeniu blokady. Nieomijalna: rezerwacja
+     * (`Occupied`) i blokada zakupu online (`HeldByOnlineOrder`, z czasem końca) odmawiają w każdym kanale.
+     */
     private function assertFree(BookingStay $stay): void
     {
-        $availability = new PositionAvailability($stay->position);
+        $refusal = BookingOccupancy::refusal($stay);
 
-        foreach ($stay->nights as $night) {
-            if ($availability->isOccupied($night)) {
-                $this->refuseWith(BookingOutcome::refused(SaleUnavailabilityReason::Occupied, $night->startsOn));
-            }
+        if ($refusal !== null) {
+            $this->refuseWith($refusal);
         }
     }
 

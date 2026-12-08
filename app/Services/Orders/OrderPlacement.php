@@ -1,0 +1,232 @@
+<?php
+
+namespace App\Services\Orders;
+
+use App\Enums\AnglerLinkStatus;
+use App\Enums\OrderItemKind;
+use App\Enums\OrderProblem;
+use App\Enums\OrderStatus;
+use App\Enums\ReservationSource;
+use App\Models\Fishery;
+use App\Models\FisheryAngler;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\User;
+use App\Services\AnglerDetails;
+use App\Services\Booking\BookingRefused;
+use App\Services\Booking\BookingRequest;
+use App\Services\Booking\PreparedBooking;
+use App\Services\Booking\ReservationBooking;
+use App\Services\Permits\PermitSale;
+use App\Services\Permits\PermitSaleRefused;
+use App\Services\ReservationTermsSnapshot;
+use App\Services\WriteTransaction;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * JEDYNE miejsce tworzące zamówienie wędkarza (zadanie 074, ADR-036 opcja A): zamówienie powstaje razem z blokadą
+ * zasobów — stanowiska na doby pobytu, egzemplarzy usług i miejsca w limicie sprzedaży pozwoleń — na
+ * `config('orders.hold_minutes')` minut, w jednej transakcji `WriteTransaction::run()`.
+ *
+ * Reguły sprzedaży sprawdzają ścieżki zapisu, nie ta klasa: pobyt — `ReservationBooking::hold()` (kroki 1–7, kanał
+ * `Online`: bez wyjątków operatora i bez ceny uzgodnionej), pozwolenie — `PermitSale::reserve()`. Odmowa którejkolwiek
+ * pozycji wycofuje całość, także porzucenie poprzedniego zamówienia.
+ *
+ * ⚠️ Kolejność blokad wierszy (R111, bez zakleszczeń z zapisem operatora): konto → poprzednie zamówienia konta →
+ * stanowisko → rodzaje pozwoleń rosnąco po id. Relacja wędkarza z łowiskiem, rezerwacja i pozwolenie NIE powstają —
+ * dopiero przy realizacji (`OrderFulfilment`); do opłacenia łowisko nie widzi wędkarza (R52).
+ *
+ * ⚠️ Konto ma najwyżej jedno zamówienie oczekujące (R113): blokada wiersza konta szereguje równoległe „Dalej"
+ * z dwóch kart, a nowe zamówienie porzuca poprzednie i zwalnia jego blokadę w tej samej transakcji.
+ */
+final class OrderPlacement
+{
+    public function __construct(
+        private readonly ReservationBooking $booking,
+        private readonly PermitSale $permits,
+        private readonly OrderLifecycle $lifecycle,
+    ) {}
+
+    public function place(OrderRequest $request): OrderOutcome
+    {
+        $problem = $this->problemWith($request);
+
+        if ($problem !== null) {
+            return OrderOutcome::refused($problem);
+        }
+
+        try {
+            return OrderOutcome::succeeded(WriteTransaction::run(fn (): Order => $this->write($request)));
+        } catch (BookingRefused $refusal) {
+            return OrderOutcome::stayRefused($refusal->outcome);
+        } catch (PermitSaleRefused $refusal) {
+            return OrderOutcome::permitRefused($refusal->problem);
+        }
+    }
+
+    /** Odmowy, które nie potrzebują blokad: zakup online niedostępny, puste zamówienie, stanowisko obcego łowiska. */
+    private function problemWith(OrderRequest $request): ?OrderProblem
+    {
+        if (! OnlineSale::availableIn($request->fishery)) {
+            return OrderProblem::OnlineSaleUnavailable;
+        }
+
+        if ($request->stay === null && $request->permits === []) {
+            return OrderProblem::Empty;
+        }
+
+        // Rodzaj pozwolenia spoza łowiska odrzuca `PermitSale` (zakres rodzaju czytany pod blokadą wiersza).
+        return $request->stay !== null && (int) $request->stay->position->fishery_id !== (int) $request->fishery->getKey()
+            ? OrderProblem::ForeignItem
+            : null;
+    }
+
+    private function write(OrderRequest $request): Order
+    {
+        $now = CarbonImmutable::now();
+        $until = $now->addMinutes((int) config('orders.hold_minutes'));
+        $user = User::query()->whereKey($request->user->getKey())->lockForUpdate()->firstOrFail();
+
+        $this->lifecycle->closePendingOf($user, $now);
+
+        $order = Order::query()->create([
+            'number' => OrderNumber::unique($now),
+            'fishery_id' => $request->fishery->getKey(),
+            'user_id' => $user->getKey(),
+            'status' => OrderStatus::AwaitingPayment,
+            'currency' => $request->fishery->currency?->name,
+            'total_cents' => 0,
+            'hold_expires_at' => $until,
+        ]);
+
+        $relation = self::relationOf($user, $request->fishery);
+        $total = 0;
+
+        if ($request->stay !== null) {
+            $total += $this->holdStay($order, $request->stay, $user, $relation, $until)->amount_cents;
+        }
+
+        foreach ($this->inLockOrder($request->permits) as $permit) {
+            $total += $this->holdPermit($order, $request->fishery, $permit, $relation)->amount_cents;
+        }
+
+        $order->update(['total_cents' => $total]);
+
+        return $order->refresh()->load('items');
+    }
+
+    /**
+     * Pozycja rezerwacji: kroki 1–7 jedynej ścieżki zapisu, w kroku 8 sloty i egzemplarze należą do pozycji.
+     * Migawka niesie komplet warunków (`ReservationTermsSnapshot`) i przedziały dób — realizacja nie liczy ich od nowa.
+     */
+    private function holdStay(Order $order, OrderStayRequest $stay, User $user, ?FisheryAngler $relation, CarbonImmutable $until): OrderItem
+    {
+        $contact = ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone];
+
+        return $this->booking->hold(
+            new BookingRequest(
+                position: $stay->position,
+                startsOn: $stay->startsOn,
+                nights: $stay->nights,
+                // Konto bez połączonej relacji nie ma osoby w organizacji — pozwolenia rozpoznaje się wyłącznie po
+                // relacji połączonej z kontem, nigdy po samym adresie e-mail.
+                angler: $relation ?? new AnglerDetails((string) $user->name),
+                source: ReservationSource::Online,
+                actor: $user,
+                anglers: $stay->anglers,
+                companions: $stay->companions,
+                services: $stay->services,
+            ),
+            fn (PreparedBooking $prepared): OrderItem => $this->stayItem($order, $prepared, $stay, $contact),
+            $until,
+        );
+    }
+
+    /**
+     * @param  array{name: ?string, email: ?string, phone: ?string}  $contact
+     */
+    private function stayItem(Order $order, PreparedBooking $prepared, OrderStayRequest $stay, array $contact): OrderItem
+    {
+        $terms = ReservationTermsSnapshot::build(
+            $prepared->position,
+            $prepared->stay->nights,
+            $stay->anglers,
+            $stay->companions,
+            $prepared->pricing->breakdown,
+            $prepared->quote,
+            null,
+            [],
+            $contact,
+            $prepared->permit->permit,
+        );
+        $slots = [];
+
+        foreach ($prepared->stay->nights as $night) {
+            $slots[] = ['starts_at' => $night->startsAt->utc()->toIso8601String(), 'ends_at' => $night->endsAt->utc()->toIso8601String()];
+        }
+
+        return OrderItem::query()->create([
+            'order_id' => $order->getKey(),
+            'kind' => OrderItemKind::Reservation,
+            'position_id' => $prepared->position->getKey(),
+            'first_night_on' => $prepared->first->toDateString(),
+            'nights' => $stay->nights,
+            'starts_at' => $prepared->stay->startsAt(),
+            'ends_at' => $prepared->stay->endsAt(),
+            'amount_cents' => (int) $terms['total_cents'],
+            'snapshot' => [
+                'schema_version' => OrderItem::SNAPSHOT_VERSION,
+                'starts_on' => $prepared->first->toDateString(),
+                'nights' => $stay->nights,
+                'slots' => $slots,
+                'permit_purchase_id' => $prepared->permit->permit?->getKey(),
+                'terms' => $terms,
+            ],
+        ]);
+    }
+
+    /** Pozycja pozwolenia: reguły sprzedaży i limit pod blokadą wiersza rodzaju; miejsce trzyma sama pozycja. */
+    private function holdPermit(Order $order, Fishery $fishery, OrderPermitRequest $permit, ?FisheryAngler $relation): OrderItem
+    {
+        $snapshot = $this->permits->reserve($fishery, $permit->permit, $relation?->organization_angler_id, $permit->childName);
+
+        return OrderItem::query()->create([
+            'order_id' => $order->getKey(),
+            'kind' => OrderItemKind::Permit,
+            'long_term_permit_id' => $snapshot['permit_id'],
+            'child_name' => $snapshot['child_name'],
+            'amount_cents' => (int) $snapshot['price_cents'],
+            'snapshot' => ['schema_version' => OrderItem::SNAPSHOT_VERSION, ...$snapshot],
+        ]);
+    }
+
+    /**
+     * Pozwolenia w kolejności blokad wierszy rodzajów — rosnąco po id, żeby dwa zamówienia z tymi samymi rodzajami
+     * w odwrotnej kolejności się nie zakleszczyły.
+     *
+     * @param  list<OrderPermitRequest>  $permits
+     * @return list<OrderPermitRequest>
+     */
+    private function inLockOrder(array $permits): array
+    {
+        usort($permits, fn (OrderPermitRequest $a, OrderPermitRequest $b): int => $a->permit->getKey() <=> $b->permit->getKey());
+
+        return $permits;
+    }
+
+    /**
+     * Relacja wędkarza POŁĄCZONA z kontem — w łowisku sprzedaży, a gdy jej nie ma, w innym łowisku tej samej
+     * organizacji (osoba wędkarza jest wspólna, ADR-034). Tylko odczyt: nowej relacji zamówienie nie zakłada.
+     */
+    public static function relationOf(User $user, Fishery $fishery): ?FisheryAngler
+    {
+        return FisheryAngler::query()
+            ->where('user_id', $user->getKey())
+            ->where('status', AnglerLinkStatus::Linked->value)
+            ->whereHas('fishery', fn (Builder $fisheries) => $fisheries->where('organization_id', $fishery->organization_id))
+            ->orderByRaw('fishery_id = ? desc', [$fishery->getKey()])
+            ->orderBy('id')
+            ->first();
+    }
+}
