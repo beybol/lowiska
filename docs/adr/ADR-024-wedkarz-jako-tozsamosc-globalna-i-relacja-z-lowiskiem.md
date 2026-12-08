@@ -157,7 +157,7 @@ według [ADR-034](ADR-034-tozsamosc-wedkarza-w-organizacji.md) opcja C):
 
 ## Aktualizacja (2026-12-08) — połączenie z poziomu konta i „To nie moje”
 
-Zmiana pkt 3 (decyzje autora z 07–08.12.2026, zadanie [067](../tasks/067-polaczenie-konta-z-lowiskami-z-poziomu-konta.md),
+Zmiana pkt 3 (decyzje autora z 07–08.12.2026, zadanie [067](../tasks/implemented/067-polaczenie-konta-z-lowiskami-z-poziomu-konta.md),
 TODO-7):
 
 1. **Drugie wejście do połączenia — konto wędkarza, bez tokenu.** Zalogowany właściciel **zweryfikowanego** adresu (adres
@@ -177,7 +177,7 @@ TODO-7):
 ## Aktualizacja (2026-12-08) — udostępnienie danych dodatkowych przy relacji
 
 Uzupełnienie pkt 2 (decyzje autora z 07–08.12.2026, zadanie
-[072](../tasks/072-dane-dodatkowe-wedkarza-i-warunki-zakupu-pozwolenia.md), R21–R34, R91–R97):
+[072](../tasks/implemented/072-dane-dodatkowe-wedkarza-i-warunki-zakupu-pozwolenia.md), R21–R34, R91–R97):
 
 1. **Dane dodatkowe żyją w koncie wędkarza** (numer karty wędkarskiej, zdjęcie — lista zamknięta), w osobnej tabeli
    1:1 z kontem, nie w relacji. Łowisko ich nie edytuje.

@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-08
-- **Zadanie:** [080 — Interakcja portalu na Livewire: zakres pobytu w kalendarzu, konfigurator na datach i definicja doby](../tasks/080-zakres-pobytu-w-portalu-i-definicja-doby.md)
+- **Zadanie:** [080 — Interakcja portalu na Livewire: zakres pobytu w kalendarzu, konfigurator na datach i definicja doby](../tasks/implemented/080-zakres-pobytu-w-portalu-i-definicja-doby.md)
 - **Zastępuje:** [ADR-022 — Mechanizm interakcji portalu wędkarza](ADR-022-mechanizm-interakcji-portalu.md) (po przyjęciu tej decyzji)
 
 ## Kontekst

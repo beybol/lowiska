@@ -9,9 +9,9 @@ Dziś rolę `owner` nadają:
 
 Panel `/owner` wpuszcza każde takie konto. Od zadania 049 konto zakłada też wędkarz (z linku w mailu łowiska). Takie
 konto roli nie dostaje, ale wędkarz, który wejdzie do `/owner`, może stać się „właścicielem” tak samo jak przy otwartej
-rejestracji ([DECYZJE-I-TODO-BIZNESOWE.md](../project/DECYZJE-I-TODO-BIZNESOWE.md), TODO-6).
+rejestracji ([DECYZJE-I-TODO-BIZNESOWE.md](../../project/DECYZJE-I-TODO-BIZNESOWE.md), TODO-6).
 
-Etap 5 ([ROADMAPA.md](../project/ROADMAPA.md)) daje wędkarzowi konto w portalu, a etap 7 — zakup. Bez rozdzielenia
+Etap 5 ([ROADMAPA.md](../../project/ROADMAPA.md)) daje wędkarzowi konto w portalu, a etap 7 — zakup. Bez rozdzielenia
 ról portal i panel właściciela mieszają dwie grupy użytkowników. Od zadania 056 istnieje naturalne kryterium:
 **członkostwo w organizacji**.
 
@@ -22,7 +22,7 @@ osobną ścieżką, do której prowadzi wyłącznie landing „Dla łowisk” po
 
 ### Dostęp i rola
 
-- **Dostęp do `/owner` = członkostwo w organizacji** (`User::organizationIds()` niepuste), [ADR-030](../adr/ADR-030-wlasciciel-jako-byt.md),
+- **Dostęp do `/owner` = członkostwo w organizacji** (`User::organizationIds()` niepuste), [ADR-030](../../adr/ADR-030-wlasciciel-jako-byt.md),
   sekcja „Aktualizacja (zadanie 065)”. Dotyczy także administratora: do `/owner` wchodzi tylko z członkostwem
   (R7).
 - **Konto bez organizacji** wchodzące na `/owner` (także zalogowane przez Google) jest przekierowywane na stronę
@@ -70,7 +70,7 @@ osobną ścieżką, do której prowadzi wyłącznie landing „Dla łowisk” po
 - Pole „Owner” przy firmie w `/admin` podpowiada jak dziś konta z rolą `owner`. Po tym zadaniu oznacza to konta
   z członkostwem.
 
-### Dokumenty platformy dla łowisk (R5, [ADR-035](../adr/ADR-035-adresat-dokumentow-platformy.md))
+### Dokumenty platformy dla łowisk (R5, [ADR-035](../../adr/ADR-035-adresat-dokumentow-platformy.md))
 
 - Dokumenty platformy mają adresata: wędkarz albo łowisko. Model rozstrzyga ADR-035. Rekomendacja: kolumna
   `audience`, istniejące wiersze migracja oznacza jako „wędkarz”.
@@ -184,7 +184,7 @@ osobną ścieżką, do której prowadzi wyłącznie landing „Dla łowisk” po
 - **R4: administrator nadaje dostęp akcją na koncie w `/admin`** przez to samo `OrganizationProvisioner`, z którego
   korzysta ścieżka publiczna. Dostęp nie jest związany z tworzeniem firmy.
 - **R5: rejestracja łowiska zbiera osobne dokumenty platformy dla łowisk już w tym zadaniu** (decyzja autora,
-  07.12.2026). Model danych: [ADR-035](../adr/ADR-035-adresat-dokumentow-platformy.md).
+  07.12.2026). Model danych: [ADR-035](../../adr/ADR-035-adresat-dokumentow-platformy.md).
 - **R6: konto bez organizacji trafia na stronę główną portalu**: po logowaniu i przy wejściu na `/owner`, wtedy
   z komunikatem i odsyłaczem do landingu. Zadanie 066 zmienia cel na „Moje konto” w `PanelHome`.
 - **R7: konto może być jednocześnie wędkarzem i członkiem organizacji.** To dwie niezależne rzeczy (otwarte pytanie 3).
@@ -198,8 +198,8 @@ osobną ścieżką, do której prowadzi wyłącznie landing „Dla łowisk” po
 
 ## Powiązane ADR-y
 
-- [ADR-030 — Właściciel jako byt](../adr/ADR-030-wlasciciel-jako-byt.md) — sekcja „Aktualizacja (zadanie 065)”:
+- [ADR-030 — Właściciel jako byt](../../adr/ADR-030-wlasciciel-jako-byt.md) — sekcja „Aktualizacja (zadanie 065)”:
   dostęp do panelu = członkostwo
-- [ADR-028 — Zapis zgód i dokumenty platformy](../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)
-- [ADR-035 — Adresat dokumentów platformy](../adr/ADR-035-adresat-dokumentow-platformy.md) — **Decyzja do
+- [ADR-028 — Zapis zgód i dokumenty platformy](../../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)
+- [ADR-035 — Adresat dokumentów platformy](../../adr/ADR-035-adresat-dokumentow-platformy.md) — **Decyzja do
   wypełnienia**

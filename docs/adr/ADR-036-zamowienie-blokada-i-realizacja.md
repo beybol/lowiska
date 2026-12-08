@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-08
-- **Zadanie:** [074 — Zamówienie i czasowa blokada zasobów](../tasks/074-zamowienie-i-czasowa-blokada-zasobow.md) (wiąże też 075, 076, 077, 078)
+- **Zadanie:** [074 — Zamówienie i czasowa blokada zasobów](../tasks/implemented/074-zamowienie-i-czasowa-blokada-zasobow.md) (wiąże też 075, 076, 077, 078)
 
 ## Kontekst
 

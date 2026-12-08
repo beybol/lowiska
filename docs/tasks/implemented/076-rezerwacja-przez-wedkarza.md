@@ -2,7 +2,7 @@
 
 ## Kontekst etapu 7 (wspólny dla zadań 073–078)
 
-Wersja demonstracyjna sprzedaży online ([ROADMAPA.md](../project/ROADMAPA.md), etap 7, zmiana kolejności z 07.12.2026):
+Wersja demonstracyjna sprzedaży online ([ROADMAPA.md](../../project/ROADMAPA.md), etap 7, zmiana kolejności z 07.12.2026):
 **tylko staging**, **ścieżka szczęśliwa**, **atrapa płatności zawsze kończąca się sukcesem** (o kształcie prawdziwej
 płatności), **bez zwrotów i anulacji**. Rezerwacja stanowiska i zakup pozwoleń w pełnym zakresie reguł etapu 4.
 **Jedno zamówienie = jedno łowisko sprzedaży**; pozwolenie może obejmować kilka łowisk organizacji. Wędkarz bez
@@ -37,7 +37,7 @@ wędkarza, w którym rezerwacja powstaje z opłaconego zamówienia.
 
 ### Projekt
 
-- Makiety: [`makieta-073-zakup-online.html`](../project/mockups/makieta-073-zakup-online.html) (portal) i [`makieta-078-sprzedaz-online-w-panelu.html`](../project/mockups/makieta-078-sprzedaz-online-w-panelu.html) (panel, maile) — pytania 67–74 (rozstrzygnięte).
+- Makiety: [`makieta-073-zakup-online.html`](../../project/mockups/makieta-073-zakup-online.html) (portal) i [`makieta-078-sprzedaz-online-w-panelu.html`](../../project/mockups/makieta-078-sprzedaz-online-w-panelu.html) (panel, maile) — pytania 67–74 (rozstrzygnięte).
 
 ## Kryteria akceptacji
 
@@ -170,6 +170,6 @@ Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-024](../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md), [ADR-026](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md), [ADR-033](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)
-- [ADR-028](../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)
-- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)
+- [ADR-024](../../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md), [ADR-026](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md), [ADR-033](../../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)
+- [ADR-028](../../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)
+- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../../adr/ADR-036-zamowienie-blokada-i-realizacja.md)

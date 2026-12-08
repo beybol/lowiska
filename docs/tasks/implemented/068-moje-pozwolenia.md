@@ -54,7 +54,7 @@ tego nigdzie poza mailem.
 
 ## Ograniczenia techniczne
 
-- Po 062, 064, 066 i 067 (R17 korzysta z ekranu połączenia). Makieta: [`makieta-068-moje-pozwolenia.html`](../project/mockups/makieta-068-moje-pozwolenia.html) (osobny plik).
+- Po 062, 064, 066 i 067 (R17 korzysta z ekranu połączenia). Makieta: [`makieta-068-moje-pozwolenia.html`](../../project/mockups/makieta-068-moje-pozwolenia.html) (osobny plik).
 
 ## Rozstrzygnięcia
 
@@ -106,4 +106,4 @@ Decyzje implementacyjne (08.12.2026, nocna seria — do potwierdzenia):
 
 ## Powiązane ADR-y
 
-- [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)
+- [ADR-033 — Posiadacz pozwolenia wędkarza](../../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)

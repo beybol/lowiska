@@ -2,7 +2,7 @@
 
 ## Kontekst etapu 7 (wspólny dla zadań 073–078)
 
-Wersja demonstracyjna sprzedaży online ([ROADMAPA.md](../project/ROADMAPA.md), etap 7, zmiana kolejności z 07.12.2026):
+Wersja demonstracyjna sprzedaży online ([ROADMAPA.md](../../project/ROADMAPA.md), etap 7, zmiana kolejności z 07.12.2026):
 **tylko staging**, **ścieżka szczęśliwa**, **atrapa płatności zawsze kończąca się sukcesem** (o kształcie prawdziwej
 płatności), **bez zwrotów i anulacji**. Rezerwacja stanowiska i zakup pozwoleń w pełnym zakresie reguł etapu 4.
 **Jedno zamówienie = jedno łowisko sprzedaży**; pozwolenie może obejmować kilka łowisk organizacji. Wędkarz bez
@@ -34,7 +34,7 @@ makiet (zasada z roadmapy: każdy etap zaczyna się od specyfikacji i makiet).
   8. **Potwierdzenie zakupu** — co kupiono, link do „Moich rezerwacji” / „Moich pozwoleń”; stan „płatność w toku”;
   9. **Odmowy na ścieżce** — termin zajęty w międzyczasie, wygasła blokada, wyczerpany limit sprzedaży pozwolenia,
      limit rezerwacji posiadacza — komunikaty (bez obsługi zwrotów).
-- **Makieta:** [`makieta-073-zakup-online.html`](../project/mockups/makieta-073-zakup-online.html) — pytania 35–51
+- **Makieta:** [`makieta-073-zakup-online.html`](../../project/mockups/makieta-073-zakup-online.html) — pytania 35–51
   (obejmują też otwarte pytania z 076 i 077).
 - **Specyfikacja w treści zadania** (sekcja „Rozstrzygnięcia” po przeglądzie makiety): kolejność kroków, co blokuje
   zasoby i kiedy, co widzi operator łowiska w kalendarzu w czasie blokady.
@@ -130,6 +130,6 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-022](../adr/ADR-022-mechanizm-interakcji-portalu.md) — stan konfiguratora w adresie
-- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)
-- [ADR-037 — Kontrakt operatora płatności i stany płatności](../adr/ADR-037-kontrakt-operatora-platnosci.md)
+- [ADR-022](../../adr/ADR-022-mechanizm-interakcji-portalu.md) — stan konfiguratora w adresie
+- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../../adr/ADR-036-zamowienie-blokada-i-realizacja.md)
+- [ADR-037 — Kontrakt operatora płatności i stany płatności](../../adr/ADR-037-kontrakt-operatora-platnosci.md)

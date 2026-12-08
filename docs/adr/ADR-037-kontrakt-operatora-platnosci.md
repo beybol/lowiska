@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-08
-- **Zadanie:** [075 — Kontrakt płatności i atrapa](../tasks/075-kontrakt-platnosci-i-atrapa.md) (wiąże też 078 i etap 6)
+- **Zadanie:** [075 — Kontrakt płatności i atrapa](../tasks/implemented/075-kontrakt-platnosci-i-atrapa.md) (wiąże też 078 i etap 6)
 
 ## Kontekst
 

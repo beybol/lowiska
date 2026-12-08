@@ -25,7 +25,7 @@ Testy wersji demonstracyjnej etapu 7 (08.12.2026) pokazały, że rezerwacja prze
 
 ### 0. Livewire jako jedyny mechanizm interakcji portalu (zastępuje ADR-022)
 
-- **Reguła — pełna treść w [ADR-038](../adr/ADR-038-livewire-w-portalu.md) (R275); tutaj streszczenie:**
+- **Reguła — pełna treść w [ADR-038](../../adr/ADR-038-livewire-w-portalu.md) (R275); tutaj streszczenie:**
   - strona bez stanu zmienianego przez użytkownika — zwykły Blade, bez komponentu;
   - każdy element portalu ze stanem zmienianym przez użytkownika — komponent Livewire (w tym zadaniu: kalendarz strony
     łowiska i konfigurator rezerwacji; później koszyk i formularze z zależnymi polami);
@@ -176,7 +176,7 @@ Testy wersji demonstracyjnej etapu 7 (08.12.2026) pokazały, że rezerwacja prze
       konfigurator na datach, mapa kodu (`PortalCalendar::breakdown()` → nowe miejsca)
 - [ ] `MANUAL.md` — sekcja „Sprzedaż online" w rozdziale 15: wędkarz zaznacza pobyt w kalendarzu i klika „Rezerwuj"
       w panelu zaznaczenia, nie „w podpowiedzi z ceną"; pobyt w mailach i u wędkarza z godzinami doby (R294)
-- [ ] ADR-022 ze statusem „superseded by ADR-038" + odsyłacz do [ADR-038](../adr/ADR-038-livewire-w-portalu.md)
+- [ ] ADR-022 ze statusem „superseded by ADR-038" + odsyłacz do [ADR-038](../../adr/ADR-038-livewire-w-portalu.md)
       (ADR-038 jest już przyjęty)
 - [ ] `docs/conventions/strona-publiczna.md` — §4 (skrypty w układzie portalu), §6 przepisany pod komponent (bez podmiany fragmentu i `Vary`)
 - [ ] `docs/conventions/autoryzacja.md` / `CLAUDE.md` — tylko jeśli reguła „właściwości komponentu na stronie anonimowej" wymaga wpisu ogólnego
@@ -195,7 +195,7 @@ Testy wersji demonstracyjnej etapu 7 (08.12.2026) pokazały, że rezerwacja prze
 
 ## Otwarte pytania (dla `/review-task`) — zamknięte 08.12.2026
 
-1. ADR zastępujący ADR-022 → [ADR-038](../adr/ADR-038-livewire-w-portalu.md), decyzja autora: opcja B (R275).
+1. ADR zastępujący ADR-022 → [ADR-038](../../adr/ADR-038-livewire-w-portalu.md), decyzja autora: opcja B (R275).
 2. Nazwy i miejsce wspólnych klas → R280.
 3. Nazwy parametrów zaznaczenia → R279.
 4. Ograniczenie pola „Wyjazd" → R291.
@@ -213,7 +213,7 @@ Testy wersji demonstracyjnej etapu 7 (08.12.2026) pokazały, że rezerwacja prze
 Rozstrzygnięcia z `/review-task` (08.12.2026). R284–R286 to odpowiedzi autora na pytania przeglądu; pozostałe wynikają
 z kodu i konwencji.
 
-- **R275 — mechanizm interakcji opisuje [ADR-038](../adr/ADR-038-livewire-w-portalu.md); sekcja „0" wymagań jest jego
+- **R275 — mechanizm interakcji opisuje [ADR-038](../../adr/ADR-038-livewire-w-portalu.md); sekcja „0" wymagań jest jego
   streszczeniem.** Decyzja spełnia trzy warunki ADR (zasięg na przyszłe elementy portalu, koszt odwrócenia, pytanie
   „dlaczego jednak Livewire"). Autor wpisał decyzję 08.12.2026: opcja B.
 - **R276 — nazwy parametrów adresu podaje metoda `queryString()` komponentu, nie atrybut `#[Url(as: …)]`.** Nazwa
@@ -291,9 +291,9 @@ z kodu i konwencji.
 
 ## Powiązane ADR-y
 
-- [ADR-038 — Livewire jako mechanizm interakcji portalu wędkarza](../adr/ADR-038-livewire-w-portalu.md) — decyzja
+- [ADR-038 — Livewire jako mechanizm interakcji portalu wędkarza](../../adr/ADR-038-livewire-w-portalu.md) — decyzja
   autora: opcja B (08.12.2026)
-- [ADR-022 — Mechanizm interakcji portalu wędkarza](../adr/ADR-022-mechanizm-interakcji-portalu.md) — zastępowany przez ADR-038
-- [ADR-026 — Zamrożenie warunków rezerwacji](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md) — opis zapisanego pobytu (R281)
-- [ADR-020 — Tailwind portalu i potok zasobów](../adr/ADR-020-tailwind-portalu-i-potok-zasobow.md)
-- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)
+- [ADR-022 — Mechanizm interakcji portalu wędkarza](../../adr/ADR-022-mechanizm-interakcji-portalu.md) — zastępowany przez ADR-038
+- [ADR-026 — Zamrożenie warunków rezerwacji](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md) — opis zapisanego pobytu (R281)
+- [ADR-020 — Tailwind portalu i potok zasobów](../../adr/ADR-020-tailwind-portalu-i-potok-zasobow.md)
+- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../../adr/ADR-036-zamowienie-blokada-i-realizacja.md)

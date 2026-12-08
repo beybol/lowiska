@@ -4,7 +4,7 @@
 
 Połączenie konta z łowiskiem jest dziś możliwe wyłącznie z linku w mailu łowiska, ważnego 14 dni (zadanie 049).
 Kto wybierze „Nie teraz” albo założy konto sam, bez linku, nie zobaczy swoich rezerwacji, choć łowisko ma je na
-jego zweryfikowany adres ([DECYZJE-I-TODO-BIZNESOWE.md](../project/DECYZJE-I-TODO-BIZNESOWE.md), TODO-7).
+jego zweryfikowany adres ([DECYZJE-I-TODO-BIZNESOWE.md](../../project/DECYZJE-I-TODO-BIZNESOWE.md), TODO-7).
 Ustalenia etapu 5: konto założone samodzielnie **nigdy nie łączy się automatycznie**; powiązanie dopiero po
 potwierdzeniu przez wędkarza i akceptacji dokumentów łowiska. Portal nie może ujawniać relacji osobom trzecim
 (ADR-024 pkt 2).
@@ -30,7 +30,7 @@ potwierdzeniu przez wędkarza i akceptacji dokumentów łowiska. Portal nie moż
 
 ### Projekt
 
-- Makieta przed implementacją: [`makieta-067-przekaz-dane-do-lowiska.html`](../project/mockups/makieta-067-przekaz-dane-do-lowiska.html).
+- Makieta przed implementacją: [`makieta-067-przekaz-dane-do-lowiska.html`](../../project/mockups/makieta-067-przekaz-dane-do-lowiska.html).
 
 ## Kryteria akceptacji
 
@@ -157,5 +157,5 @@ Poprawki po przeglądzie dotyczące kodu zadań 065 i 066 (zadania zamrożone �
 
 ## Powiązane ADR-y
 
-- [ADR-024](../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md) — do aktualizacji
-- [ADR-028](../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)
+- [ADR-024](../../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md) — do aktualizacji
+- [ADR-028](../../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)

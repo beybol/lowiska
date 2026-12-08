@@ -2,7 +2,7 @@
 
 ## Kontekst etapu 7 (wspólny dla zadań 073–078)
 
-Wersja demonstracyjna sprzedaży online ([ROADMAPA.md](../project/ROADMAPA.md), etap 7, zmiana kolejności z 07.12.2026):
+Wersja demonstracyjna sprzedaży online ([ROADMAPA.md](../../project/ROADMAPA.md), etap 7, zmiana kolejności z 07.12.2026):
 **tylko staging**, **ścieżka szczęśliwa**, **atrapa płatności zawsze kończąca się sukcesem** (o kształcie prawdziwej
 płatności), **bez zwrotów i anulacji**. Rezerwacja stanowiska i zakup pozwoleń w pełnym zakresie reguł etapu 4.
 **Jedno zamówienie = jedno łowisko sprzedaży**; pozwolenie może obejmować kilka łowisk organizacji. Wędkarz bez
@@ -37,7 +37,7 @@ także wobec operatora; brak płatności zwalnia blokadę.
 
 ### Projekt
 
-- Makieta: [`makieta-074-zamowienie-i-blokada.html`](../project/mockups/makieta-074-zamowienie-i-blokada.html) — pytania 52–59.
+- Makieta: [`makieta-074-zamowienie-i-blokada.html`](../../project/mockups/makieta-074-zamowienie-i-blokada.html) — pytania 52–59.
 
 ## Kryteria akceptacji
 
@@ -173,6 +173,6 @@ Poprawki po przeglądzie bezpieczeństwa (08.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-025 — Zajętość stanowiska jako sloty przedziałowe](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md)
-- [ADR-026 — Zamrożenie warunków rezerwacji](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
-- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)
+- [ADR-025 — Zajętość stanowiska jako sloty przedziałowe](../../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md)
+- [ADR-026 — Zamrożenie warunków rezerwacji](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
+- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../../adr/ADR-036-zamowienie-blokada-i-realizacja.md)

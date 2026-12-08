@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Data:** 2026-12-07
-- **Zadanie:** [065 — Rozdzielenie kont wędkarzy i właścicieli łowisk](../tasks/065-rozdzielenie-kont-wedkarzy-i-wlascicieli.md)
+- **Zadanie:** [065 — Rozdzielenie kont wędkarzy i właścicieli łowisk](../tasks/implemented/065-rozdzielenie-kont-wedkarzy-i-wlascicieli.md)
 
 ## Kontekst
 

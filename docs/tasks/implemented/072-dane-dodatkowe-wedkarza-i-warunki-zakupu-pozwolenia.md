@@ -2,7 +2,7 @@
 
 ## Opis problemu
 
-Założenia pozwoleń ([POZWOLENIA-DLUGOOKRESOWE.md](../project/POZWOLENIA-DLUGOOKRESOWE.md)) przewidują, że łowisko
+Założenia pozwoleń ([POZWOLENIA-DLUGOOKRESOWE.md](../../project/POZWOLENIA-DLUGOOKRESOWE.md)) przewidują, że łowisko
 może określić dodatkowe warunki zakupu, np. konieczność posiadania karty wędkarskiej z podaniem jej numeru albo zdjęcie
 posiadacza. Do tej pory ich zakres i mechanizm były „do doprecyzowania”.
 
@@ -44,7 +44,7 @@ docelowego.
 
 ### Projekt
 
-- Makieta przed implementacją: [`makieta-072-dane-dodatkowe.html`](../project/mockups/makieta-072-dane-dodatkowe.html).
+- Makieta przed implementacją: [`makieta-072-dane-dodatkowe.html`](../../project/mockups/makieta-072-dane-dodatkowe.html).
 
 ## Kryteria akceptacji
 
@@ -171,5 +171,5 @@ Poprawki po przeglądzie implementacji serii 065–078 (08.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)
-- [ADR-028 — Zapis zgód i dokumenty platformy](../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)
+- [ADR-033 — Posiadacz pozwolenia wędkarza](../../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md)
+- [ADR-028 — Zapis zgód i dokumenty platformy](../../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)

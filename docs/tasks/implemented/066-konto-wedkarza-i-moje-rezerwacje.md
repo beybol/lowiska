@@ -4,7 +4,7 @@
 
 Wędkarz może dziś założyć konto i połączyć je z łowiskiem (zadanie 049), ale po zalogowaniu nie ma gdzie zobaczyć
 swoich rezerwacji ani danych. Jedynym ekranem konta jest profil Breeze (`/profile`). Ustalenia etapu 5
-([ETAP5-NOTATKI-PROJEKTOWE.md](../project/ETAP5-NOTATKI-PROJEKTOWE.md), [ROADMAPA.md](../project/ROADMAPA.md)):
+([ETAP5-NOTATKI-PROJEKTOWE.md](../../project/ETAP5-NOTATKI-PROJEKTOWE.md), [ROADMAPA.md](../../project/ROADMAPA.md)):
 „Moje rezerwacje” pokazują wyłącznie rezerwacje z łowisk, z którymi konto jest połączone, a z rekordu łowiska —
 tylko to, co różni się od profilu (telefon).
 
@@ -41,7 +41,7 @@ tylko to, co różni się od profilu (telefon).
 
 ### Projekt
 
-- Makieta przed implementacją: [`makieta-066-konto-wedkarza.html`](../project/mockups/makieta-066-konto-wedkarza.html) (punkt wyjścia: ekran 8
+- Makieta przed implementacją: [`makieta-066-konto-wedkarza.html`](../../project/mockups/makieta-066-konto-wedkarza.html) (punkt wyjścia: ekran 8
   „Moje konto” z makiet portalu v1, `design/fisherya-design.html`, bez pozwoleń — te dochodzą w 068).
 
 ## Kryteria akceptacji
@@ -148,4 +148,4 @@ _Rozstrzygnięte w przeglądzie: 1 → rozstrzygnięcie 2, 2 → 3, 3 → 5._
 
 ## Powiązane ADR-y
 
-- [ADR-024](../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md), [ADR-026](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md), [ADR-028](../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)
+- [ADR-024](../../adr/ADR-024-wedkarz-jako-tozsamosc-globalna-i-relacja-z-lowiskiem.md), [ADR-026](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md), [ADR-028](../../adr/ADR-028-zapis-zgod-i-dokumenty-platformy.md)

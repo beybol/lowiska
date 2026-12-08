@@ -2,7 +2,7 @@
 
 ## Kontekst etapu 7 (wspólny dla zadań 073–078)
 
-Wersja demonstracyjna sprzedaży online ([ROADMAPA.md](../project/ROADMAPA.md), etap 7, zmiana kolejności z 07.12.2026):
+Wersja demonstracyjna sprzedaży online ([ROADMAPA.md](../../project/ROADMAPA.md), etap 7, zmiana kolejności z 07.12.2026):
 **tylko staging**, **ścieżka szczęśliwa**, **atrapa płatności zawsze kończąca się sukcesem** (o kształcie prawdziwej
 płatności), **bez zwrotów i anulacji**. Rezerwacja stanowiska i zakup pozwoleń w pełnym zakresie reguł etapu 4.
 **Jedno zamówienie = jedno łowisko sprzedaży**; pozwolenie może obejmować kilka łowisk organizacji. Wędkarz bez
@@ -41,7 +41,7 @@ wymagałoby wtedy przebudowy stanów zamówienia, a nie podmiany adaptera.
 
 ### Projekt
 
-- Makieta: [`makieta-075-platnosc-i-atrapa.html`](../project/mockups/makieta-075-platnosc-i-atrapa.html) — pytania 60–66 (rozstrzygnięte).
+- Makieta: [`makieta-075-platnosc-i-atrapa.html`](../../project/mockups/makieta-075-platnosc-i-atrapa.html) — pytania 60–66 (rozstrzygnięte).
 
 ## Kryteria akceptacji
 
@@ -75,7 +75,7 @@ wymagałoby wtedy przebudowy stanów zamówienia, a nie podmiany adaptera.
 
 ## Ograniczenia techniczne
 
-- Po 074 (zamówienie). Niezmiennik S1 ([STATUS-PRAWNY-I-ROLA-FISHERYA.md](../project/STATUS-PRAWNY-I-ROLA-FISHERYA.md)):
+- Po 074 (zamówienie). Niezmiennik S1 ([STATUS-PRAWNY-I-ROLA-FISHERYA.md](../../project/STATUS-PRAWNY-I-ROLA-FISHERYA.md)):
   kontrakt nie może zakładać, że środki przechodzą przez rachunek Fisherya.
 
 ## Rozstrzygnięcia
@@ -164,5 +164,5 @@ Poprawki po przeglądzie bezpieczeństwa (08.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../adr/ADR-036-zamowienie-blokada-i-realizacja.md)
-- [ADR-037 — Kontrakt operatora płatności i stany płatności](../adr/ADR-037-kontrakt-operatora-platnosci.md)
+- [ADR-036 — Zamówienie, czasowa blokada zasobów i realizacja po płatności](../../adr/ADR-036-zamowienie-blokada-i-realizacja.md)
+- [ADR-037 — Kontrakt operatora płatności i stany płatności](../../adr/ADR-037-kontrakt-operatora-platnosci.md)
