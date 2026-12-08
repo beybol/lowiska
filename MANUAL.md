@@ -342,7 +342,22 @@ Pod listą reguł są dwa ustawienia całego łowiska:
 
 W rozbiciu ceny opłata rezerwacyjna i zniżka posiadacza są osobnymi pozycjami. Nowa rezerwacja zapamiętuje opłatę
 rezerwacyjną razem z resztą warunków, więc późniejsza zmiana tej kwoty jej nie rusza. Wędkarz widzi opłatę
-w portalu osobną linią pod „ceną od" i w sekcji „Opłaty" zakładki „Cennik".
+w portalu osobną linią pod „ceną od” i w sekcji „Opłaty” zakładki „Cennik”.
+
+### Stawki dzienne: dniówka i wejściówka
+
+Sekcja **Stawki dzienne** (pod listami stawek i dopłat) ma cztery kwoty **za osobę za dzień**: dniówka i wejściówka,
+każda dla **łowiącego** i dla **osoby towarzyszącej**. To jedna para stawek dla całego łowiska — bez okresów, dopłat
+i przedsprzedaży. Ustawisz je także przed włączeniem sprzedaży dziennej w [Sprzedaży i sezonach](#4-sprzedaż-i-sezony).
+
+- **Stawka łowiącego — puste pole znaczy „brak ceny"**: tej dniówki albo wejściówki nie da się sprzedać. **0,00** to
+  produkt za darmo (np. bezpłatna wejściówka).
+- **Stawka osoby towarzyszącej — puste pole znaczy 0 zł**: towarzysząca nic nie płaci. Inaczej niż przy dobie, tu nie
+  trzeba wpisywać zera.
+
+Wędkarz widzi stawki w zakładce „Cennik" portalu, w osobnej sekcji **Dniówki i wejściówki** — po stawkach za dobę,
+przed usługami. Sekcja pokazuje tylko to, co łowisko sprzedaje i ma dla tego stawkę łowiącego; obok stawek widać
+godziny dnia i opłatę rezerwacyjną dniówki.
 
 ## 7. Kalendarz
 
@@ -572,6 +587,12 @@ własne ważne pozwolenie.
 **Limity rezerwacji.** Opcjonalnie: najwyżej **N aktywnych rezerwacji naraz** i najwyżej **X dób w miesiącu
 kalendarzowym** — liczone łącznie we wszystkich łowiskach pozwolenia. Lista rodzajów pokazuje sprzedane wobec
 limitu, limity rezerwacji i liczbę stanowisk wymagających danego pozwolenia.
+
+**Wpływ na dniówki.** Przy rodzaju wybierasz, jak pozwolenie zmienia cenę **dniówki i wejściówki** w każdym łowisku,
+które obejmuje: **brak** (posiadacz płaci pełną cenę — wartość domyślna), **tylko opłata rezerwacyjna** albo **bez
+opłat**. Przy wejściówce, która nie ma opłaty rezerwacyjnej, „tylko opłata rezerwacyjna" oznacza 0 zł za łowiącego.
+Cena dla posiadaczy z [Cennika](#6-cennik) dotyczy tylko dób — dni liczą ulgę wyłącznie według tej opcji. Dniówki
+i wejściówki **nie liczą się** do limitów rezerwacji pozwolenia.
 
 Co daje pozwolenie: cenę posiadacza (patrz [Cennik](#6-cennik)) oraz dostęp do stanowisk i usług wymagających
 pozwolenia (patrz [Stanowiska](#9-stanowiska) i [Usługi dodatkowe](#11-usługi-dodatkowe)).

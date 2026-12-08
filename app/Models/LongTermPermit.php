@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DayHolderEffect;
 use App\Services\AmountFormatter;
 use App\Services\PermitRequirement;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -37,6 +38,7 @@ class LongTermPermit extends Model
         'sales_limit',
         'max_active_reservations',
         'max_nights_per_month',
+        'day_sale_holder_effect',
         'is_for_child',
     ];
 
@@ -49,6 +51,7 @@ class LongTermPermit extends Model
         'sales_limit' => 'integer',
         'max_active_reservations' => 'integer',
         'max_nights_per_month' => 'integer',
+        'day_sale_holder_effect' => DayHolderEffect::class,
     ];
 
     /** Granice limitów rezerwacji (zadanie 058, R5). `NULL` = bez limitu. */
@@ -59,6 +62,15 @@ class LongTermPermit extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->logOnly($this->fillable);
+    }
+
+    /**
+     * „Wpływ na dniówki" (zadanie 083) — rekord sprzed migracji albo bez wartości liczy się jak „brak": posiadacz
+     * płaci pełną cenę dnia. Dotyczy dniówki i wejściówki, w każdym łowisku zakresu.
+     */
+    public function dayHolderEffect(): DayHolderEffect
+    {
+        return $this->day_sale_holder_effect ?? DayHolderEffect::None;
     }
 
     /**

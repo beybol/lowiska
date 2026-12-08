@@ -144,6 +144,9 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   wyciągu co nad kalendarzem (`FisheryRulesSummary`), usługi z jednostką, zasięgiem i wymaganymi cechami.
   Nad stawkami sekcja „Opłaty" (zadanie 060): opłata rezerwacyjna i wiersz „Posiadacze pozwoleń długookresowych"
   z opisem ceny posiadacza (przy cenie „pełnej" brak wiersza; sekcja *Opłata · Cena · Uwagi*).
+  Po stawkach dób, przed usługami sekcja „Dniówki i wejściówki" (zadanie 083, `PortalPriceList::dayRates()`; tabela
+  *Produkt · Łowiący · Towarzyszący · Uwagi* z godzinami dnia nad nią): wiersz ma wyłącznie produkt z włączoną sprzedażą
+  i stawką łowiącego, a sama sekcja liczy się do „cennik w przygotowaniu" ([`cennik.md`](cennik.md) §5).
   Horyzont: **od dziś, bez górnej granicy** (przyszłe sezony widać). Nie pokazuje się: stawka zakończona,
   zawieszona i martwa (`PricingConfigurationAudit::deadRates($dziś)` — jedna implementacja z kalendarzem
   panelu), dopłata zawieszona i zakończona, usługa nieaktywna albo przypięta wyłącznie do stanowisk

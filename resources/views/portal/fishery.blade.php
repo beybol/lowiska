@@ -298,6 +298,24 @@
                         </div>
                     @endif
 
+                    @if ($pricing['day_rates'] !== null)
+                        {{-- Dniówki i wejściówki (083, R4) — po stawkach dób, przed usługami. Widok niczego nie liczy:
+                             wiersze, w tym „bezpłatna" i opłatę rezerwacyjną dniówki, układa `PortalPriceList::dayRates()`. --}}
+                        <div data-day-rates>
+                            <h2 class="font-display text-[19px] font-semibold">{{ __('Day tickets and day passes') }}</h2>
+                            <p class="mt-1 text-[12.5px] text-muted">
+                                {{ __('Price per person per day.') }}
+                                @if ($pricing['day_rates']['hours'] !== null)
+                                    {{ __('The day lasts :hours.', ['hours' => $pricing['day_rates']['hours']]) }}
+                                @endif
+                            </p>
+                            @php
+                                $dayRows = array_map(fn ($row) => [$row['product'], $row['angler'], $row['companion'], $row['note']], $pricing['day_rates']['rows']);
+                            @endphp
+                            @include('portal.partials.spec-table', ['columns' => [__('Product'), __('Angler'), __('Companion'), __('Notes')], 'rows' => $dayRows, 'primary' => 1])
+                        </div>
+                    @endif
+
                     @if ($pricing['services'] !== [])
                         <div>
                             <h2 class="font-display text-[19px] font-semibold">{{ __('Additional services') }}</h2>

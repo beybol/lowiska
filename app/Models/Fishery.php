@@ -96,6 +96,11 @@ class Fishery extends Model implements HasMedia
         'day_sale_cutoff_time',
         'day_ticket_selected_positions_only',
         'day_ticket_reservation_fee',
+        // Stawki dzienne za osobę (zadanie 083): dniówka i wejściówka × łowiący i osoba towarzysząca. Czyta je `DayRates`.
+        'day_ticket_angler_price',
+        'day_ticket_companion_price',
+        'day_pass_angler_price',
+        'day_pass_companion_price',
     ];
 
     /** Domyślne okno potwierdzenia rezerwacji ręcznej, w godzinach (zadanie 045). */
@@ -134,6 +139,10 @@ class Fishery extends Model implements HasMedia
         'day_sale_horizon_hours' => 'integer',
         'day_ticket_selected_positions_only' => 'boolean',
         'day_ticket_reservation_fee' => 'decimal:2',
+        'day_ticket_angler_price' => 'decimal:2',
+        'day_ticket_companion_price' => 'decimal:2',
+        'day_pass_angler_price' => 'decimal:2',
+        'day_pass_companion_price' => 'decimal:2',
     ];
 
     /**

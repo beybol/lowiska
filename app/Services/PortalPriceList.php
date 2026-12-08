@@ -134,6 +134,56 @@ final class PortalPriceList
         };
     }
 
+    /**
+     * Dniówki i wejściówki — stawki za osobę za dzień, godziny dnia i opłata rezerwacyjna dniówki (zadanie 083, R4).
+     *
+     * Produkt ma wiersz wyłącznie wtedy, gdy łowisko go sprzedaje (082) **i** ma stawkę łowiącego — bez niej produktu
+     * nie da się kupić (`DayRates`, 083-R3), więc cennik go nie obiecuje. Stawka 0 zł to darmowy produkt i się
+     * pokazuje. Osoba towarzysząca z pustą stawką to „bezpłatna". `null`, gdy żaden produkt nie ma wiersza.
+     *
+     * ⚠️ Opis konfiguracji, nie wycena: cenę dnia — z ulgą posiadacza, kolizją z dobą i odmową — liczy warstwa
+     * oferty dnia (084). Kwoty przez `AmountFormatter::forVisitor()`, jak reszta cennika.
+     *
+     * @return array{hours: string|null, rows: list<array{product: string, angler: string, companion: string, note: string}>}|null
+     */
+    public function dayRates(): ?array
+    {
+        $rates = new DayRates($this->fishery);
+        $rows = [];
+
+        if ($this->fishery->day_ticket_sale_enabled && $rates->ticketAngler() !== null) {
+            $fee = $rates->ticketReservationFee();
+
+            $rows[] = [
+                'product' => __('Day ticket'),
+                'angler' => $this->amountOrFree($rates->ticketAngler()),
+                'companion' => $this->amountOrFree($rates->ticketCompanion()),
+                'note' => __('at a position').($fee > 0 ? ' · '.__('reservation fee :price', ['price' => $this->amountOrFree($fee)]) : ''),
+            ];
+        }
+
+        if ($this->fishery->day_pass_sale_enabled && $rates->passAngler() !== null) {
+            $rows[] = [
+                'product' => __('Day pass'),
+                'angler' => $this->amountOrFree($rates->passAngler()),
+                'companion' => $this->amountOrFree($rates->passCompanion()),
+                'note' => __('without a position — it does not guarantee a place'),
+            ];
+        }
+
+        if ($rows === []) {
+            return null;
+        }
+
+        $from = $this->fishery->day_sale_start_time;
+        $to = $this->fishery->day_sale_end_time;
+
+        return [
+            'hours' => filled($from) && filled($to) ? substr((string) $from, 0, 5).'–'.substr((string) $to, 0, 5) : null,
+            'rows' => $rows,
+        ];
+    }
+
     /** Przedsprzedaż — tylko gdy okno jest otwarte albo otwiera się wkrótce (ten sam wyciąg co nad kalendarzem). */
     public function presale(): ?string
     {
@@ -243,6 +293,12 @@ final class PortalPriceList
         }
 
         return $cents === 0 ? __('free') : $this->perNight($cents);
+    }
+
+    /** Kwota dnia dla wędkarza; zero to „bezpłatna", jak osoba towarzysząca w stawkach dób. */
+    private function amountOrFree(int $cents): string
+    {
+        return $cents === 0 ? __('free') : AmountFormatter::forVisitor($cents, $this->fishery->currency?->name);
     }
 
     private function perNight(int $cents): string

@@ -142,7 +142,35 @@ class ManagePricing extends EditRecord
                         )
                         ->rules([new PriceRuleDatesAreOrdered]),
                 ]),
+            $this->dayRatesSection(),
         ]);
+    }
+
+    /**
+     * Stawki dzienne — dniówka i wejściówka, za osobę za dzień (zadanie 083, 083-R1/R2/R3).
+     *
+     * ⚠️ To USTAWIENIA łowiska, nie reguły cennika: jedna para stawek, bez okresów, dopłat i przedsprzedaży (R6).
+     * Pola zapisują się jak opłata rezerwacyjna — kolumnami `fisheries` przez zwykły zapis strony. Kwoty nie są
+     * wymagane: puste pole łowiącego = produkt bez ceny, więc się nie sprzedaje (odmowę zgłasza warstwa oferty
+     * dnia), puste pole osoby towarzyszącej = 0 zł. Minimum 0,00 — darmowa wejściówka jest dozwolona.
+     * Czy łowisko dniówki i wejściówki w ogóle sprzedaje, ustawia „Sprzedaż i sezony" (082); sekcja jest tu zawsze,
+     * żeby stawki dało się ustawić przed włączeniem sprzedaży.
+     */
+    private function dayRatesSection(): Section
+    {
+        return Section::make(__('Day rates'))
+            ->description(__('A day ticket is a day at a position, a day pass is a day without a position. Prices per person per day — one pair for the whole fishery, with no periods and no surcharges. Selling them is switched on in Sale and seasons.'))
+            ->columns(2)
+            ->schema([
+                SharedFormComponents::getPriceInput('day_ticket_angler_price', __('Day ticket — angler'), 0.00)
+                    ->helperText(__('Empty means day tickets can not be sold. 0.00 means free.')),
+                SharedFormComponents::getPriceInput('day_ticket_companion_price', __('Day ticket — companion'), 0.00)
+                    ->helperText(__('Empty means a companion pays nothing.')),
+                SharedFormComponents::getPriceInput('day_pass_angler_price', __('Day pass — angler'), 0.00)
+                    ->helperText(__('Empty means day passes can not be sold. 0.00 means free.')),
+                SharedFormComponents::getPriceInput('day_pass_companion_price', __('Day pass — companion'), 0.00)
+                    ->helperText(__('Empty means a companion pays nothing.')),
+            ]);
     }
 
     /**

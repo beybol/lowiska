@@ -27,6 +27,17 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   wyboru, a włączenie go bez żadnego stanowiska w sprzedaży kończyło się ostrzeżeniem po zapisie.
 - Na ekranie „Cennik” w sekcji „Opłata rezerwacyjna” pojawiła się osobna kwota opłaty rezerwacyjnej za dniówkę
   (puste pole = bez opłaty); wejściówka opłaty rezerwacyjnej nie ma.
+- Sekcja „Stawki dzienne” na ekranie „Cennik”: operator ustawił cztery kwoty za osobę za dzień — dniówka i wejściówka,
+  każda dla łowiącego i dla osoby towarzyszącej. Puste pole łowiącego znaczy „brak ceny” (produktu nie da się
+  sprzedać), 0,00 — produkt za darmo, a puste pole osoby towarzyszącej — 0 zł. Stawki można ustawić jeszcze przed
+  włączeniem sprzedaży dziennej.
+- Opcja „Wpływ na dniówki” w rodzaju pozwolenia długoterminowego: brak (domyślnie), tylko opłata rezerwacyjna albo bez
+  opłat — dla dniówki i wejściówki w każdym łowisku, które pozwolenie obejmuje. Istniejące rodzaje pozwoleń zostały
+  ustawione na „brak”, więc ich ceny się nie zmieniły.
+- Sekcja „Dniówki i wejściówki” w zakładce „Cennik” na stronie łowiska: stawki za osobę (łowiący i osoba
+  towarzysząca), godziny dnia i opłata rezerwacyjna dniówki, pokazywane tylko dla produktów, które łowisko sprzedaje
+  i ma dla nich stawkę łowiącego. Łowisko z samymi stawkami dziennymi nie ma już w zakładce napisu „Cennik
+  w przygotowaniu”.
 
 ## [0.0.5] - 2026-12-08
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\DayHolderEffect;
 use App\Enums\PermitPurchaseStatus;
 use App\Filament\Resources\LongTermPermitResource\Pages\CreateLongTermPermit;
 use App\Filament\Resources\LongTermPermitResource\Pages\EditLongTermPermit;
@@ -18,6 +19,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -109,6 +111,18 @@ class LongTermPermitResource extends Resource
                         self::limitInput('max_nights_per_month', LongTermPermit::MAX_NIGHTS_PER_MONTH)
                             ->label(__('Nights in a calendar month'))
                             ->helperText(__('Empty = no limit. Each fishing day counts towards the month in which it starts (fishery time zone); a stay across months is split between them.')),
+                    ]),
+                // „Wpływ na dniówki" (zadanie 083, R14, 083-R5): wyłącznie wybór wariantu, kwoty ustala warstwa oferty
+                // dnia (084). Widoczny zawsze — pozwolenie działa w każdym łowisku swojego zakresu, także w takim,
+                // które dniówek jeszcze nie sprzedaje. Dniówki nie liczą się do limitów powyżej (084-R9).
+                Section::make(__('Day tickets and day passes'))
+                    ->description(__('How the permit changes the price of a day ticket and a day pass at every fishery it covers. Days do not count towards the reservation limits above.'))
+                    ->schema([
+                        Radio::make('day_sale_holder_effect')
+                            ->label(__('Effect on day tickets'))
+                            ->options(DayHolderEffect::options())
+                            ->default(DayHolderEffect::None->value)
+                            ->required(),
                     ]),
                 Section::make(__('Child permit'))
                     ->schema([

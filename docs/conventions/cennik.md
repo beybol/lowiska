@@ -10,7 +10,7 @@ miejscu, które pyta, ile kosztuje doba albo pobyt**.
 odpowiada [`dostepnosc.md`](dostepnosc.md) — inna oś, osobny plik. Obie warstwy dzielą enum
 powodów odmowy i pojęcie doby, ale nie znają siebie nawzajem; składa je warstwa oferty (§5).
 
-Zadania źródłowe: 018, 020, 021, 039, 060. Uzasadnienia w
+Zadania źródłowe: 018, 020, 021, 039, 060, 083. Uzasadnienia w
 [ADR-014](../adr/ADR-014-cennik-jako-lista-regul-z-warunkami.md),
 [ADR-015](../adr/ADR-015-warstwa-oferty-pobytu.md)
 i [ADR-032](../adr/ADR-032-oplata-rezerwacyjna-i-cena-posiadacza.md).
@@ -165,6 +165,24 @@ Dla jednej doby:
   i zniżka posiadacza; każda składowa ma jawną sumę.
 - Zwrot: opłata rezerwacyjna podlega polityce zwrotu jak cała rezerwacja (§8 bez zmian).
 
+### Stawki dzienne i wpływ pozwolenia na dniówki (zadanie 083, [ADR-040](../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md))
+
+- **Cztery kwoty łowiska, nie reguły cennika:** `day_ticket_angler_price`, `day_ticket_companion_price`,
+  `day_pass_angler_price`, `day_pass_companion_price` (`decimal:2`) — dniówka i wejściówka × łowiący i osoba towarzysząca,
+  za osobę za dzień. Jedna para na łowisko, bez okresów, dopłat i przedsprzedaży; silnik reguł doby (`PriceRule`,
+  `PriceRuleResolver`) ich nie zna. Ekran: sekcja „Stawki dzienne" na „Cenniku" (`ManagePricing`), zwykły zapis kolumn
+  jak opłata rezerwacyjna. Opłata rezerwacyjna dniówki to osobna, piąta kwota (`day_ticket_reservation_fee`, 082).
+- ⚠️ **Puste znaczy co innego dla łowiącego i dla osoby towarzyszącej** (083-R3, jak w cenniku dób, §6): stawka łowiącego
+  pusta = **brak ceny** — produktu nie da się sprzedać, odmowę zgłasza warstwa oferty dnia; `0` = darmowy produkt, nie
+  brak; stawka osoby towarzyszącej pusta = **0 zł**. Formularz niczego nie wymusza (minimum 0,00). **Jedyny odczyt kolumn
+  to `DayRates`** (w groszach, z tą semantyką pustych pól) — nie czytaj ich wprost i nie powtarzaj przeliczenia na grosze.
+- **Cena posiadacza łowiska (`holder_price_mode`, 060) dnia NIE obejmuje.** Dzień liczy ulgę wyłącznie wg „Wpływu na
+  dniówki" rodzaju pozwolenia — `LongTermPermit::dayHolderEffect()` (`DayHolderEffect`: brak / tylko opłata
+  rezerwacyjna / bez opłat), w każdym łowisku zakresu pozwolenia, domyślnie „brak" (istniejące rodzaje nie zmieniają
+  ceny). Dotyczy dniówki i wejściówki; przy wejściówce „tylko opłata rezerwacyjna" daje 0 zł za łowiącego, bo wejściówka
+  opłaty nie ma. Dni nie liczą się do limitów pozwolenia. Pola tylko zapisują wybór — ulgę wybiera i wycenia warstwa
+  oferty dnia (084).
+
 ---
 
 ## 5. Granice warstw i warstwa oferty
@@ -276,6 +294,9 @@ pakietu działają **same z siebie**. Odmowa ze spoiwa niesie zakres pakietu, wi
 - Nad stawkami sekcja „Opłaty": opłata rezerwacyjna (`reservationFee()`) i wiersz „Posiadacze pozwoleń
   długookresowych" z opisem wariantu ceny posiadacza (`holderPrice()`; przy cenie „pełnej" brak wiersza) —
   opis ustawienia, nie wycena (zadanie 060).
+- Po stawkach dób, przed usługami sekcja „Dniówki i wejściówki" (`dayRates()`, zadanie 083): wiersz ma wyłącznie
+  produkt z włączoną sprzedażą (082) **i** stawką łowiącego — bez niej produktu nie da się kupić, więc cennik go nie
+  obiecuje; `0` pokazuje się jako „bezpłatna". Godziny dnia i opłata rezerwacyjna dniówki to opis ustawień, nie wycena.
 ### Rozbicie ceny do pokazania człowiekowi — jedno miejsce (zadanie 047)
 
 - **Linie rozbicia składa WYŁĄCZNIE [`StayPriceExplanation`](../../app/Services/StayPriceExplanation.php)**:

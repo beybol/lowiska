@@ -77,7 +77,8 @@ oraz „Reguły sprzedaży"; makieta zapowiada kolejne (Cennik, Zwroty, Regulami
   do początku dnia, 1–8760), godzina graniczna zakupu na dziś i „Dniówki tylko na wybranych stanowiskach" z wyborem
   stanowisk. **Opłata rezerwacyjna dniówki** (`day_ticket_reservation_fee`) to druga kwota w sekcji „Opłata
   rezerwacyjna" na „Cenniku": puste = brak, bez przełącznika — stan wynika z kwoty (patrz „przełącznik, który NIE jest
-  kolumną"). Wszystko to kolumny `fisheries` z przedrostkiem `day_sale_` / `day_ticket_` / `day_pass_`
+  kolumną"). **Stawki dzienne** (zadanie 083) to osobna sekcja „Stawki dzienne" na „Cenniku", widoczna zawsze —
+  ceny da się ustawić przed włączeniem sprzedaży ([`cennik.md`](cennik.md) §4). Wszystko to kolumny `fisheries` z przedrostkiem `day_sale_` / `day_ticket_` / `day_pass_`
   ([`dostepnosc.md`](dostepnosc.md) §1).
   - ⚠️ **Godziny są wymagane tylko przy włączonej sprzedaży dziennej** i wiążą je dwie reguły (`DayEndsAfterItStarts`
     — koniec po początku, bez północy; `DayCutoffIsNotAfterTheDayEnds` — godzina graniczna nie po końcu dnia). Obie
@@ -418,6 +419,11 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   [`dostepnosc.md`](dostepnosc.md) §5; ta sama lista opcji co przy stanowisku (`PermitRequirement::options()`), zapis
   `AdditionalServiceSync::syncRequiredPermits()`. Lista usług pokazuje wymóg plakietką (relacja i liczniki z
   `AdditionalServiceResource::LIST_RELATIONS`/`LIST_COUNTS`, w zasobie i na stronie łowiska).
+- **„Wpływ na dniówki"** (`day_sale_holder_effect`, zadanie 083, `DayHolderEffect`): brak (domyślnie) / tylko opłata
+  rezerwacyjna / bez opłat — osobna sekcja formularza rodzaju, **widoczna zawsze**, także gdy łowisko jeszcze nie
+  sprzedaje dniówek, bo rodzaj działa w każdym łowisku swojego zakresu. Dotyczy dniówki i wejściówki; cena posiadacza
+  łowiska (`holder_price_mode`) dnia nie obejmuje ([`cennik.md`](cennik.md) §4). Dni nie liczą się do limitów poniżej.
+  Rodzaj tylko zapisuje wybór; kolumna loguje się w dzienniku sama (`logOnly($this->fillable)`).
 - **Limity rezerwacji na pozwoleniu** (zadanie 058): `max_active_reservations` (1–99) i `max_nights_per_month` (1–31),
   puste = bez limitu (`NULL`); liczą się **na pozwolenie, łącznie dla zakresu**. Definicje dla licznika z etapu 4.2:
   - **aktywna rezerwacja (R1)** = oczekująca albo potwierdzona, której pobyt się nie zakończył (`ends_at` w przyszłości);

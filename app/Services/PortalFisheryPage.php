@@ -156,7 +156,7 @@ final class PortalFisheryPage
     /**
      * Zakładka „Cennik" (zadanie 034) — składowe ceny z `PortalPriceList`, bez przeliczania.
      *
-     * @return array{reservation_fee: string|null, holder_price: string|null, rates: list<array<string, mixed>>, surcharges: list<array<string, mixed>>, presale: string|null, services: list<array<string, mixed>>, empty: bool}
+     * @return array{reservation_fee: string|null, holder_price: string|null, rates: list<array<string, mixed>>, surcharges: list<array<string, mixed>>, day_rates: array{hours: string|null, rows: list<array<string, string>>}|null, presale: string|null, services: list<array<string, mixed>>, empty: bool}
      */
     public function pricing(): array
     {
@@ -165,6 +165,7 @@ final class PortalFisheryPage
         $surcharges = $list->surcharges();
         $services = $list->services();
         $reservationFee = $list->reservationFee();
+        $dayRates = $list->dayRates();
 
         return [
             // Opłata rezerwacyjna i cena posiadacza pozwolenia (zadanie 060, R5) — wiersze nad stawkami.
@@ -172,9 +173,11 @@ final class PortalFisheryPage
             'holder_price' => $list->holderPrice(),
             'rates' => $rates,
             'surcharges' => $surcharges,
+            // Dniówki i wejściówki (zadanie 083, R4) — po stawkach dób, przed usługami.
+            'day_rates' => $dayRates,
             'presale' => $list->presale(),
             'services' => $services,
-            'empty' => $reservationFee === null && $rates === [] && $surcharges === [] && $services === [],
+            'empty' => $reservationFee === null && $rates === [] && $surcharges === [] && $dayRates === null && $services === [],
         ];
     }
 
