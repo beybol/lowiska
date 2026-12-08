@@ -157,10 +157,15 @@ class ManagePricing extends EditRecord
     {
         return [
             Section::make(__('Reservation fee'))
-                ->description(__('Paid by everyone who books, permit holders included. Charged per night, regardless of the number of anglers and companions.'))
+                ->description(__('Paid by everyone who books, permit holders included. Charged per night, regardless of the number of anglers and companions. A day ticket has its own amount.'))
+                ->columns(2)
                 ->schema([
                     SharedFormComponents::getPriceInput('reservation_fee', __('Amount per night'))
                         ->helperText(__('Empty means the fishery does not charge a reservation fee.')),
+                    // Dniówka ma OSOBNĄ kwotę (R17, zadanie 082) — puste = brak opłaty, bez przełącznika (R298).
+                    // Wejściówka nie rezerwuje niczego, więc opłaty nie ma nigdy.
+                    SharedFormComponents::getPriceInput('day_ticket_reservation_fee', __('Amount per day ticket'))
+                        ->helperText(__('Charged once for a day ticket, at a position. A day pass has no reservation fee. Empty means no fee.')),
                 ]),
             Section::make(__('Price for permit holders'))
                 ->description(__('The position fee (rates and surcharges) for a holder of any long-term permit covering this fishery. The reservation fee applies unchanged.'))

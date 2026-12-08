@@ -21,7 +21,8 @@ oraz „Reguły sprzedaży"; makieta zapowiada kolejne (Cennik, Zwroty, Regulami
 
 - **Jedno pytanie na ekran** — i to jest kryterium podziału, nie objętość formularza.
   „Sprzedaż i sezony" odpowiada **KIEDY** sprzedajesz (doba, strefa, okresy sprzedaży
-  z przedsprzedażą, horyzont, a od 045 także sekcja „Rezerwacje": potwierdzanie rezerwacji ręcznej
+  z przedsprzedażą, horyzont, sekcja „Sprzedaż dzienna" — godziny dnia, wyprzedzenie, godzina graniczna i wybór
+  stanowisk z dniówkami (082), a od 045 także sekcja „Rezerwacje": potwierdzanie rezerwacji ręcznej
   i publiczna zajętość — [`rezerwacje.md`](rezerwacje.md) §5), „Reguły sprzedaży" — **JAKI POBYT** wolno kupić (długość, weekend
   i święta sprzedawane w całości). Kolejność w `getRecordSubNavigation()`: reguły **za** sezonami,
   bo reguły odwołują się do godzin doby i do okresów, a nie odwrotnie.
@@ -71,6 +72,25 @@ oraz „Reguły sprzedaży"; makieta zapowiada kolejne (Cennik, Zwroty, Regulami
     od innego ekranu), ale **dopłata nie** — wybiera doby po dniu rozpoczęcia.
   - Chipy przysyłają łańcuchy; rzutowanie na `int` robi strona w miejscu, gdzie powstaje
     zapisywany stan.
+- **Sprzedaż dzienna (zadanie 082) to sekcja „Sprzedaż i sezony", a jej cena — „Cennik".** Ekran odpowiada na pytanie
+  KIEDY: przełączniki „Sprzedawaj dniówki" i „Sprzedawaj wejściówki", godziny dnia, wyprzedzenie w godzinach (liczone
+  do początku dnia, 1–8760), godzina graniczna zakupu na dziś i „Dniówki tylko na wybranych stanowiskach" z wyborem
+  stanowisk. **Opłata rezerwacyjna dniówki** (`day_ticket_reservation_fee`) to druga kwota w sekcji „Opłata
+  rezerwacyjna" na „Cenniku": puste = brak, bez przełącznika — stan wynika z kwoty (patrz „przełącznik, który NIE jest
+  kolumną"). Wszystko to kolumny `fisheries` z przedrostkiem `day_sale_` / `day_ticket_` / `day_pass_`
+  ([`dostepnosc.md`](dostepnosc.md) §1).
+  - ⚠️ **Godziny są wymagane tylko przy włączonej sprzedaży dziennej** i wiążą je dwie reguły (`DayEndsAfterItStarts`
+    — koniec po początku, bez północy; `DayCutoffIsNotAfterTheDayEnds` — godzina graniczna nie po końcu dnia). Obie
+    porównują minuty, nie teksty (`TimeOfDay`). Pola opcjonalne puste = bez ograniczenia.
+  - ⚠️ **Wyłączenie przełącznika niczego nie czyści.** Przełącznik „tylko na wyznaczonych" i chipy stanowisk są
+    **ukryte** przy wyłączonych dniówkach (a chipy także przy wyłączonym przełączniku), a Filament nie zapisuje ukrytych
+    pól — dlatego flagi stanowisk „śpią" i wracają po ponownym włączeniu. Nie dodawaj `dehydratedWhenHidden()` ani
+    czyszczenia przy wyłączeniu.
+  - ⚠️ **Wybór stanowisk nie jest kolumną łowiska** — wypełnia się go z bazy (`mutateFormDataBeforeFill`), wyjmuje przed
+    zapisem (`mutateFormDataBeforeSave`) i zapisuje PO zapisie łowiska przez `DayTicketPositions::sync()`. Reguła
+    `RecordsBelongToFishery` na wartościach, z łowiskiem z rekordu strony — zawężenie opcji nie jest walidacją.
+  - Włączony przełącznik bez wyznaczonego stanowiska **w sprzedaży** daje ostrzeżenie po zapisie
+    (`DayTicketPositions::leavesNoPositionSelling()`), nie błąd.
 - **Autoryzacja jest jawna.** `EditRecord::authorizeAccess()` pyta `FisheryPolicy::update()`,
   a wiązanie rekordu przechodzi przez `FisheryResource::getEloquentQuery()` z `forCurrentUser()`.
 
@@ -176,6 +196,14 @@ Tutaj zostaje wyłącznie to, co dotyczy ekranów panelu:
     pozostałe warstwy i portal pytają bez statusu posiadacza (`PermitHolding::Unverified`).
   - Nowe pozwolenie na kolejny sezon trzeba przypisać do stanowisk (świadomie akceptowane) — kolumna „Stanowiska" na
     liście pozwoleń pokazuje zero od razu.
+- **Stanowisko z dniówkami to flaga na stanowisku** (`positions.sells_day_tickets`, zadanie 082) — nie tabela łącząca,
+  bo to jedna wartość tak/nie, a kolumna loguje się w dzienniku sama. Trzy wejścia, jeden kod zapisu: pole w formularzu
+  stanowiska (zwykła kolumna), wybór z chipów na „Sprzedaży i sezonach" i akcje zbiorcze „Sprzedawaj dniówki" / „Nie
+  sprzedawaj dniówek" na liście — dwa ostatnie przez `DayTicketPositions`, który zapisuje przez `save()` na **każdym**
+  zmienianym stanowisku (po jednym wpisie w dzienniku na stanowisko, nic przy braku zmiany), nigdy masowym `UPDATE`.
+  Każde stanowisko przechodzi `update` polityki — nieedytowalne są pomijane, jak przy wymogu pozwolenia. Nowe
+  stanowisko jest niewyznaczone. Flaga ma znaczenie tylko przy włączonym przełączniku łowiska „tylko na wyznaczonych"
+  (§6); kolumna listy pokazuje ją zawsze.
 - **Klucz obcy do łowiska: grupa ma go WYMAGANY z kaskadą, stanowisko nadal `nullable` z `set null`.**
   Różnica jest celowa — stanowisko po odcięciu wciąż wisi w tabelach pośrednich pozwoleń i usług,
   więc coś znaczy; grupa po odcięciu nie znaczy nic.

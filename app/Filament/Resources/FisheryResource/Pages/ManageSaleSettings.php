@@ -5,9 +5,14 @@ namespace App\Filament\Resources\FisheryResource\Pages;
 use App\Enums\SaleMode;
 use App\Filament\Resources\FisheryResource;
 use App\Models\Fishery;
+use App\Models\Position;
+use App\Rules\DayCutoffIsNotAfterTheDayEnds;
+use App\Rules\DayEndsAfterItStarts;
 use App\Rules\PresaleDiscountIsPercentage;
 use App\Rules\PresaleWindowsAreOrdered;
+use App\Rules\RecordsBelongToFishery;
 use App\Rules\SalePeriodsDoNotOverlap;
+use App\Services\DayTicketPositions;
 use App\Services\FisheryNavigation;
 use App\Services\FishingDayCalendar;
 use Carbon\CarbonImmutable;
@@ -17,6 +22,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Components\Section;
@@ -54,6 +60,14 @@ class ManageSaleSettings extends EditRecord
      * się przy pierwszym zapisie z pominięciem formularza.
      */
     private const PRESALE_TOGGLE = 'presale_enabled';
+
+    /**
+     * Wybór stanowisk z dniówkami (zadanie 082) — `null` = pole nie przyszło z formularza (ukryte), więc flag
+     * stanowisk nie ruszamy; zapis idzie po zapisie łowiska, przez `DayTicketPositions`.
+     *
+     * @var array<int, mixed>|null
+     */
+    protected ?array $chosenDayTicketPositions = null;
 
     public static function getNavigationLabel(): string
     {
@@ -214,6 +228,7 @@ class ManageSaleSettings extends EditRecord
                         ->minValue(1)
                         ->maxValue(3650),
                 ]),
+            $this->daySaleSection(),
             // Ustawienia rezerwacji (zadanie 045): potwierdzanie ręcznych wpisów i publiczna zajętość. Przełącznik
             // potwierdzania obejmuje też pozwolenia wędkarzy (zadanie 062); okno wygaśnięcia — wyłącznie rezerwacje.
             Section::make(__('Reservations and permits'))
@@ -236,6 +251,124 @@ class ManageSaleSettings extends EditRecord
                         ->helperText(__('Turn it on only when every phone reservation is entered in the system — otherwise anglers see a free night that is already sold.')),
                 ]),
         ]);
+    }
+
+    /**
+     * Sprzedaż dzienna (zadanie 082, etap 8): dniówka to dzień na stanowisku, wejściówka — dzień bez stanowiska.
+     * Ekran odpowiada na pytanie KIEDY, więc są tu godziny dnia, przełączniki, wyprzedzenie, godzina graniczna
+     * i wybór stanowisk; ceny i opłata rezerwacyjna dniówki żyją na „Cenniku" (`konfiguracja-lowiska.md` §6).
+     *
+     * ⚠️ Godziny dnia to osobne pola od godzin DOBY (`day_start_time`) — nazwy z przedrostkiem `day_sale_`, bo dzień
+     * kończy się po swoim początku, a doba przechodzi przez północ. Wyłączenie przełączników niczego nie czyści;
+     * przełącznik „tylko na wyznaczonych" i wybór stanowisk są ukryte (więc nie zapisują się), gdy dniówki
+     * są wyłączone, i flagi stanowisk zostają (R297).
+     */
+    private function daySaleSection(): Section
+    {
+        $sellsAnything = fn (Get $get): bool => (bool) $get('day_ticket_sale_enabled') || (bool) $get('day_pass_sale_enabled');
+        $sellsTickets = fn (Get $get): bool => (bool) $get('day_ticket_sale_enabled');
+
+        return Section::make(__('Day sale'))
+            ->description(__('A day is sold in the same sale periods as nights, for the hours below. Changing the hours applies to days sold from now on.'))
+            ->schema([
+                Toggle::make('day_ticket_sale_enabled')
+                    ->label(__('Sell day tickets'))
+                    ->helperText(__('A day ticket is one day at a chosen position, without a night.'))
+                    ->live(),
+                Toggle::make('day_pass_sale_enabled')
+                    ->label(__('Sell day passes'))
+                    ->helperText(__('A day pass is one day without a position — it does not guarantee a place and has no limit.'))
+                    ->live(),
+                TimePicker::make('day_sale_start_time')
+                    ->label(__('The day starts at'))
+                    ->seconds(false)
+                    ->required($sellsAnything),
+                TimePicker::make('day_sale_end_time')
+                    ->label(__('The day ends at'))
+                    ->helperText(__('On the same day — a day does not cross midnight.'))
+                    ->seconds(false)
+                    ->required($sellsAnything)
+                    ->rules([
+                        fn (Get $get): DayEndsAfterItStarts => new DayEndsAfterItStarts($get('day_sale_start_time')),
+                    ]),
+                TextInput::make('day_sale_horizon_hours')
+                    ->label(__('Sell at most this many hours ahead'))
+                    ->helperText(__('A day that starts at the latest in that many hours is still on sale. Leave empty for no limit.'))
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(8760),
+                TimePicker::make('day_sale_cutoff_time')
+                    ->label(__('Buy for today until'))
+                    ->helperText(__('After this hour nothing is sold for the current day. Leave empty to sell until the day ends.'))
+                    ->seconds(false)
+                    ->rules([
+                        fn (Get $get): DayCutoffIsNotAfterTheDayEnds => new DayCutoffIsNotAfterTheDayEnds($get('day_sale_end_time')),
+                    ]),
+                Toggle::make('day_ticket_selected_positions_only')
+                    ->label(__('Day tickets only at selected positions'))
+                    ->helperText(__('Off — day tickets are sold at every position in sale. Selected positions are remembered while this is off.'))
+                    ->live()
+                    ->visible($sellsTickets)
+                    ->columnSpanFull(),
+                ToggleButtons::make(DayTicketPositions::FIELD)
+                    ->label(__('Positions with day tickets'))
+                    ->helperText(__('You can also set this on the list of positions, with the bulk action.'))
+                    ->multiple()
+                    ->inline()
+                    ->options(fn (): array => DayTicketPositions::options($this->fishery()))
+                    ->visible(fn (Get $get): bool => $sellsTickets($get) && (bool) $get('day_ticket_selected_positions_only'))
+                    // ⚠️ Zawężenie opcji nie jest walidacją: identyfikatory to stan komponentu, który da się podmienić
+                    // w żądaniu (`autoryzacja.md` §4, warstwa 4). Łowisko pochodzi z rekordu strony, nie z pola.
+                    ->rules([fn (): RecordsBelongToFishery => new RecordsBelongToFishery(Position::class, $this->fishery()->getKey())])
+                    ->columnSpanFull(),
+            ])
+            ->columns(2);
+    }
+
+    /**
+     * Wybór stanowisk nie jest kolumną łowiska — wypełnia się go z bazy i wyjmuje z danych przed zapisem.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data[DayTicketPositions::FIELD] = DayTicketPositions::designatedIds($this->fishery());
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $this->chosenDayTicketPositions = array_key_exists(DayTicketPositions::FIELD, $data)
+            ? (array) $data[DayTicketPositions::FIELD]
+            : null;
+        unset($data[DayTicketPositions::FIELD]);
+
+        return $data;
+    }
+
+    /**
+     * Zapis wyboru stanowisk po zapisie łowiska i ostrzeżenie, gdy dniówki nie sprzedają się nigdzie (R297).
+     * ⚠️ Ostrzeżenie, nie błąd: operator porządkuje konfigurację w dowolnej kolejności (`konfiguracja-lowiska.md` §7).
+     */
+    private function saveDayTicketPositions(Fishery $fishery): void
+    {
+        if ($this->chosenDayTicketPositions !== null) {
+            DayTicketPositions::sync($fishery, $this->chosenDayTicketPositions);
+        }
+
+        if (DayTicketPositions::leavesNoPositionSelling($fishery)) {
+            Notification::make()
+                ->warning()
+                ->title(__('No position is selected for day tickets'))
+                ->body(__('Day tickets are sold only at selected positions, and none of the positions in sale is selected — so none is sold. Select positions here or with the bulk action on the list of positions.'))
+                ->send();
+        }
     }
 
     /**
@@ -282,6 +415,7 @@ class ManageSaleSettings extends EditRecord
         }
 
         $this->warnAboutTermsLeftOutsideTheSeason($fishery);
+        $this->saveDayTicketPositions($fishery);
     }
 
     /**

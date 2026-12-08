@@ -58,7 +58,16 @@ i [ADR-025](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md).
 - **Pola doby żyją POZA `FisheryResource::fisheryDetailComponents()`**, bo ta metoda jest
   współdzielona z krokiem „Fishery" kreatora. Łowisko powstaje niesprzedające i to jest stan
   zamierzony. Pilnuje tego
-  [`tests/Feature/SaleSettingsPageTest.php`](../../tests/Feature/SaleSettingsPageTest.php).
+  [`tests/Feature/SaleSettingsPageTest.php`](../../tests/Feature/SaleSettingsPageTest.php). To samo dotyczy pól
+  sprzedaży dziennej (dniówki i wejściówki, zadanie 082) — pilnuje ich `DaySaleSettingsTest`.
+- ⚠️ **`day_start_time`, `day_end_time` i `FishingDay` znaczą wyłącznie DOBĘ.** Ustawienia sprzedaży dziennej mają
+  przedrostek `day_sale_` / `day_ticket_` / `day_pass_` (`day_sale_start_time`, `day_sale_end_time`,
+  `day_sale_horizon_hours`, `day_sale_cutoff_time`, …) — dzień kończy się po swoim początku tego samego dnia, bez
+  północy, a doba zawsze przez nią przechodzi. Gołe `day_*` w nowej kolumnie albo klasie to pomyłka. Zapisuje je ekran
+  „Sprzedaż i sezony" ([`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §6); liczenie „dnia łowiska" i jego
+  sprzedawalności należy do warstwy oferty dnia ([`DNIOWKI-I-WEJSCIOWKI.md`](../project/DNIOWKI-I-WEJSCIOWKI.md)).
+  Godziny porównuj jako minuty doby (`TimeOfDay::minutes()`), nigdy jako teksty — „9:00" jest tekstowo późniejsze
+  niż „10:00".
 
 ---
 

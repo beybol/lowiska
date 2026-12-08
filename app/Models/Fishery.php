@@ -86,6 +86,16 @@ class Fishery extends Model implements HasMedia
         'manual_reservation_confirmation_required',
         'manual_reservation_hold_hours',
         'public_availability_enabled',
+        // Sprzedaż dzienna — dniówki i wejściówki (zadanie 082, etap 8). Przedrostki `day_sale_` / `day_ticket_` /
+        // `day_pass_`, bo gołe `day_*` znaczą DOBĘ (R295); liczy je warstwa oferty dnia (zadanie 084).
+        'day_ticket_sale_enabled',
+        'day_pass_sale_enabled',
+        'day_sale_start_time',
+        'day_sale_end_time',
+        'day_sale_horizon_hours',
+        'day_sale_cutoff_time',
+        'day_ticket_selected_positions_only',
+        'day_ticket_reservation_fee',
     ];
 
     /** Domyślne okno potwierdzenia rezerwacji ręcznej, w godzinach (zadanie 045). */
@@ -119,6 +129,11 @@ class Fishery extends Model implements HasMedia
         'reservation_fee' => 'decimal:2',
         'holder_price_mode' => HolderPriceMode::class,
         'holder_discount' => 'decimal:2',
+        'day_ticket_sale_enabled' => 'boolean',
+        'day_pass_sale_enabled' => 'boolean',
+        'day_sale_horizon_hours' => 'integer',
+        'day_ticket_selected_positions_only' => 'boolean',
+        'day_ticket_reservation_fee' => 'decimal:2',
     ];
 
     /**
@@ -194,6 +209,9 @@ class Fishery extends Model implements HasMedia
         'timezone' => self::DEFAULT_TIMEZONE,
         'manual_reservation_confirmation_required' => false,
         'public_availability_enabled' => false,
+        'day_ticket_sale_enabled' => false,
+        'day_pass_sale_enabled' => false,
+        'day_ticket_selected_positions_only' => false,
     ];
 
     /**

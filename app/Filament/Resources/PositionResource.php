@@ -17,6 +17,7 @@ use App\Rules\RecordsBelongToFishery;
 use App\Rules\ServiceCanBeRequired;
 use App\Services\AdditionalServiceSync;
 use App\Services\CollisionGate;
+use App\Services\DayTicketPositions;
 use App\Services\FisheryAccess;
 use App\Services\PositionAttributeWriter;
 use App\Services\PositionPermitRequirement;
@@ -137,6 +138,8 @@ class PositionResource extends Resource
                     ->toolbarButtons(SharedFormComponents::getRichEditorOptions()),
                 Section::make(__('Permit requirement'))
                     ->schema([static::requiredPermitsField()]),
+                Section::make(__('Day tickets'))
+                    ->schema([static::dayTicketsField()]),
                 Repeater::make('additionalServices')
                     ->statePath('additionalServices')
                     ->schema([
@@ -198,6 +201,20 @@ class PositionResource extends Resource
                     ->schema(static::attributeComponents())
                     ->visible(fn (): bool => PositionAttribute::query()->exists()),
             ]);
+    }
+
+    /**
+     * „Sprzedawaj tu dniówki" (zadanie 082, R296) — wyznaczenie stanowiska do sprzedaży dniówek.
+     *
+     * ⚠️ Zwykła kolumna `sells_day_tickets`, zapisywana razem ze stanowiskiem (wpis w dzienniku robi model). Ma
+     * znaczenie wyłącznie, gdy łowisko sprzedaje dniówki tylko na wyznaczonych stanowiskach (R297) — przełącznik
+     * i wybór z chipów leżą na „Sprzedaży i sezonach", a ta sama flaga ustawia się hurtem akcjami zbiorczymi listy.
+     */
+    public static function dayTicketsField(): Toggle
+    {
+        return Toggle::make('sells_day_tickets')
+            ->label(__('Sell day tickets at this position'))
+            ->helperText(__('Matters when the fishery sells day tickets only at selected positions (Sale and seasons). The selection is remembered while that setting is off.'));
     }
 
     /**
@@ -312,6 +329,13 @@ class PositionResource extends Resource
                     ->badge()
                     ->color('warning')
                     ->placeholder('—'),
+                // Wyznaczenie do sprzedaży dniówek (082) — zwykła kolumna, bez relacji do wczytania.
+                TextColumn::make('sells_day_tickets')
+                    ->label(__('Day tickets'))
+                    ->state(fn (Position $record): ?string => $record->sells_day_tickets ? __('Yes') : null)
+                    ->badge()
+                    ->color('success')
+                    ->placeholder('—'),
                 TextColumn::make('description')
                     ->label(__('Description'))
                     ->formatStateUsing(function (string $state) {
@@ -333,6 +357,8 @@ class PositionResource extends Resource
                     static::unpinServiceBulkAction(),
                     static::requirePermitBulkAction(),
                     static::releasePermitBulkAction(),
+                    static::designateDayTicketsBulkAction(),
+                    static::releaseDayTicketsBulkAction(),
                     DeleteBulkAction::make()
                         ->before(fn (Collection $records, DeleteBulkAction $action) => static::refuseDeletionWithReservations($records, $action)),
                 ]),
@@ -690,6 +716,56 @@ class PositionResource extends Resource
                 self::notifyPermitRequirementChanged($changed);
             })
             ->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * Akcja zbiorcza „Sprzedawaj dniówki" (zadanie 082, R296) — wyznacza zaznaczone stanowiska. Ten sam kod zapisu
+     * co wybór z chipów na „Sprzedaży i sezonach" (`DayTicketPositions`): flaga idzie wprost na każde stanowisko,
+     * z wpisem w dzienniku na każde zmienione.
+     */
+    public static function designateDayTicketsBulkAction(): BulkAction
+    {
+        return BulkAction::make('designateDayTickets')
+            ->label(__('Sell day tickets'))
+            ->icon('heroicon-m-ticket')
+            ->requiresConfirmation()
+            ->modalDescription(fn (Collection $records): string => trans_choice(
+                'Day tickets will be sold at :count selected position.|Day tickets will be sold at :count selected positions.',
+                $records->count(),
+                ['count' => $records->count()],
+            ))
+            ->action(fn (Collection $records) => self::notifyDayTicketsChanged(DayTicketPositions::designate(self::positionsFrom($records))))
+            ->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * Akcja zbiorcza „Nie sprzedawaj dniówek" — zdejmuje wyznaczenie z zaznaczonych stanowisk.
+     */
+    public static function releaseDayTicketsBulkAction(): BulkAction
+    {
+        return BulkAction::make('releaseDayTickets')
+            ->label(__('Stop selling day tickets'))
+            ->icon('heroicon-m-no-symbol')
+            ->requiresConfirmation()
+            ->modalDescription(fn (Collection $records): string => trans_choice(
+                'Day tickets will no longer be sold at :count selected position.|Day tickets will no longer be sold at :count selected positions.',
+                $records->count(),
+                ['count' => $records->count()],
+            ))
+            ->action(fn (Collection $records) => self::notifyDayTicketsChanged(DayTicketPositions::release(self::positionsFrom($records))))
+            ->deselectRecordsAfterCompletion();
+    }
+
+    private static function notifyDayTicketsChanged(int $changed): void
+    {
+        Notification::make()
+            ->success()
+            ->title(trans_choice(
+                'The day ticket setting was changed at :count position|The day ticket setting was changed at :count positions',
+                $changed,
+                ['count' => $changed],
+            ))
+            ->send();
     }
 
     private static function notifyPermitRequirementChanged(int $changed): void

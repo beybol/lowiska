@@ -375,3 +375,39 @@ test('pole dób dopłaty pokazuje podsumowanie i podpowiedź pod chipami', funct
         ->assertSeeText('Od pt 15:00 do ndz 15:00 · 2 doby')
         ->assertSeeText('Dobę wskazuje dzień, w którym się zaczyna.');
 });
+
+/**
+ * Opłata rezerwacyjna dniówki to OSOBNA kwota obok opłaty za dobę (zadanie 082, R17, R298): na „Cenniku", jedna
+ * liczba, puste = brak opłaty — bez kolumny przełącznika. Liczy ją dopiero warstwa oferty dnia (zadanie 084).
+ */
+test('the day ticket reservation fee is its own amount next to the night fee and empty means none', function () {
+    [$fishery, , $owner] = StayFixtures::fisheryWithPosition();
+    $this->actingAs($owner);
+
+    Livewire::test(ManagePricing::class, ['record' => $fishery->getRouteKey()])
+        ->assertFormFieldExists('day_ticket_reservation_fee')
+        ->assertFormSet(['reservation_fee' => null, 'day_ticket_reservation_fee' => null])
+        ->fillForm(['reservation_fee' => '20.00', 'day_ticket_reservation_fee' => '10,50'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    // Przecinek i kropka zapisują się tak samo; asercja przez `DB::table`, nie przez akcesor.
+    expect((float) DB::table('fisheries')->where('id', $fishery->id)->value('reservation_fee'))->toBe(20.0)
+        ->and((float) DB::table('fisheries')->where('id', $fishery->id)->value('day_ticket_reservation_fee'))->toBe(10.5);
+
+    // Opłata za dobę zostaje, gdy opłatę za dniówkę wyczyszczono — to dwie niezależne kwoty.
+    Livewire::test(ManagePricing::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['day_ticket_reservation_fee' => ''])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $fishery->refresh();
+    expect($fishery->day_ticket_reservation_fee)->toBeNull()
+        ->and((float) $fishery->reservation_fee)->toBe(20.0);
+
+    // Ta sama reguła minimum co przy opłacie za dobę: kwota od 0,01.
+    Livewire::test(ManagePricing::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['day_ticket_reservation_fee' => '0'])
+        ->call('save')
+        ->assertHasFormErrors(['day_ticket_reservation_fee']);
+});

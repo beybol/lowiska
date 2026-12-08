@@ -15,6 +15,19 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
+### Dodane
+- Sekcja „Sprzedaż dzienna” na ekranie „Sprzedaż i sezony”: operator ustawił, czy łowisko sprzedaje dniówki (dzień
+  na stanowisku) i wejściówki (dzień bez stanowiska), godziny dnia (np. 5:00–22:00, bez przechodzenia przez północ),
+  wyprzedzenie sprzedaży w godzinach i godzinę, do której można kupić na dzień bieżący. Godziny są wymagane przy
+  włączonej sprzedaży dziennej, a godzina graniczna nie może wypadać po końcu dnia. Same ustawienia nie zmieniają
+  jeszcze sprzedaży — dniówki i wejściówki wchodzą do oferty w kolejnych krokach.
+- Wyznaczanie stanowisk z dniówkami: przełącznik „Dniówki tylko na wybranych stanowiskach” z wyborem stanowisk na
+  „Sprzedaży i sezonach”, pole „Sprzedawaj tu dniówki” w formularzu stanowiska oraz działania zbiorcze „Sprzedawaj
+  dniówki” i „Nie sprzedawaj dniówek” na liście stanowisk, z nową kolumną „Dniówki”. Wyłączenie przełącznika nie kasuje
+  wyboru, a włączenie go bez żadnego stanowiska w sprzedaży kończyło się ostrzeżeniem po zapisie.
+- Na ekranie „Cennik” w sekcji „Opłata rezerwacyjna” pojawiła się osobna kwota opłaty rezerwacyjnej za dniówkę
+  (puste pole = bez opłaty); wejściówka opłaty rezerwacyjnej nie ma.
+
 ## [0.0.5] - 2026-12-08
 
 ### Dodane

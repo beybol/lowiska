@@ -192,6 +192,29 @@ wyjątkiem właśnie od horyzontu — pozwala kupić doby dalej, niż on sięga.
 horyzontu, samo okno niczego nie otworzy (doby i tak są kupowalne), a jedynie ograniczy sprzedaż
 swoim wymaganiem długości; system ostrzeże Cię o tym przy zapisie.
 
+**Sprzedaż dzienna.** Oprócz dób możesz sprzedawać pojedyncze **dni**, bez noclegu. Sekcja ma dwa przełączniki:
+
+- **Sprzedawaj dniówki** — dniówka to jeden dzień na wybranym stanowisku, w godzinach dnia łowiska;
+- **Sprzedawaj wejściówki** — wejściówka to jeden dzień **bez stanowiska**: nie gwarantuje miejsca i nie ma limitu
+  (wędkarz łowi na wolnym stanowisku).
+
+Dzień ma własne godziny — **dzień zaczyna się o** i **kończy się o**, na przykład 5:00–22:00. W odróżnieniu od doby dzień
+**nie przechodzi przez północ**: koniec musi wypadać po początku, tego samego dnia. Godziny są wymagane, gdy włączysz
+dniówki albo wejściówki; zmiana godzin dotyczy dni sprzedawanych od teraz. Dni sprzedają się w tych samych okresach
+sprzedaży co doby. Dwa pola ograniczają zakup — puste znaczy „bez ograniczenia":
+
+- **Sprzedawaj z wyprzedzeniem najwyżej tylu godzin** (od 1 do 8760) — dzień jest w sprzedaży, gdy zaczyna się
+  najpóźniej za tyle godzin od teraz. Przy 48 godzinach i dniu 5:00–22:00 o 9:00 kupisz jutro i pojutrze, ale o 4:00
+  rano pojutrze jeszcze nie.
+- **Zakup na dziś do** — po tej godzinie nic nie sprzedaje się na bieżący dzień. To jedna godzina dla dniówek
+  i wejściówek; nie może wypadać po końcu dnia.
+
+Jeśli dniówki mają być tylko na części stanowisk, włącz **Dniówki tylko na wybranych stanowiskach** i zaznacz
+stanowiska — to samo ustawisz na liście [Stanowisk](#9-stanowiska). Wyłączenie tego przełącznika niczego nie kasuje:
+zaznaczone stanowiska wracają po ponownym włączeniu. Jeśli go włączysz, a żadne stanowisko w sprzedaży nie jest
+zaznaczone, dniówki nie sprzedadzą się nigdzie — system ostrzeże Cię po zapisie. Opłatę rezerwacyjną za dniówkę
+ustawiasz na [Cenniku](#6-cennik).
+
 **Rezerwacje i pozwolenia.** Ostatnia sekcja strony ma trzy ustawienia:
 
 - **Ręcznie wpisane rezerwacje i pozwolenia wymagają potwierdzenia** (domyślnie wyłączone) i **okno
@@ -311,7 +334,8 @@ cennika, więc wydłużenie sezonu może otworzyć dziurę później.
 Pod listą reguł są dwa ustawienia całego łowiska:
 
 - **Opłata rezerwacyjna** — kwota **za dobę**, niezależna od liczby osób. Płaci ją każdy rezerwujący, także
-  posiadacz pozwolenia. Puste pole znaczy „bez opłaty".
+  posiadacz pozwolenia. Puste pole znaczy „bez opłaty". **Dniówka ma w tej sekcji własną kwotę** — pobieraną raz od
+  dniówki na stanowisku (puste pole = bez opłaty); wejściówka opłaty rezerwacyjnej nie ma.
 - **Cena dla posiadaczy pozwoleń** — co płaci za stanowisko (stawki i dopłaty) wędkarz z ważnym pozwoleniem
   długoterminowym obejmującym łowisko: **pełna** (płaci jak każdy), **zniesiona** (płaci tylko opłatę
   rezerwacyjną) albo **obniżona** o procent lub o kwotę za dobę.
@@ -462,6 +486,12 @@ Ten sam wymóg ustawisz wielu stanowiskom naraz działaniami **Wymagaj pozwoleni
 na liście stanowisk; kolumna listy pokazuje, które stanowiska go mają. ⚠️ Pozwolenia na nowy sezon to nowe rodzaje —
 po ich dodaniu dopisz je do wymogu na stanowiskach. Jeśli tę samą cechę chcesz ustawić wielu miejscom naraz, zaznacz je na liście i użyj
 działania **Ustaw cechę** — przed zapisem zobaczysz, ilu stanowisk dotyczy.
+
+**Dniówki na wybranych stanowiskach.** Gdy łowisko sprzedaje dniówki tylko na części stanowisk
+([Sprzedaż i sezony](#4-sprzedaż-i-sezony)), wyznaczasz je polem **Sprzedawaj tu dniówki** w formularzu stanowiska albo
+wielu naraz działaniami **Sprzedawaj dniówki** i **Nie sprzedawaj dniówek** na liście; kolumna „Dniówki" pokazuje,
+które stanowiska są wyznaczone. Wyznaczenie ma znaczenie tylko przy włączonym przełączniku „Dniówki tylko na wybranych
+stanowiskach" — przy wyłączonym zostaje zapamiętane.
 
 Sekcja z cechami pojawia się dopiero wtedy, gdy administrator dopisał do słownika choć jedną cechę
 (patrz [Cechy stanowisk](#19-cechy-stanowisk)).

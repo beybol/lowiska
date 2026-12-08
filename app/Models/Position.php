@@ -26,10 +26,14 @@ class Position extends Model
         'max_anglers',
         'max_people',
         'status',
+        // Wyznaczenie do sprzedaży dniówek (zadanie 082, R296) — ma znaczenie, gdy łowisko sprzedaje dniówki wyłącznie
+        // na wyznaczonych stanowiskach; wyłączenie tego przełącznika flagi nie czyści (R297).
+        'sells_day_tickets',
     ];
 
     protected $casts = [
         'status' => PositionStatus::class,
+        'sells_day_tickets' => 'boolean',
     ];
 
     /**
@@ -41,6 +45,7 @@ class Position extends Model
      */
     protected $attributes = [
         'status' => 'available',
+        'sells_day_tickets' => false,
     ];
 
     public function getActivitylogOptions(): LogOptions
