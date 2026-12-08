@@ -133,7 +133,7 @@ flowchart TD
 
 | Zdarzenie | Gdzie | Decyzja |
 |---|---|---|
-| Czy zakup online jest dostępny | `OnlineSale::availableIn()` | 073 R105, 074 R55, R127 |
+| Czy zakup online jest dostępny | `OnlineSale::availableIn()` (bez warunku publicznej dostępności — 074 R55 odwrócone 08.12.2026) | 073 R105, R127 |
 | Zamówienie z blokadą | `OrderPlacement::place()` → `ReservationBooking::hold()`, `PermitSale::reserve()`, `StayHold::place()` | ADR-036 A, 074 R111–R113 |
 | Blokada w zajętości | `reservation_slots` / `reservation_service_items` z `order_item_id`; odczyt przez `live()` | ADR-036, ADR-025 akt. |
 | Limit pozwoleń z blokadami | `PermitSalesCount` | 074 R125 |

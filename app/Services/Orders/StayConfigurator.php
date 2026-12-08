@@ -61,7 +61,14 @@ final class StayConfigurator
             ? $owned
             : PermitEntitlements::resolve($person, $position, $first, $state->nights, now: $now, purchasing: [$selected->permit], excludingOrdersOfUserId: $own);
 
-        $offer = new StayOffer($position, holding: $entitlement->offerHolding(), heldPermitIds: $entitlement->heldPermitIds);
+        // ⚠️ Prywatność (046): przy wyłączonej publicznej dostępności podgląd nie zna zajętości — zajęta doba nie może
+        // wrócić jako odmowa. Zajęty termin odrzuca dopiero zapis zamówienia, neutralnym komunikatem (R230).
+        $offer = new StayOffer(
+            $position,
+            includeOccupancy: $fishery->showsOccupancyInPortal(),
+            holding: $entitlement->offerHolding(),
+            heldPermitIds: $entitlement->heldPermitIds,
+        );
         $services = self::selectable($offer->services($first, $state->nights), $state->services);
 
         return new StayConfiguration(

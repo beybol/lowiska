@@ -174,6 +174,15 @@ class Fishery extends Model implements HasMedia
     }
 
     /**
+     * Czy portal pokazuje zajętość stanowisk — przełącznik „Pokazuj zajęte doby w portalu" (zadania 045/046). Jedyny
+     * dom tego warunku dla kalendarza i konfiguratora; ⚠️ NIE jest warunkiem sprzedaży online (`OnlineSale`).
+     */
+    public function showsOccupancyInPortal(): bool
+    {
+        return (bool) $this->public_availability_enabled;
+    }
+
+    /**
      * Domyślne lustro wartości z bazy, żeby świeżo utworzony model miał tryb
      * sprzedaży także PRZED odświeżeniem z bazy — `create()` nie czyta z powrotem
      * kolumn wypełnionych domyślną wartością po stronie MySQL-a.

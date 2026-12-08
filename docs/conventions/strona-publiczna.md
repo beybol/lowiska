@@ -240,8 +240,9 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   liczba przy grupie i cesze = stanowiska w sprzedaży w bieżącym wyborze.
   ⚠️ **„Wszystkie" to reset filtrów:** zawsze liczba WSZYSTKICH stanowisk w sprzedaży, czyści naraz
   grupę i cechy, aktywne tylko bez żadnego filtra; jest także przy łowisku z samymi cechami.
-- **Układ: kalendarz na CAŁĄ szerokość**, pod mapą i boxem (siatka CSS: na telefonie kolejność z HTML —
-  mapa → kalendarz → cena i telefon → opis). ⚠️ **Siatka bez stałej wysokości i bez własnego
+- **Układ: mapa z boxem obok, pod nimi opis „O łowisku" na CAŁĄ szerokość, pod opisem kalendarz na CAŁĄ szerokość**
+  (siatka CSS: na telefonie kolejność z HTML — mapa → kalendarz → cena i telefon → opis). Opis nie wraca pod box —
+  w wąskiej kolumnie zostawiał pustkę pod mapą. ⚠️ **Siatka bez stałej wysokości i bez własnego
   przewijania** — wysokość wynika z liczby stanowisk, a nagłówek dni przykleja się do okna. Kontener
   z `overflow` przyciągnąłby `sticky` do siebie i włączał przewijanie; w jednej kolumnie obok boxa
   siedem dób się nie mieściło.
@@ -361,7 +362,10 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   wpisuje do systemu KAŻDĄ rezerwację telefoniczną — inaczej wędkarz zobaczy wolny termin, który już sprzedano.
 - **Wyłączona = portal jak przed etapem 3**: siatka liczy się bez zajętości (`SaleCalendar::grid(..., includeOccupancy: false)`),
   zarezerwowana doba ma cenę jak wolna, nad siatką „Łowisko potwierdzi wolne terminy telefonicznie". ⚠️ Zajętość
-  nie może przeciekać do widoku przy wyłączonym ustawieniu — ani jako odmowa, ani jako inny stan komórki.
+  nie może przeciekać do widoku przy wyłączonym ustawieniu — ani jako odmowa, ani jako inny stan komórki. Dotyczy to
+  także konfiguratora rezerwacji (podgląd `StayConfigurator` liczy ofertę bez zajętości) — przełącznik NIE wyłącza
+  sprzedaży online ([`zakup-online.md`](zakup-online.md) §1), zajęty termin odrzuca dopiero zapis zamówienia.
+  Warunek ma jeden dom: `Fishery::showsOccupancyInPortal()`.
 - **Włączona**: zajętość w siatce to **pasek w modelu połówek, jak w kalendarzu panelu** (`rezerwacje.md` §2,
   kształt z `CalendarBarShape`): kolejne zajęte doby = jeden pasek „Zajęte" od połowy dnia przyjazdu do połowy dnia
   wyjazdu (`PortalCalendar::stayBars()`, komórka z zajętym rankiem — `morning_taken`, cena w prawym rogu).

@@ -363,7 +363,8 @@ test('with public availability off, a stay over a booked night shows no occupanc
         ->call('selectCell', $a->id, '2026-05-12')
         ->call('selectCell', $a->id, '2026-05-15')
         ->assertSet('nights', '3')
-        ->assertSeeHtml('data-selection-total')
+        // „Rezerwuj" nie zależy od pokazywania zajętości — zależy tylko od tego, czy łowisko może sprzedawać online.
+        ->assertSeeHtml(['data-selection-total', 'data-calendar-book'])
         ->assertDontSeeHtml(['data-occupied', 'data-selection-refusal'])
         ->assertDontSee('Tajemniczy');
 });

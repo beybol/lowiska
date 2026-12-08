@@ -245,7 +245,8 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 - **Które rodzaje wędkarz widzi i może kupić online, mówi wyłącznie `PermitOffer`** — zakładka „Pozwolenia” strony
   łowiska, strona zakupu i dobór do stanowiska czytają te same karty (`PermitOfferCard`). W ofercie: rodzaj aktywny,
   organizacji łowiska, obejmujący łowisko, **z ceną**, z sezonem trwającym albo przyszłym (przedsprzedaż); tylko tam,
-  gdzie działa zakup online (`OnlineSale::availableIn()`). Stany karty: do kupienia, „Masz to pozwolenie” (własne żywe
+  gdzie działa zakup online (`OnlineSale::availableIn()` — bez warunku publicznej dostępności,
+  [`zakup-online.md`](zakup-online.md) §1). Stany karty: do kupienia, „Masz to pozwolenie” (własne żywe
   pozwolenie tego rodzaju na nakładający się sezon — osoba wyłącznie z relacji POŁĄCZONEJ z kontem), „Wyprzedane”.
 - **„Ostatnie sztuki”** — `PermitSalesCount::isLastUnits()`: pozostało najwyżej `LAST_UNITS_THRESHOLD` (5) miejsc, licząc
   żywe pozwolenia i miejsca trzymane przez zakupy w toku (`remainingOf()`); bez liczby na ekranie. Drugiego literału

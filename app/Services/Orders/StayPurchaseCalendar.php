@@ -17,8 +17,9 @@ use Carbon\CarbonImmutable;
  * ⚠️ Niczego tu się nie liczy i nie rozstrzyga: wybieralność dób pochodzi z warstwy oferty (przez kalendarz portalu),
  * a o tym, czy pobyt wolno kupić i za ile, mówi `StayConfiguration`. Wiersz to wygoda zmiany terminu w miejscu.
  *
- * ⚠️ Prywatność (046): konfigurator działa tylko przy publicznej dostępności (`OnlineSale::availableIn()`), więc
- * wiersz pokazuje „Zajęte" — wyłącznie jako geometrię paska, bez danych rezerwacji (R289).
+ * ⚠️ Prywatność (046): wiersz idzie przez `PortalCalendar`, więc zajętość pokazuje wyłącznie przy publicznej
+ * dostępności (`showsOccupancy()`) i tylko jako geometrię paska, bez danych rezerwacji (R289). Konfigurator działa także
+ * przy wyłączonej (`OnlineSale::availableIn()` jej nie wymaga) — wtedy wiersz zajętości nie zdradza.
  */
 final class StayPurchaseCalendar
 {

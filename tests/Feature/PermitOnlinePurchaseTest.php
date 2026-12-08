@@ -151,10 +151,50 @@ test('a fishery without an offer or without online purchase has no permits tab',
         ->assertDontSee('data-pricing-permits', false);
 
     $permit = OrderFixtures::permit($fishery);
-    $fishery->update(['public_availability_enabled' => false]);
+    // Bez firmy (odbiorcy płatności) zakupu online nie ma.
+    $fishery->forceFill(['company_id' => null])->saveQuietly();
 
     $this->get(PortalRoutes::fisheryUrl($fishery, 'pl'))->assertOk()->assertDontSee('data-tab-link="pozwolenia"', false);
     $this->get(buyUrl077($fishery, $permit))->assertNotFound();
+});
+
+test('permits and stays are sold online without public availability — the switch only hides the booked nights', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    $permit = OrderFixtures::permit($fishery);
+    $angler = OrderFixtures::angler();
+    $fishery->update(['public_availability_enabled' => false]);
+
+    $this->get(PortalRoutes::fisheryUrl($fishery, 'pl'))->assertOk()->assertSee('data-tab-link="pozwolenia"', false);
+    $this->actingAs($angler)->get(buyUrl077($fishery, $permit))->assertOk()->assertSee('data-permit-form', false);
+
+    $order = OrderFixtures::place($angler, $fishery, null, [$permit]);
+    payDemo077($angler, $order);
+
+    $stay = OrderFixtures::attempt($angler, $fishery, OrderFixtures::stay($position));
+
+    // Przełącznik nie jest warunkiem sprzedaży — rezerwacja online też przechodzi (decyzja autora, odwraca 074 R55).
+    expect(PermitPurchase::query()->sole()->long_term_permit_id)->toBe($permit->id)
+        ->and($stay->problem)->toBeNull()
+        ->and($stay->succeeded)->toBeTrue();
+});
+
+test('an active permit for the next season is on sale, also to the holder of the current one', function () {
+    [$fishery] = OrderFixtures::shop();
+    $current = OrderFixtures::permit($fishery);
+    $next = OrderFixtures::permit($fishery, ['name' => 'Roczne 2027', 'valid_from' => '2027-01-01', 'valid_to' => '2027-12-31']);
+    $angler = OrderFixtures::angler();
+
+    payDemo077($angler, OrderFixtures::place($angler, $fishery, null, [$current]));
+
+    $states = collect(PermitOffer::for($fishery->fresh(), $angler))
+        ->mapWithKeys(fn (PermitOfferCard $card): array => [$card->permit->name => $card->state])
+        ->all();
+
+    expect($states)->toBe(['Roczne 2026' => PermitOfferCard::OWNED, 'Roczne 2027' => PermitOfferCard::AVAILABLE]);
+
+    payDemo077($angler, OrderFixtures::place($angler, $fishery, null, [$next]));
+
+    expect(PermitPurchase::query()->pluck('long_term_permit_id')->sort()->values()->all())->toBe([$current->id, $next->id]);
 });
 
 test('the card says sold out with holds counted, last units at five or fewer, and owned for the holder', function () {

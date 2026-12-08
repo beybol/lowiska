@@ -384,6 +384,26 @@ test('a fishery unpublished or without online sale between requests answers 404'
     $other->call('selectDay', '2026-05-16')->assertStatus(404);
 });
 
+test('with public availability off the configurator sells and does not reveal a booked night; with it on it refuses', function () {
+    [$fishery, $position] = OrderFixtures::shop();
+    ReservationFixtures::book($position, '2026-05-14', 1, ['angler' => new AnglerDetails('Zbigniew Tajemniczy', 'tajny@example.com')]);
+
+    // Przełącznik steruje tylko pokazywaniem zajętości — nie sprzedażą (odwraca 074 R55). Przy wyłączonym zajęta
+    // doba nie wraca jako odmowa ani pasek (046); odmówi dopiero zapis zamówienia, neutralnie (R230).
+    $fishery->update(['public_availability_enabled' => false]);
+
+    $this->get(purchaseUrl($fishery, $position))->assertOk()
+        ->assertSee(['data-stay-price', 'data-stay-next'], false)
+        ->assertDontSee(['data-stay-refusal', 'data-occupied'], false)
+        ->assertDontSee('Tajemniczy');
+
+    $fishery->update(['public_availability_enabled' => true]);
+
+    $this->get(purchaseUrl($fishery, $position))->assertOk()
+        ->assertSee('data-stay-refusal', false)
+        ->assertDontSee('Tajemniczy');
+});
+
 test('a position withdrawn while the configurator is open sends the angler back to the calendar', function () {
     [$fishery, $position] = OrderFixtures::shop();
     $component = purchaseComponent($fishery, $position);

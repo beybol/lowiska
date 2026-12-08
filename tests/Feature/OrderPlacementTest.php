@@ -318,7 +318,7 @@ test('the angler channel takes no operator exceptions — a blocked term is refu
         ->and(ReservationSlot::query()->count())->toBe(0);
 });
 
-test('online purchase needs working payments, a published fishery, public availability and a company', function (array $state, ?string $environment) {
+test('online purchase needs working payments, a published fishery and a company', function (array $state, ?string $environment) {
     [$fishery, $position] = OrderFixtures::shop();
 
     // Produkcja bez konfiguracji płatności = płatności wyłączone (075 R65).
@@ -335,7 +335,6 @@ test('online purchase needs working payments, a published fishery, public availa
 })->with([
     'payments off' => [[], 'production'],
     'not published' => [['published_at' => null], null],
-    'no public availability' => [['public_availability_enabled' => false], null],
     'no company' => [['company_id' => null], null],
 ]);
 

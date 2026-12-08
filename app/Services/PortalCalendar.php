@@ -131,7 +131,7 @@ final class PortalCalendar
      */
     public function showsOccupancy(): bool
     {
-        return (bool) $this->fishery->public_availability_enabled;
+        return $this->fishery->showsOccupancyInPortal();
     }
 
     /** Wyciąg zasad nad siatką — ta sama instancja co w Cenniku, gdy podała ją strona łowiska. */

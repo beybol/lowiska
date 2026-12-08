@@ -61,8 +61,9 @@
 
             {{-- ============ Mapa i terminy (domyślna) ============ --}}
             {{-- ⚠️ Kolejność w HTML = kolejność na telefonie (mapa → kalendarz → cena i telefon → opis);
-                 na desktopie siatka CSS stawia box obok mapy, a kalendarz POD nimi, na całą szerokość —
-                 w jednej kolumnie siedem dób się nie mieściło i włączało się przewijanie w poziomie. --}}
+                 na desktopie siatka CSS stawia box obok mapy, POD nimi opis na całą szerokość, a pod opisem
+                 kalendarz, też na całą szerokość — w jednej kolumnie siedem dób się nie mieściło (przewijanie
+                 w poziomie), a opis w wąskiej kolumnie pod boxem zostawiał pustkę pod mapą. --}}
             <section id="{{ $mapTab }}" data-tab-panel="{{ $mapTab }}" role="tabpanel" class="grid gap-7 py-5 lg:grid-cols-[minmax(0,1fr)_260px]">
                 <div class="lg:col-start-1 lg:row-start-1">
                     @if ($map !== null)
@@ -81,21 +82,24 @@
 
                 {{-- Kalendarz — płaska siatka stanowisk z warstwy oferty (033, ADR-015); komponent Livewire (080, ADR-038).
                      Dostaje wczytane łowisko i wyciąg zasad strony — ta sama instancja co w Cenniku. --}}
-                <div class="min-w-0 lg:col-span-2 lg:row-start-2">
+                <div class="min-w-0 lg:col-span-2 lg:row-start-3">
                     <livewire:portal.fishery-calendar :fishery="$fishery" :rules="$page->rules()" />
                 </div>
 
                 <aside class="lg:col-start-2 lg:row-start-1">
                     @include('portal.partials.fishery-box')
+                </aside>
 
+                {{-- Opis — pod mapą i boxem, na całą szerokość (na telefonie ostatni, po boxie). --}}
+                <div class="min-w-0 lg:col-span-2 lg:row-start-2" data-fishery-about>
                     @if ($description !== null)
-                        <h2 class="mt-6 font-display text-[19px] font-semibold">{{ __('About the fishery') }}</h2>
+                        <h2 class="font-display text-[19px] font-semibold">{{ __('About the fishery') }}</h2>
                         <div class="prose-portal mt-2 text-[14px] leading-relaxed text-ink2">{{ $description }}</div>
                     @endif
                     {{-- Przycisk, nie kotwica: przełącza zakładkę bez skoku strony. Bez JS obie treści są
                          widoczne, więc przycisk pojawia się dopiero ze skryptem (`hidden` zdejmuje `portal.js`). --}}
                     <button type="button" data-tab-open="{{ $detailsTab }}" hidden class="mt-3 inline-block cursor-pointer text-left text-[13px] font-semibold text-b700 hover:underline">{{ __('Access, positions, amenities — Details →') }}</button>
-                </aside>
+                </div>
             </section>
 
             {{-- ============ Szczegóły ============ --}}

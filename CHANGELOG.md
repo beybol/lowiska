@@ -37,6 +37,14 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Składniki ceny pobytu nazywały się tak samo w kalendarzu, na stronie rezerwacji, w podsumowaniu i w „Moich
   rezerwacjach”: „Łowiący”, „Osoba towarzysząca”, nazwa dopłaty, „Opłata rezerwacyjna”, zniżka posiadacza pozwolenia
   i „Obniżka przedsprzedażowa”.
+- Strona łowiska: opis „O łowisku” stał pod mapą i boksem z ceną, na całą szerokość, przed kalendarzem — zamiast
+  w wąskiej kolumnie pod boksem.
+
+### Poprawione
+- Przełącznik „Pokazuj zajęte doby w portalu” sterował już wyłącznie pokazywaniem zajętości: zakładka „Pozwolenia”,
+  zakup pozwoleń (na sezon bieżący i przyszły) oraz przycisk „Rezerwuj” w kalendarzu i strona rezerwacji działały
+  także przy wyłączonym przełączniku. Przy wyłączonym strona rezerwacji nie zdradzała zajętych dób — zajęty termin
+  odrzucało dopiero złożenie zamówienia.
 
 ### Usunięte
 - Podpowiedź z ceną po najechaniu na dzień w kalendarzu portalu — rozbicie ceny było widoczne po zaznaczeniu pobytu.
