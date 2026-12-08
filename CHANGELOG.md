@@ -15,6 +15,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
+## [0.0.5] - 2026-12-08
+
 ### Dodane
 - Zaznaczanie pobytu w kalendarzu na stronie łowiska: wędkarz klikał dzień przyjazdu, potem dzień wyjazdu — także
   w kolejnym tygodniu — i przy zaznaczeniu widział przyjazd i wyjazd z godzinami doby łowiska, cenę całego pobytu
