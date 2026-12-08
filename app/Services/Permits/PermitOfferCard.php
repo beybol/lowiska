@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Services\Permits;
+
+use App\Models\LongTermPermit;
+use App\Services\AmountFormatter;
+
+/**
+ * Jedna karta oferty pozwoleń w portalu (zadanie 077, makieta 073 §3) — rodzaj pozwolenia ze stanem dla
+ * oglądającego: do kupienia, „Masz to pozwolenie" albo „Wyprzedane". Układa je `PermitOffer`; widok niczego nie liczy.
+ */
+final readonly class PermitOfferCard
+{
+    public const AVAILABLE = 'available';
+
+    /** Zalogowany wędkarz ma już żywe pozwolenie tego rodzaju — jedno na osobę (062). */
+    public const OWNED = 'owned';
+
+    /** Limit sprzedaży wyczerpany — razem z miejscami trzymanymi przez zakupy w toku (R134). */
+    public const SOLD_OUT = 'sold_out';
+
+    /**
+     * @param  list<string>  $fisheries  nazwy łowisk zakresu (jednojęzyczne, D8)
+     */
+    public function __construct(
+        public LongTermPermit $permit,
+        public string $state,
+        public bool $lastUnits,
+        public int $priceCents,
+        public ?string $currency,
+        public array $fisheries,
+    ) {}
+
+    public function canBuy(): bool
+    {
+        return $this->state === self::AVAILABLE;
+    }
+
+    public function priceLabel(): string
+    {
+        return AmountFormatter::forVisitor($this->priceCents, $this->currency);
+    }
+
+    public function seasonLabel(): string
+    {
+        return $this->permit->valid_from->format('d.m.Y').' – '.$this->permit->valid_to->format('d.m.Y');
+    }
+}

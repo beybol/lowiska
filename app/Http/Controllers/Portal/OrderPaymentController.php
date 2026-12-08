@@ -9,8 +9,8 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
 use App\Services\Orders\AnglerOrders;
+use App\Services\Orders\OrderCheckout;
 use App\Services\Payments\FakePaymentDriver;
-use App\Services\Payments\PaymentCheckout;
 use App\Services\Payments\PaymentDrivers;
 use App\Services\Payments\PaymentNotifications;
 use App\Services\PortalRoutes;
@@ -27,29 +27,35 @@ use Illuminate\View\View;
  * ⚠️ **GET niczego nie zmienia** — także powrót klienta z płatności (`status()`): pokazuje stan zapisany przez
  * obsługę powiadomienia. Zamówienie opłaca wyłącznie `PaymentNotifications::handle()`.
  *
- * ⚠️ `start()` jest wejściem do płatności dla podsumowania zakupu (zadanie 077). Akceptację dokumentów i dane
- * wymagane przez łowisko sprawdza podsumowanie PRZED wywołaniem `PaymentCheckout::begin()` — do czasu zadania 077
- * akcja rozpoczyna płatność bez tych warunków (portal nie tworzy jeszcze zamówień).
+ * ⚠️ `start()` jest wejściem do płatności dla podsumowania zakupu (zadanie 077). Płatność zaczyna WYŁĄCZNIE
+ * `OrderCheckout::pay()`: telefon, dane wymagane przez łowisko i akceptację dokumentów sprawdza serwer — bezpośredni
+ * POST bez nich wraca na podsumowanie z komunikatami i niczego nie zaczyna (R202). Nie wołaj stąd
+ * `PaymentCheckout::begin()`.
  */
 class OrderPaymentController extends Controller
 {
     public function __construct(
         private readonly AnglerOrders $orders,
-        private readonly PaymentCheckout $checkout,
+        private readonly OrderCheckout $checkout,
         private readonly PaymentNotifications $notifications,
     ) {}
 
     /** „Przejdź do płatności" — POST z CSRF; przekierowuje pod adres podany przez sterownik płatności. */
     public function start(Request $request, string $order): RedirectResponse
     {
-        $found = $this->orders->find($this->user($request), $order);
-        $outcome = $this->checkout->begin($found);
+        $user = $this->user($request);
+        $found = $this->orders->find($user, $order);
+        $outcome = $this->checkout->pay($found, $user, (array) $request->input('consents', []), $request->ip());
 
-        if (! $outcome->succeeded || $outcome->redirectUrl === null) {
-            return $this->toStatus($found)->with('order_notice', $outcome->message());
+        if ($outcome->blocked()) {
+            return redirect()->to(PortalRoutes::orderUrl('summary', $found->routeNumber()))->withErrors($outcome->errors);
         }
 
-        return redirect()->away($outcome->redirectUrl);
+        if ($outcome->payment === null || ! $outcome->payment->succeeded || $outcome->payment->redirectUrl === null) {
+            return $this->toStatus($found)->with('order_notice', $outcome->payment?->message());
+        }
+
+        return redirect()->away($outcome->payment->redirectUrl);
     }
 
     /** Strona stanu zamówienia i adres powrotu z płatności — tylko odczyt (R163; treść uzupełnia zadanie 078). */

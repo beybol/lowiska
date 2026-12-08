@@ -56,6 +56,8 @@ final class PortalRoutes
         'map' => ['pl' => 'mapa-i-terminy', 'en' => 'map-and-dates'],
         'details' => ['pl' => 'szczegoly', 'en' => 'details'],
         'pricing' => ['pl' => 'cennik', 'en' => 'pricing'],
+        // Oferta pozwoleń do kupienia online (zadanie 077, 073 R35) — zakładka istnieje tylko przy niepustej ofercie.
+        'permits' => ['pl' => 'pozwolenia', 'en' => 'permits'],
         'documents' => ['pl' => 'dokumenty', 'en' => 'documents'],
     ];
 
@@ -131,6 +133,17 @@ final class PortalRoutes
     public static function switchUrls(?Route $route, array $query): array
     {
         $alternates = self::alternates($route);
+
+        if ($route !== null && self::isPermitPurchase($route)) {
+            $state = self::permitPurchaseStateFrom($query, (string) ($route->defaults['locale'] ?? self::DEFAULT_LOCALE));
+
+            foreach ($alternates as $locale => $url) {
+                $translated = self::permitPurchaseQueryFor($state['permit'], $state['guardian'], $locale);
+                $alternates[$locale] = $translated === [] ? $url : $url.'?'.http_build_query($translated);
+            }
+
+            return $alternates;
+        }
 
         if ($route?->getName() !== 'portal.fishery') {
             return $alternates;
@@ -300,9 +313,90 @@ final class PortalRoutes
      */
     public const ORDER_PAGES = [
         'status' => ['pl' => 'zamowienie/{order}', 'en' => 'order/{order}'],
+        // Wspólne podsumowanie zamówienia (zadanie 077): GET — ekran; `details` (POST) — uzupełnienie telefonu i danych
+        // wymaganych przez łowisko; `abandon` (POST) — „Zmień wybór".
+        'summary' => ['pl' => 'zamowienie/{order}/podsumowanie', 'en' => 'order/{order}/summary'],
+        'details' => ['pl' => 'zamowienie/{order}/dane', 'en' => 'order/{order}/details'],
+        'abandon' => ['pl' => 'zamowienie/{order}/zmien-wybor', 'en' => 'order/{order}/change'],
         'payment' => ['pl' => 'zamowienie/{order}/platnosc', 'en' => 'order/{order}/payment'],
         'demo-payment' => ['pl' => 'zamowienie/{order}/platnosc-demo', 'en' => 'order/{order}/demo-payment'],
     ];
+
+    /**
+     * Zakup samego pozwolenia (zadanie 077, makieta 073 §3): strona wyboru przed zamówieniem — GET bez logowania, stan
+     * w adresie (ADR-022, 073 R36); POST pod tym samym adresem tworzy zamówienie (073 R101); `…/zaloguj` prowadzi gościa
+     * do logowania z powrotem na TEN adres. Parametr `{fishery}` to slug łowiska. Trzy segmenty mają kształt strony
+     * łowiska — trasy rejestrowane są PRZED nią.
+     *
+     * @var array<string, string>
+     */
+    public const PERMIT_PURCHASE_PAGE = ['pl' => 'zakup-pozwolenia/{fishery}', 'en' => 'buy-permit/{fishery}'];
+
+    /** Segment wejścia do logowania i rejestracji ze strony zakupu pozwolenia. */
+    public const PERMIT_PURCHASE_SIGN_IN = ['pl' => 'zaloguj', 'en' => 'sign-in'];
+
+    /**
+     * Parametry adresu strony zakupu pozwolenia → nazwa w każdym języku: kupowany rodzaj i — przy pozwoleniu dla
+     * dziecka — własne pozwolenie opiekuna dokładane do tego samego zamówienia (073 R42).
+     *
+     * @var array<string, array{pl: string, en: string}>
+     */
+    public const PERMIT_PURCHASE_PARAMS = [
+        'permit' => ['pl' => 'pozwolenie', 'en' => 'permit'],
+        'guardian' => ['pl' => 'opiekun', 'en' => 'guardian'],
+    ];
+
+    public static function permitPurchaseRouteName(string $locale): string
+    {
+        return "portal.permit-purchase.{$locale}";
+    }
+
+    public static function permitPurchaseUrl(Fishery $fishery, int $permitId, ?int $guardianId = null, ?string $locale = null): string
+    {
+        $locale ??= app()->getLocale();
+
+        return route(self::permitPurchaseRouteName($locale), [
+            'fishery' => $fishery->slug,
+            ...self::permitPurchaseQueryFor($permitId, $guardianId, $locale),
+        ]);
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public static function permitPurchaseQueryFor(?int $permitId, ?int $guardianId, string $locale): array
+    {
+        return array_filter([
+            self::PERMIT_PURCHASE_PARAMS['permit'][$locale] => $permitId,
+            self::PERMIT_PURCHASE_PARAMS['guardian'][$locale] => $guardianId,
+        ], fn (?int $id): bool => $id !== null);
+    }
+
+    /**
+     * Stan strony zakupu pozwolenia z zapytania w danym języku — wyłącznie dodatnie liczby całkowite; reszta to `null`.
+     *
+     * @param  array<array-key, mixed>  $query
+     * @return array{permit: int|null, guardian: int|null}
+     */
+    public static function permitPurchaseStateFrom(array $query, string $locale): array
+    {
+        $state = ['permit' => null, 'guardian' => null];
+
+        foreach (self::PERMIT_PURCHASE_PARAMS as $key => $names) {
+            $value = $query[$names[$locale]] ?? null;
+
+            if (is_scalar($value) && preg_match('/^[1-9][0-9]{0,9}$/', (string) $value) === 1) {
+                $state[$key] = (int) $value;
+            }
+        }
+
+        return $state;
+    }
+
+    private static function isPermitPurchase(Route $route): bool
+    {
+        return $route->getName() === self::permitPurchaseRouteName((string) ($route->defaults['locale'] ?? ''));
+    }
 
     /** Kształt numeru zamówienia w adresie; alfabet zawęża `OrderNumber::fromRoute()`. */
     public const ORDER_NUMBER_PATTERN = '[0-9]{4}-[A-Z0-9]{6}';
@@ -448,7 +542,11 @@ final class PortalRoutes
         }
 
         // Strony zamówienia (075): stan i atrapa płatności — ten sam numer zamówienia w drugim języku.
-        foreach (['status', 'demo-payment'] as $orderPage) {
+        if (self::isPermitPurchase($route)) {
+            return route(self::permitPurchaseRouteName($locale), ['fishery' => $route->parameter('fishery')]);
+        }
+
+        foreach (['status', 'summary', 'demo-payment'] as $orderPage) {
             if ($name === self::orderRouteName($orderPage, (string) ($route->defaults['locale'] ?? ''))) {
                 return self::orderUrl($orderPage, (string) $route->parameter('order'), $locale);
             }

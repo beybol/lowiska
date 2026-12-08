@@ -386,6 +386,26 @@ final class AnglerLinking
     }
 
     /**
+     * Połączenie relacji z kontem przy REALIZACJI opłaconego zakupu online (zadanie 077, R137, R138) — woła wyłącznie
+     * `Orders\Fulfilment\PurchaseRelation`, wewnątrz transakcji realizacji. Ten sam rdzeń co `link()`: `linked`, osoba
+     * w organizacji (`joinAccount()`), dane dodatkowe wymagane przez łowisko (072, R97), dziennik.
+     *
+     * Różnice wobec połączenia z maila i z konta: obowiązuje telefon z profilu (bez nadpisania dla łowiska), dokumenty
+     * łowiska wędkarz zaakceptował już na podsumowaniu zakupu (`ConsentContext::Purchase`), a oczekujące rezerwacje
+     * i pozwolenia wpisane przez łowisko NIE potwierdzają się same — wędkarz widzi je w koncie i potwierdza przyciskiem.
+     * Relację wskazuje realizacja (nie klient): własna relacja konta w tym łowisku albo relacja bez konta — pod blokadą
+     * wiersza sprawdza się tylko, czy w międzyczasie nie połączyło jej inne konto.
+     */
+    public function linkFromPurchase(FisheryAngler $angler, User $user): ?FisheryAngler
+    {
+        return $this->attach(
+            $angler,
+            new AnglerLinkAttempt($user, [], 'profile', null, 'linked_from_purchase', null),
+            fn (FisheryAngler $locked): bool => $locked->user_id === null || (int) $locked->user_id === (int) $user->getKey(),
+        );
+    }
+
+    /**
      * Wspólny rdzeń połączenia relacji z kontem — pod blokadą wiersza relacji `$allowed` sprawdza wejście (token albo
      * propozycja z konta), potem zapis: telefon, `linked`, osoba w organizacji, zgody łowiska, dziennik, a po
      * transakcji potwierdzenie oczekujących rezerwacji i pozwoleń.
@@ -444,7 +464,9 @@ final class AnglerLinking
             return null;
         }
 
-        $this->confirmPending($linked, $attempt->confirmationSource);
+        if ($attempt->confirmationSource !== null) {
+            $this->confirmPending($linked, $attempt->confirmationSource);
+        }
 
         return $linked;
     }

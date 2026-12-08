@@ -3,6 +3,8 @@
 namespace App\Services\Permits;
 
 use App\Models\PermitPurchase;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,6 +20,24 @@ use Illuminate\Support\Collection;
  */
 final class PermitGuardians
 {
+    /**
+     * WŁASNE żywe pozwolenia osoby, które uzasadniają pozwolenie dla dziecka sprzedawane w łowisku na podany sezon:
+     * nie „dla dziecka", zamrożony zakres obejmuje łowisko sprzedaży, sezony się nakładają. JEDYNY zapis tej reguły —
+     * czyta go sprzedaż (`PermitSale::assertGuardian()`, z blokadą wierszy) i oferta w portalu (`PermitOffer`).
+     *
+     * @return Builder<PermitPurchase>
+     */
+    public static function justifying(int $person, int $fisheryId, CarbonInterface|string $from, CarbonInterface|string $to): Builder
+    {
+        return PermitPurchase::query()
+            ->live()
+            ->ofPerson($person)
+            ->where('is_for_child', false)
+            ->overlapping($from, $to)
+            ->coveringFishery($fisheryId)
+            ->orderBy('id');
+    }
+
     /**
      * @return Collection<int, PermitPurchase>
      */

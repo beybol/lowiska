@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Enums\PlatformAudience;
 use App\Http\Controllers\Controller;
 use App\Models\Fishery;
+use App\Services\Permits\PermitOffer;
 use App\Services\PlatformDocuments;
 use App\Services\PortalCalendar;
 use App\Services\PortalFisheries;
@@ -132,6 +133,8 @@ class PortalController extends Controller
                 'fishery' => $loaded,
                 'page' => $page,
                 'calendar' => $calendar,
+                // Oferta pozwoleń (zadanie 077) — pusta tam, gdzie nie działa zakup online: zakładki wtedy nie ma.
+                'permitOffer' => PermitOffer::for($loaded, $request->user()),
             ])
             ->header('Vary', 'X-Portal-Fragment');
     }

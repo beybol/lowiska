@@ -9,7 +9,9 @@ use App\Http\Controllers\Portal\AccountProfileController;
 use App\Http\Controllers\Portal\AccountReservationController;
 use App\Http\Controllers\Portal\FisheryRegistrationController;
 use App\Http\Controllers\Portal\OrderPaymentController;
+use App\Http\Controllers\Portal\OrderSummaryController;
 use App\Http\Controllers\Portal\PermitLinkController;
+use App\Http\Controllers\Portal\PermitPurchaseController;
 use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\Portal\ReservationLinkController;
 use App\Http\Controllers\Portal\SeoController;
@@ -215,7 +217,26 @@ Route::middleware(SetPortalLocale::class)->group(function () {
                     ->defaults('locale', $locale);
             });
 
-        Route::middleware(['auth', 'two_factor', 'throttle:30,1'])
+        // Wspólne podsumowanie zamówienia (zadanie 077) — zakup wymaga potwierdzonego adresu e-mail (073 R101).
+        Route::get($paths['summary'], [OrderSummaryController::class, 'show'])
+            ->middleware(['auth', 'two_factor', 'verified', PortalRoutes::NO_STORE])
+            ->where(['order' => PortalRoutes::ORDER_NUMBER_PATTERN])
+            ->name(PortalRoutes::orderRouteName('summary', $locale))
+            ->defaults('locale', $locale);
+
+        Route::middleware(['auth', 'two_factor', 'verified', 'throttle:30,1'])
+            ->where(['order' => PortalRoutes::ORDER_NUMBER_PATTERN])
+            ->group(function () use ($locale, $paths): void {
+                Route::post($paths['details'], [OrderSummaryController::class, 'details'])
+                    ->name(PortalRoutes::orderRouteName('details', $locale))
+                    ->defaults('locale', $locale);
+                Route::post($paths['abandon'], [OrderSummaryController::class, 'abandon'])
+                    ->name(PortalRoutes::orderRouteName('abandon', $locale))
+                    ->defaults('locale', $locale);
+            });
+
+        // Płatność zaczyna wyłącznie konto z potwierdzonym adresem (073 R101) — tak samo jak tworzenie zamówienia.
+        Route::middleware(['auth', 'two_factor', 'verified', 'throttle:30,1'])
             ->where(['order' => PortalRoutes::ORDER_NUMBER_PATTERN])
             ->group(function () use ($locale, $paths): void {
                 Route::post($paths['payment'], [OrderPaymentController::class, 'start'])
@@ -225,6 +246,29 @@ Route::middleware(SetPortalLocale::class)->group(function () {
                     ->name(PortalRoutes::orderRouteName('demo-payment', $locale).'.pay')
                     ->defaults('locale', $locale);
             });
+    }
+
+    // Zakup samego pozwolenia (zadanie 077) — PRZED regionem i stroną łowiska (ten sam kształt adresu). Strona wyboru
+    // jest publiczna i niczego nie zapisuje (stan w adresie, ADR-022); zamówienie tworzy wyłącznie POST zalogowanego
+    // konta z potwierdzonym adresem. `…/zaloguj` zapisuje adres powrotu i odsyła do logowania albo rejestracji.
+    foreach (PortalRoutes::PERMIT_PURCHASE_PAGE as $locale => $slug) {
+        $name = PortalRoutes::permitPurchaseRouteName($locale);
+
+        Route::get("{$locale}/{$slug}", [PermitPurchaseController::class, 'show'])
+            ->where('fishery', '[a-z0-9-]+')
+            ->middleware(['two_factor', PortalRoutes::NO_STORE])
+            ->name($name)
+            ->defaults('locale', $locale);
+        Route::post("{$locale}/{$slug}", [PermitPurchaseController::class, 'store'])
+            ->where('fishery', '[a-z0-9-]+')
+            ->middleware(['auth', 'two_factor', 'verified', 'throttle:30,1'])
+            ->name($name.'.store')
+            ->defaults('locale', $locale);
+        Route::get("{$locale}/{$slug}/".PortalRoutes::PERMIT_PURCHASE_SIGN_IN[$locale], [PermitPurchaseController::class, 'signIn'])
+            ->where('fishery', '[a-z0-9-]+')
+            ->middleware(['two_factor', 'throttle:30,1'])
+            ->name($name.'.sign-in')
+            ->defaults('locale', $locale);
     }
 
     Route::prefix('{locale}')

@@ -119,6 +119,53 @@ Rozstrzygnięcia z `/review-task` (08.12.2026):
   realizacji, bez drugiej relacji; obowiązuje telefon z profilu; `OrganizationAnglers::joinAccount()` jak w `link()`.
 - **R139 — zakup wymaga** `auth`, `verified`, `two_factor` i telefonu (R44).
 - **R140 — linijka w „Cenniku”** z odsyłaczem do zakładki „Pozwolenia”.
+- **R209 — zakładka „Pozwolenia” i linia w „Cenniku” tylko z ofertą (decyzja implementacyjna — do potwierdzenia):**
+  pokazują się wyłącznie tam, gdzie działa zakup online (`OnlineSale::availableIn()`) i łowisko ma co najmniej jeden
+  rodzaj w ofercie (aktywny, **z ceną**, sezon trwa albo przed nami). Rodzaj bez ceny sprzedaje tylko operator (074 R195),
+  więc w portalu go nie ma. Bez oferty strona łowiska wygląda jak dotąd — na produkcji bez zmian.
+- **R210 — adresy ścieżki (decyzja implementacyjna — do potwierdzenia):** strona zakupu
+  `/pl/zakup-pozwolenia/{slug}?pozwolenie=ID[&opiekun=ID]` (`/en/buy-permit/{slug}?permit=…&guardian=…`), wejście do
+  logowania `…/zaloguj` (`…/sign-in`, `?register=1` — rejestracja); podsumowanie `/pl/zamowienie/{numer}/podsumowanie`,
+  uzupełnienie danych `…/dane` (POST), „Zmień wybór” `…/zmien-wybor` (POST). Stan wyboru w adresie (ADR-022); `opiekun`
+  to RODZAJ pozwolenia dokładany dla opiekuna do tego samego zamówienia.
+- **R211 — imię i nazwisko dziecka w formularzu, nie w adresie (decyzja implementacyjna — do potwierdzenia):** dane
+  osobowe nie trafiają do adresu ani do adresu powrotu po logowaniu. Gość widzi wybór i przyciski „Zaloguj się”/„Załóż
+  konto” zamiast formularza; konto bez potwierdzonego adresu — prośbę o potwierdzenie.
+- **R212 — uzupełnianie braków osobnym zapisem (decyzja implementacyjna — do potwierdzenia):** telefon, numer karty
+  i zdjęcie zapisuje osobny formularz na podsumowaniu (od razu w koncie wędkarza); „Przejdź do płatności” niesie
+  wyłącznie akceptacje dokumentów, a serwer sprawdza komplet (R202) — braki wracają na podsumowanie z komunikatem.
+- **R213 — dokumenty Fisherya na podsumowaniu tą samą regułą co dokumenty łowiska (decyzja implementacyjna — do
+  potwierdzenia):** wymagany dokument platformy dla wędkarzy wraca, gdy konto nie zaakceptowało jego bieżącej wersji
+  (np. konto założone przed publikacją regulaminu albo po zmianie wersji). Wersje trafiają do `orders.documents`:
+  dokumenty łowiska pod rodzajem, platformy pod `platform_<rodzaj>`. Opcjonalnej zgody marketingowej łowiska
+  (makieta 073 §5) na podsumowaniu **nie ma** — poza zakresem wersji demonstracyjnej.
+- **R214 — licznik blokady bez skryptu (decyzja implementacyjna — do potwierdzenia):** podsumowanie pokazuje godzinę
+  końca blokady w strefie łowiska i samo odświeża się po terminie (`meta refresh`); zamówienie, które nie czeka już na
+  „Przejdź do płatności” (po terminie, porzucone, w trakcie płatności, opłacone), podsumowania nie ma — przekierowanie na
+  stronę stanu („Sprawdź termin ponownie”). Strona stanu zamówienia oczekującego dostała link „Wróć do podsumowania”.
+- **R215 — połączenie przy realizacji nie potwierdza samo wpisów operatora (decyzja implementacyjna — do
+  potwierdzenia):** relacja połączona przez zakup (R137, R138) idzie wspólnym rdzeniem `AnglerLinking`, ale oczekujące
+  rezerwacje i pozwolenia wpisane wcześniej przez łowisko zostają oczekujące — wędkarz widzi je w koncie i potwierdza
+  sam. Nowa relacja zapisuje w `given_*` imię i nazwisko, adres i telefon konta z chwili zakupu (adres pomijany, gdy
+  w łowisku ma go już inna relacja). Relację niepołączoną na adres konta przejmuje wyłącznie konto z potwierdzonym
+  adresem i tylko przy adresie równym dokładnie.
+- **R216 — wymagania danych dotyczą kupującego także przy samym pozwoleniu dla dziecka (decyzja implementacyjna — do
+  potwierdzenia):** łowisko poznaje opiekuna, więc telefon i dane wymagane obowiązują jak przy każdym zakupie; samo
+  pozwolenie dla dziecka nie dostaje kopii numeru karty ani zdjęcia (R135).
+- **R217 — pozwolenie z zakupu online: `created_by` = konto kupującego, bez tokenu zarządzania (decyzja
+  implementacyjna — do potwierdzenia)** — spójnie z 076 R144; wędkarz ma je w „Moich pozwoleniach”.
+- **R218 — `POST` płatności i strony atrapy wymaga potwierdzonego adresu (decyzja implementacyjna — do
+  potwierdzenia):** trasy `portal.order.payment.*` i `portal.order.demo-payment.*.pay` dostały `verified` (R139) — konto
+  bez potwierdzonego adresu nie rozpocznie płatności także za zamówienie złożone inną drogą.
+- **R219 — reguły między pozycjami jednego zamówienia (R194) — zakres (decyzja implementacyjna — do potwierdzenia):**
+  `PermitSale::reserve()` dostaje pozycje już przyjęte do tego samego zamówienia (`SameOrderPermits`): opiekun kupowany
+  w zamówieniu uzasadnia pozwolenie dziecka, a ten sam rodzaj drugi raz dla tej samej osoby (albo tego samego dziecka)
+  jest odmową. Blokady wierszy rodzajów nadal rosnąco po id; reguły sprawdzane w kolejności „własne przed dziećmi”.
+  **Znane ograniczenie:** konto bez połączonej relacji jest przy zamówieniu osobą nieznaną (osoby nie rozpoznaje się po
+  adresie e-mail), więc jeśli łowisko wpisało tej osobie pozwolenie na rekord niepołączony, zakup online tego samego
+  rodzaju przejdzie, a po połączeniu rekordu (R138) osoba będzie miała dwa pozwolenia jednego rodzaju.
+- **R220 — „Zmień wybór” wraca na stronę łowiska (decyzja implementacyjna — do potwierdzenia):** zamówienie z samymi
+  pozwoleniami — na zakładkę „Pozwolenia”; z rezerwacją — na stronę łowiska (konfigurator z zachowanym stanem dołoży 076).
 
 ## Powiązane ADR-y
 

@@ -4,13 +4,15 @@ Obowiązuje przy zmianach w `app/Models/Order.php`, `app/Models/OrderItem.php`, 
 `app/Services/Booking/StayHold.php`, `app/Services/Booking/BookingOccupancy.php`, `app/Services/Permits/PermitSalesCount.php`,
 `app/Models/Concerns/OccupiesForReservationOrOrder.php`, `app/Filament/Resources/OrderResource*`, `config/orders.php`,
 płatności (`app/Models/Payment.php`, `app/Models/PaymentEvent.php`, `app/Services/Payments/**`,
-`OrderPaymentController`, `config/payments.php`, `resources/views/portal/order/**`)
+`OrderPaymentController`, `config/payments.php`, `resources/views/portal/order/**`), podsumowanie i zakup pozwolenia
+w portalu (`OrderCheckout`, `OrderSummary`, `OrderSummaryController`, `PermitPurchaseController`,
+`Orders/Fulfilment/**`)
 oraz w każdym miejscu, które czyta zajętość stanowiska, stan usług albo limit sprzedaży pozwoleń.
 
 Zajętość i jedyna ścieżka zapisu rezerwacji — [`dostepnosc.md`](dostepnosc.md) §6. Sprzedaż pozwoleń —
 [`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §2. Opis procesu — [`docs/processes/07-zakup-online.md`](../processes/07-zakup-online.md).
 
-Zadania źródłowe: 073 (makieta ścieżki zakupu), 074, 075 (płatność). Decyzje:
+Zadania źródłowe: 073 (makieta ścieżki zakupu), 074, 075 (płatność), 077 (podsumowanie, zakup pozwolenia). Decyzje:
 [ADR-036](../adr/ADR-036-zamowienie-blokada-i-realizacja.md) (blokada w tabelach zajętości, opcja A + R1),
 [ADR-037](../adr/ADR-037-kontrakt-operatora-platnosci.md) (kontrakt operatora płatności, opcja A), ADR-025 (sloty),
 ADR-026 (zamrożenie warunków).
@@ -49,6 +51,12 @@ ADR-026 (zamrożenie warunków).
   `ReservationBooking::hold()` (kroki 1–7 `prepare()`, kanał `Online`), pozwolenie — `PermitSale::reserve()`.
   `OrderPlacement` niczego nie sprawdza sam. ⚠️ Kanał wędkarza nie ma wyjątków operatora ani ceny uzgodnionej;
   `hold()` rzuca wyjątek programisty dla źródła, które je dopuszcza.
+- **Reguły między pozycjami jednego zamówienia** (zadanie 077): `OrderPlacement` przekazuje do `PermitSale::reserve()`
+  pozycje już przyjęte do TEGO zamówienia (`Permits\SameOrderPermits`) — pozwolenie opiekuna kupowane w zamówieniu
+  uzasadnia pozwolenie dziecka, a ten sam rodzaj drugi raz dla tej samej osoby (albo tego samego dziecka) jest odmową.
+  ⚠️ Dwie kolejności naraz: **blokady** wierszy rodzajów zakłada się z góry, rosnąco po id; **reguły** sprawdza się
+  w kolejności realizacji — pozwolenia własne przed pozwoleniami dzieci. Nie sortuj reguł po id i nie blokuj w kolejności
+  reguł.
 - **Blokada to wiersze w tabelach zajętości** (ADR-036 A): `reservation_slots` i `reservation_service_items` należą
   do rezerwacji ALBO do pozycji zamówienia (`reservation_id` / `order_item_id`, dokładnie jedno — ograniczenie CHECK
   `<tabela>_single_owner`) i niosą kopię terminu blokady (`hold_expires_at`), żeby odczyt zajętości nie łączył tabel.
@@ -104,8 +112,19 @@ ADR-026 (zamrożenie warunków).
   przez jedyną ścieżkę zapisu bytu, bez własnej transakcji; pozycja rezerwacji przejmuje sloty przez
   `StayHold::transfer()`; realizator ustawia `reservation_id` / `permit_purchase_id` na pozycji i
   `fishery_angler_id` na zamówieniu; odmowa to `OrderItemRefused`.
-  ⚠️ Brak zarejestrowanego realizatora to `LogicException`, nie cicha „realizacja” — realizatory rezerwacji
-  i pozwolenia dostarczają zadania 076 i 077.
+  ⚠️ Brak zarejestrowanego realizatora to `LogicException`, nie cicha „realizacja”. Realizatory rejestruje
+  `AppServiceProvider::boot()`: pozwolenie — `Fulfilment\PermitItemFulfiller` (zadanie 077); realizator rezerwacji
+  dostarcza zadanie 076 i rejestruje się w tym samym miejscu.
+- **Relację wędkarza z łowiskiem daje wyłącznie `Fulfilment\PurchaseRelation::for(Order)`** — wspólna dla realizatorów
+  obu rodzajów pozycji; ustawia też `orders.fishery_angler_id`. Kolejność: relacja zapisana już na zamówieniu → relacja
+  konta w łowisku sprzedaży (niepołączona łączy się ponownie) → relacja BEZ konta na adres konta (także odrzucona
+  propozycja z 067; tylko konto z potwierdzonym adresem, adres równy dokładnie) → nowa relacja z danymi konta. Każda
+  kończy jako `linked` przez `AnglerLinking::linkFromPurchase()` (osoba w organizacji, udostępnienie danych wymaganych —
+  072); oczekujące wpisy operatora NIE potwierdzają się same. Realizator nie tworzy relacji po swojemu.
+- **Pozwolenie z zamówienia zapisuje `PermitSale::issue()`** z migawki pozycji: `Active`, źródło `online`,
+  `confirmation_source = payment`, numer nadawany w tej chwili (bez dziur po porzuconych koszykach), `created_by` = konto
+  kupującego, kopia danych posiadacza z konta; bez maila z prośbą o potwierdzenie i bez tokenu zarządzania
+  ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §2).
 - **„Wszystko albo nic”** (R118): odmowa którejkolwiek pozycji wycofuje całą transakcję, a zamówienie przechodzi
   w `failed` (z `failure_reason`) w osobnej transakcji. Nie realizuj pozycji pojedynczo.
 - **Spóźniona płatność** (R117) — po terminie blokady albo dla zamówienia `expired`/`abandoned`: `StayHold::retake()`
@@ -144,6 +163,8 @@ ADR-026 (zamrożenie warunków).
   (`InvalidPaymentNotification`) nie zostawia śladu.
 - **Dziennik zdarzeń — `payment_events`**, tylko dopisywany: rozpoczęcie i każde powiadomienie z treścią w oryginale.
   Logika czyta znormalizowane `reported_status`, nigdy `payload`.
+- ⚠️ **Portal zaczyna płatność WYŁĄCZNIE przez `OrderCheckout::pay()`** (§7) — to ono woła `PaymentCheckout::begin()`
+  po sprawdzeniu warunków podsumowania. Kontroler nie woła `begin()` bezpośrednio.
 - **Rozpoczęcie płatności ma jedno wejście — `PaymentCheckout::begin(Order, ?array $documents)`**:
   `OrderLifecycle::beginPayment()` (przedłużenie blokady, wersje dokumentów) → płatność `started` pod blokadą wiersza
   zamówienia → `PaymentDriver::start()` POZA transakcją → zapis identyfikatora i adresu przekierowania. Powtórzone
@@ -175,3 +196,33 @@ ADR-026 (zamrożenie warunków).
 - **`Payment` i `PaymentEvent` nie mają polityk ani zasobów Filamenta** — autoryzują się przez zamówienie
   ([`autoryzacja.md`](autoryzacja.md) §5). Zapis wyłącznie przez `App\Services\Payments`, transakcje przez
   `WriteTransaction::run()`.
+
+## 7. Podsumowanie zamówienia i zakup pozwolenia w portalu (zadanie 077)
+
+- **Jeden ekran podsumowania dla zamówienia z rezerwacją, z pozwoleniem i z obojgiem** —
+  `OrderSummaryController::show()`, widok `portal/order/summary.blade.php`. Pozycje i zasady zwrotu układa
+  `OrderSummary` WYŁĄCZNIE z zamrożonych migawek pozycji (pozycja rezerwacji — przez `AnglerAccount::priceLines()` na
+  warunkach z `snapshot.terms`); niczego nie wycenia. Nowy rodzaj pozycji to nowa gałąź w `OrderSummary`, nie nowy ekran.
+- ⚠️ **Warunki przejścia do płatności mają jeden dom — `OrderCheckout`** i sprawdza je SERWER w `pay()`: telefon
+  w koncie, dane dodatkowe wymagane przez łowisko sprzedaży (`AnglerDataSharing::missingForPurchase()`), akceptacja
+  wymaganych dokumentów łowiska i Fisherya, których bieżącej wersji konto nie zaakceptowało
+  (`ConsentRegistry::hasAccepted()`). Ekran czyta te same metody (`documentsToAccept()`, `missingData()`,
+  `needsPhone()`) — formularz jest podpowiedzią, bezpośredni POST bez kompletu wraca na podsumowanie z komunikatami
+  i niczego nie zaczyna.
+- **Akceptacje zapisują się w chwili „Przejdź do płatności”** — `ConsentRegistry::recordDocuments()` z kontekstem
+  `Purchase`, BEZ relacji wędkarza (ta powstaje przy realizacji); wersje obowiązujące trafiają do `orders.documents`
+  (dokumenty łowiska pod rodzajem, Fisherya pod `platform_<rodzaj>`).
+- **Braki uzupełnia osobny zapis** (`details()`): telefon, numer karty i zdjęcie trafiają od razu do KONTA wędkarza
+  (`AnglerDataSharing`), przyjmowane są wyłącznie pola, których dziś brakuje. Łowisko dostaje je dopiero przy realizacji.
+- **GET niczego nie zmienia.** Podsumowanie istnieje tylko dla etapu `AnglerOrders::STAGE_AWAITING`; każdy inny etap
+  przekierowuje na stronę stanu. Termin blokady: godzina w strefie łowiska + `meta refresh` po terminie — bez skryptu.
+  „Zmień wybór” to POST → `OrderLifecycle::abandon()`.
+- **Zakup samego pozwolenia** — `PermitPurchaseController`: strona wyboru (GET, publiczna, stan w adresie — ADR-022),
+  wejście do logowania z powrotem na ten adres (`url.intended` składany z rozpoznanego stanu, nigdy przepisany
+  z żądania) i POST tworzący zamówienie przez `OrderPlacement::place()`. Rodzaj z adresu i z formularza szuka wyłącznie
+  `Permits\PermitOffer` (oferta łowiska); odmowa reguł sprzedaży wraca komunikatem `OrderOutcome::message()`.
+- **Zakup wymaga `auth`, `verified`, `two_factor`** — na POST zamówienia, na podsumowaniu i jego zapisach oraz na POST
+  płatności; strona wyboru i strona stanu ich nie wymagają.
+- **Zamówienie z pobytem i pozwoleniem (zadanie 076):** dobór pozwoleń do stanowiska daje `Permits\PermitsForStay`
+  ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §8); konfigurator składa `OrderRequest` z `OrderStayRequest`
+  i `OrderPermitRequest` i przekierowuje na to samo podsumowanie.

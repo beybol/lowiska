@@ -7,6 +7,7 @@ use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\PermitSaleProblem;
+use App\Enums\ReservationSource;
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
 use App\Models\LongTermPermit;
@@ -198,7 +199,7 @@ final class PermitSale
         );
         $this->assertOnePerPerson($permit, $angler->organization_angler_id, PermitPurchase::normalizeChildName($childName));
 
-        [$number, $year, $sequence] = $this->number($fishery, $permit, $request->number);
+        [$number, $year, $sequence] = $this->number($fishery, (int) $permit->valid_from->format('Y'), $request->number);
         $pending = (bool) $fishery->manual_reservation_confirmation_required;
 
         $purchase = PermitPurchase::query()->create([
@@ -222,7 +223,7 @@ final class PermitSale
             'status' => $pending ? PermitPurchaseStatus::Pending : PermitPurchaseStatus::Active,
             'source' => $request->source,
             'created_by' => $request->actor?->getKey(),
-            ...$this->holderCopy($request, $permit, $angler),
+            ...$this->holderCopy($fishery, (bool) $permit->is_for_child, $angler, $request->holderCardNumber),
         ]);
 
         // Zamrożony zakres (ADR-031, ADR-033) — status posiadacza sprawdza się po nim, nie po bieżącym rodzaju.
@@ -243,10 +244,19 @@ final class PermitSale
      *
      * @param  int|null  $person  osoba wędkarza w organizacji (ADR-034); `null` — konto bez relacji z organizacją
      * @param  int|null  $excludingOrderId  zamówienie zakładające blokadę ponownie (R117) — nie liczy się samo ze sobą
+     * @param  SameOrderPermits|null  $siblings  pozwolenia już przyjęte do TEGO zamówienia (077, R132/R133): opiekun
+     *                                           kupowany razem z dzieckiem i „jedno na osobę" między pozycjami
      * @return array<string, mixed>
      */
-    public function reserve(Fishery $fishery, LongTermPermit $permit, ?int $person, ?string $childName = null, ?int $excludingOrderId = null): array
-    {
+    public function reserve(
+        Fishery $fishery,
+        LongTermPermit $permit,
+        ?int $person,
+        ?string $childName = null,
+        ?int $excludingOrderId = null,
+        ?SameOrderPermits $siblings = null,
+    ): array {
+        $siblings ??= new SameOrderPermits;
         $locked = LongTermPermit::query()->whereKey($permit->getKey())->lockForUpdate()->first()
             ?? throw new PermitSaleRefused(PermitSaleProblem::PermitInactive);
 
@@ -265,11 +275,19 @@ final class PermitSale
             throw new PermitSaleRefused(PermitSaleProblem::PermitInactive);
         }
 
-        if ($locked->is_for_child) {
+        // Opiekun kupujący własne pozwolenie w tym samym zamówieniu wystarcza (R132) — realizacja zapisze je pierwsze.
+        if ($locked->is_for_child && ! $siblings->hasGuardianPermit($locked->valid_from->toDateString(), $locked->valid_to->toDateString())) {
             $this->assertGuardian($locked, $person, $fishery);
         }
 
-        $this->assertOnePerPerson($locked, $person, PermitPurchase::normalizeChildName($childName));
+        $child = PermitPurchase::normalizeChildName($childName);
+
+        // „Jedno na osobę" obejmuje pozycje tego samego zamówienia (R133) — w bazie jeszcze ich nie ma.
+        if ($siblings->holds((int) $locked->getKey(), $child)) {
+            throw new PermitSaleRefused(PermitSaleProblem::AlreadyHolds);
+        }
+
+        $this->assertOnePerPerson($locked, $person, $child);
 
         return [
             'permit_id' => (int) $locked->getKey(),
@@ -285,22 +303,74 @@ final class PermitSale
     }
 
     /**
+     * Pozwolenie z OPŁACONEJ pozycji zamówienia (zadanie 077, ADR-036 R1, R130/R131) — woła wyłącznie realizator pozycji
+     * (`PermitItemFulfiller`), WEWNĄTRZ transakcji `OrderFulfilment`: wiersz rodzaju jest już zablokowany, relacja
+     * wędkarza istnieje i jest połączona z kontem. Zapis z zamrożonej migawki pozycji — bez ponownego sprawdzania reguł
+     * sprzedaży i limitu, bez ceny uzgodnionej.
+     *
+     * Pozwolenie jest od razu `Active` ze źródłem `online` i potwierdzeniem `payment` — niezależnie od ustawienia
+     * „wymagaj potwierdzenia" łowiska; maila z prośbą o potwierdzenie nie ma (wędkarz działa sam), tokenu zarządzania też.
+     * Numer nadaje się TUTAJ, pod blokadą wiersza organizacji, więc porzucone koszyki nie zostawiają dziur.
+     * Kopia numeru karty i zdjęcia (072, R135) powstaje z danych konta udostępnionych łowisku sprzedaży.
+     *
+     * @param  array<string, mixed>  $snapshot  migawka z `reserve()`
+     */
+    public function issue(Fishery $fishery, FisheryAngler $angler, array $snapshot, ?User $buyer = null): PermitPurchase
+    {
+        $forChild = (bool) ($snapshot['is_for_child'] ?? false);
+        $childName = $forChild ? trim((string) ($snapshot['child_name'] ?? '')) : '';
+        [$number, $year, $sequence] = $this->number($fishery, (int) substr((string) $snapshot['valid_from'], 0, 4), null);
+
+        $purchase = PermitPurchase::query()->create([
+            'organization_id' => $fishery->organization_id,
+            'fishery_id' => $fishery->getKey(),
+            'long_term_permit_id' => (int) $snapshot['permit_id'],
+            'fishery_angler_id' => $angler->getKey(),
+            'child_name' => $childName === '' ? null : $childName,
+            'child_name_normalized' => PermitPurchase::normalizeChildName($childName),
+            'permit_name' => $snapshot['permit_name'],
+            'valid_from' => $snapshot['valid_from'],
+            'valid_to' => $snapshot['valid_to'],
+            'is_for_child' => $forChild,
+            'currency' => $snapshot['currency'] ?? null,
+            'price_cents' => (int) $snapshot['price_cents'],
+            'number' => $number,
+            'number_year' => $year,
+            'number_sequence' => $sequence,
+            'status' => PermitPurchaseStatus::Active,
+            'source' => ReservationSource::Online,
+            'created_by' => $buyer?->getKey(),
+            'confirmed_at' => CarbonImmutable::now(),
+            'confirmation_source' => ConfirmationSource::Payment,
+            ...$this->holderCopy($fishery, $forChild, $angler, AnglerDataSharing::visibleValue($angler, AnglerDataField::CardNumber)),
+        ]);
+
+        // Zakres zamrożony w chwili ZAMÓWIENIA; łowisko usunięte w międzyczasie wypada (klucz obcy).
+        $purchase->coveredFisheries()->sync(
+            Fishery::withTrashed()->whereKey(array_map('intval', (array) ($snapshot['covered_fishery_ids'] ?? [])))->pluck('id')->all(),
+        );
+
+        return $purchase;
+    }
+
+    /**
      * Kopia zamrożona danych posiadacza przy pozwoleniu (zadanie 072, ADR-033, R29/R91): pola wymagane DZIŚ przez łowisko
-     * sprzedaży (R33). Numer karty — wartość z wpisu (operator dostaje podpowiedź z konta, gdy udostępniona); zdjęcie —
-     * OSOBNA kopia pliku z konta, wyłącznie gdy łowisko sprzedaży je widzi (relacja `linked` i udostępnienie). Operator
-     * zdjęcia nie wgrywa, a brak danych nie blokuje wpisu. Pozwolenie dla dziecka — bez kopii (R24).
+     * sprzedaży (R33). Numer karty — wartość z wpisu (operator dostaje podpowiedź z konta, gdy udostępniona), a przy
+     * zakupie online wartość z konta; zdjęcie — OSOBNA kopia pliku z konta, wyłącznie gdy łowisko sprzedaży je widzi
+     * (relacja `linked` i udostępnienie). Operator zdjęcia nie wgrywa, a brak danych nie blokuje wpisu. Pozwolenie dla
+     * dziecka — bez kopii (R24).
      *
      * @return array{holder_card_number?: string, holder_photo_path?: string}
      */
-    private function holderCopy(PermitSaleRequest $request, LongTermPermit $permit, FisheryAngler $angler): array
+    private function holderCopy(Fishery $fishery, bool $forChild, FisheryAngler $angler, ?string $cardNumber): array
     {
-        if ($permit->is_for_child) {
+        if ($forChild) {
             return [];
         }
 
-        $required = AnglerDataSharing::required($request->fishery);
+        $required = AnglerDataSharing::required($fishery);
         $copy = [];
-        $number = trim((string) $request->holderCardNumber);
+        $number = trim((string) $cardNumber);
 
         if ($number !== '' && in_array(AnglerDataField::CardNumber, $required, true)) {
             $copy['holder_card_number'] = mb_substr($number, 0, AnglerDataSharing::CARD_NUMBER_MAX);
@@ -423,13 +493,7 @@ final class PermitSale
             throw new PermitSaleRefused(PermitSaleProblem::GuardianWithoutPermit);
         }
 
-        $holds = PermitPurchase::query()
-            ->live()
-            ->ofPerson($person)
-            ->where('is_for_child', false)
-            ->overlapping($permit->valid_from, $permit->valid_to)
-            ->coveringFishery((int) $fishery->getKey())
-            ->orderBy('id')
+        $holds = PermitGuardians::justifying($person, (int) $fishery->getKey(), $permit->valid_from, $permit->valid_to)
             ->lockForUpdate()
             ->pluck('id')
             ->all();
@@ -445,7 +509,7 @@ final class PermitSale
      *
      * @return array{0: string, 1: ?int, 2: ?int}
      */
-    private function number(Fishery $fishery, LongTermPermit $permit, ?string $manual): array
+    private function number(Fishery $fishery, int $year, ?string $manual): array
     {
         $organizationId = (int) $fishery->organization_id;
         Organization::query()->whereKey($organizationId)->lockForUpdate()->first();
@@ -465,7 +529,6 @@ final class PermitSale
             return [$manual, null, null];
         }
 
-        $year = (int) $permit->valid_from->format('Y');
         $sequence = (int) PermitPurchase::query()
             ->where('organization_id', $organizationId)
             ->where('number_year', $year)

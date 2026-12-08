@@ -17,6 +17,15 @@
     $detailsTab = PortalRoutes::fisheryTabAnchor('details');
     $pricingTab = PortalRoutes::fisheryTabAnchor('pricing');
     $documentsTab = PortalRoutes::fisheryTabAnchor('documents');
+    $permitsTab = PortalRoutes::fisheryTabAnchor('permits');
+    // Zakładka „Pozwolenia" istnieje tylko z ofertą (zadanie 077) — bez zakupu online strona wygląda jak dotąd.
+    $tabs = array_filter([
+        $mapTab => __('Map and dates'),
+        $detailsTab => __('Details'),
+        $pricingTab => __('Price list'),
+        $permitsTab => $permitOffer !== [] ? __('Permits') : null,
+        $documentsTab => __('Documents'),
+    ]);
     $pricing = $page->pricing();
     $documents = $page->documents();
     $map = $page->map();
@@ -44,7 +53,7 @@
 
         <div data-tabs class="mx-auto max-w-6xl scroll-mt-4 px-4 sm:px-6">
             <nav class="mt-4 flex gap-6 overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-line text-[14px] font-semibold" role="tablist" aria-label="{{ $fishery->name }}">
-                @foreach ([$mapTab => __('Map and dates'), $detailsTab => __('Details'), $pricingTab => __('Price list'), $documentsTab => __('Documents')] as $anchor => $label)
+                @foreach ($tabs as $anchor => $label)
                     <a href="#{{ $anchor }}" data-tab-link="{{ $anchor }}" role="tab"
                        class="{{ $loop->first ? 'is-active' : '' }} -mb-px border-b-2 border-transparent pb-2.5 text-muted hover:text-b800 [&.is-active]:border-b700 [&.is-active]:text-b800">{{ $label }}</a>
                 @endforeach
@@ -301,6 +310,15 @@
                         </div>
                     @endif
 
+                    @if ($permitOffer !== [])
+                        {{-- Jedna linia o pozwoleniach (zadanie 077, R140) — ceny rodzajów żyją w zakładce „Pozwolenia". --}}
+                        <div class="rounded-lg border border-line bg-white px-4 py-3.5" data-pricing-permits>
+                            <b class="text-[13.5px]">{{ __('Long-term permits') }}</b>
+                            <p class="text-[12.5px] text-muted">{{ __('The fishery sells long-term permits online — prices and seasons are in the Permits tab.') }}</p>
+                            <button type="button" data-tab-open="{{ $permitsTab }}" hidden class="mt-1.5 cursor-pointer text-left text-[13px] font-semibold text-b700 hover:underline">{{ __('See the permits →') }}</button>
+                        </div>
+                    @endif
+
                     {{-- Przycisk, nie kotwica (jak w „Mapie i terminach"): bez JS obie treści są widoczne, więc przycisk
                          pojawia się dopiero ze skryptem. Cenę terminu liczy kalendarz — cennik nie ma przykładu wyceny. --}}
                     <div class="rounded-lg border border-line bg-white px-4 py-3.5">
@@ -314,6 +332,21 @@
                     @include('portal.partials.fishery-box')
                 </aside>
             </section>
+
+            {{-- ============ Pozwolenia (077) ============ --}}
+            {{-- ⚠️ Tylko gdy łowisko ma ofertę w zakupie online (`PermitOffer`); karty i ich stany układa usługa. --}}
+            @if ($permitOffer !== [])
+                <section id="{{ $permitsTab }}" data-tab-panel="{{ $permitsTab }}" role="tabpanel" class="grid gap-7 py-5 lg:grid-cols-[minmax(0,1fr)_260px]">
+                    <div class="space-y-4">
+                        <h2 class="font-display text-[19px] font-semibold">{{ __('Long-term permits') }}</h2>
+                        @include('portal.partials.fishery-permits')
+                    </div>
+
+                    <aside>
+                        @include('portal.partials.fishery-box')
+                    </aside>
+                </section>
+            @endif
 
             {{-- ============ Dokumenty (034) ============ --}}
             {{-- ⚠️ Dla każdego rodzaju WYŁĄCZNIE wersja obowiązująca dziś; rodzaj bez niej nie ma sekcji. Treść jest w HTML-u

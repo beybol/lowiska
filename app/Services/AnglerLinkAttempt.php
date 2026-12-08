@@ -9,7 +9,8 @@ use App\Models\User;
 /**
  * Parametry jednego połączenia relacji z kontem (`AnglerLinking::attach()`) — wspólne dla linku z maila (049)
  * i „Przekaż dane do łowiska" z konta (067). Różni je wyłącznie wejście, zdarzenie w dzienniku i źródło
- * potwierdzenia oczekujących rekordów.
+ * potwierdzenia oczekujących rekordów. Zakup online (077) łączy relację bez potwierdzania czegokolwiek —
+ * `confirmationSource` jest wtedy `null`.
  */
 final readonly class AnglerLinkAttempt
 {
@@ -23,6 +24,6 @@ final readonly class AnglerLinkAttempt
         public string $phoneChoice,
         public ?string $ipAddress,
         public string $event,
-        public ConfirmationSource $confirmationSource,
+        public ?ConfirmationSource $confirmationSource,
     ) {}
 }

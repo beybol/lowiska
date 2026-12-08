@@ -2,9 +2,11 @@
 
 namespace App\Providers;
 
+use App\Enums\OrderItemKind;
 use App\Mail\VerifyEmailMail;
 use App\Services\FisheryReadCache;
 use App\Services\Orders\Fulfilment\OrderItemFulfillers;
+use App\Services\Orders\Fulfilment\PermitItemFulfiller;
 use App\Services\Payments\FakePaymentDriver;
 use App\Services\Payments\PaymentDrivers;
 use App\Support\FisheryMediaActivity;
@@ -70,6 +72,9 @@ class AppServiceProvider extends ServiceProvider
         // Płatności (zadanie 075, R65): atrapa nigdy na produkcji, nieznany sterownik nigdzie.
         $paymentDriver = config('payments.driver');
         static::assertPaymentDriverIsSafe(app()->environment(), is_string($paymentDriver) ? $paymentDriver : null);
+
+        // Realizatory pozycji opłaconego zamówienia (ADR-036): pozwolenie — zadanie 077; rezerwację dopisuje 076.
+        $this->app->make(OrderItemFulfillers::class)->register(OrderItemKind::Permit, PermitItemFulfiller::class);
 
         // Wspólny layout maili (zadanie 040): powiadomienie wysyła wiadomość `PortalMailable`.
         VerifyEmail::toMailUsing(function ($notifiable, $url) {

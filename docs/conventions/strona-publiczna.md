@@ -111,8 +111,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
 
 ## 5. Strona łowiska
 
-- **Zakładki w JEDNYM dokumencie HTML** — „Mapa i terminy" (domyślna), „Szczegóły", „Cennik"
-  i „Dokumenty"; treść wszystkich jest w HTML-u i indeksuje się pod adresem łowiska (027 pkt 9.4).
+- **Zakładki w JEDNYM dokumencie HTML** — „Mapa i terminy" (domyślna), „Szczegóły", „Cennik",
+  „Pozwolenia" (tylko gdy łowisko ma ofertę w zakupie online — niżej) i „Dokumenty"; treść wszystkich jest w HTML-u i indeksuje się pod adresem łowiska (027 pkt 9.4).
   Kotwice zależą od języka i mają jeden dom: `PortalRoutes::FISHERY_TABS` (`#szczegoly` / `#details`,
   `#cennik` / `#pricing`, `#dokumenty` / `#documents`); pierwsza zakładka nie zostawia kotwicy
   w adresie. ⚠️ **Nie rozbijaj zakładek na osobne adresy** — czwarty segment rozszerzyłby schemat
@@ -135,6 +135,12 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   `StayOffer`" — [`cennik.md`](cennik.md) §5. Sekcje to `spec-table`: stawki *Okres · Cena · Uwagi*,
   dopłaty *Dopłata · Kwota · Kiedy*, usługi *Usługa · Cena · Gdzie i co jest potrzebne* (plakietka
   „obowiązkowa" przy nazwie).
+- **Zakładka „Pozwolenia" (zadanie 077) — karty z `PermitOffer`**, przekazane widokowi przez kontroler
+  (`permitOffer`); widok niczego nie liczy. Zakładka (`#pozwolenia` / `#permits`) i linia „Pozwolenia długookresowe"
+  w „Cenniku" istnieją WYŁĄCZNIE przy niepustej ofercie — bez zakupu online strona wygląda jak dotąd. „Kup pozwolenie"
+  to zwykły link (GET) do strony zakupu; strona łowiska niczego nie zapisuje. Stan „Masz to pozwolenie" zależy od
+  zalogowanego konta ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §8). Opis rodzaju (HTML z edytora) —
+  wyłącznie przez `PortalFisheryPage::html()`.
 - **Zakładka „Dokumenty": dla każdego rodzaju WYŁĄCZNIE wersja obowiązująca dziś**
   (`PortalFisheryPage::documents()` → `FisheryDocuments::current()`), w kolejności rodzajów:
   regulamin, polityka prywatności, inne. Rodzaj bez wersji obowiązującej **nie ma sekcji**; łowisko
@@ -409,15 +415,25 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   litera adresu); pozycje: Moje rezerwacje, Moje pozwolenia, Dane dodatkowe, Profil, „Panel łowiska" dla członka organizacji, „Panel administratora"
   dla administratora (M1), Wyloguj. Na telefonie te same pozycje w menu ☰.
 
-## 12. Strony zamówienia — płatność i stan (zadanie 075)
+## 12. Strony zamówienia — zakup pozwolenia, podsumowanie, płatność i stan (zadania 075, 077)
 
 - **Adresy mają jeden dom — `PortalRoutes::ORDER_PAGES`** (`/pl/zamowienie/{numer}` — stan zamówienia i adres powrotu
-  z płatności, `…/platnosc` — rozpoczęcie płatności, wyłącznie POST, `…/platnosc-demo` — atrapa płatności;
-  `/en/order/…`), budowanie przez `PortalRoutes::orderUrl()`, trasy `portal.order.{strona}.{język}`. Numer w adresie
+  z płatności, `…/podsumowanie` — wspólne podsumowanie, `…/dane` i `…/zmien-wybor` — uzupełnienie braków
+  i „Zmień wybór", wyłącznie POST, `…/platnosc` — rozpoczęcie płatności, wyłącznie POST, `…/platnosc-demo` — atrapa
+  płatności; `/en/order/…`), budowanie przez `PortalRoutes::orderUrl()`, trasy `portal.order.{strona}.{język}`. Numer w adresie
   ma kształt `2027-K7Q2XM` (`Order::routeNumber()`). ⚠️ Trzy segmenty mają kształt strony łowiska — trasy rejestruj
   PRZED grupą `{locale}`.
 - **`auth`, `two_factor`, `Cache-Control: no-store`** (GET) i `throttle:30,1` (POST); widoki z `noCanonical`. Numer
-  z adresu szuka wyłącznie `AnglerOrders::find()` — cudze zamówienie i zły numer → **404**.
+  z adresu szuka wyłącznie `AnglerOrders::find()` — cudze zamówienie i zły numer → **404**. Podsumowanie, jego zapisy
+  i POST płatności wymagają dodatkowo `verified` (zakup wymaga potwierdzonego adresu); strona stanu — nie.
+- **Strona zakupu pozwolenia — `PortalRoutes::PERMIT_PURCHASE_PAGE`** (`/pl/zakup-pozwolenia/{slug}?pozwolenie=ID&opiekun=ID`,
+  `/en/buy-permit/{slug}?permit=…&guardian=…`; `permitPurchaseUrl()`, nazwy parametrów w `PERMIT_PURCHASE_PARAMS`).
+  GET jest publiczny, bez cache, i **niczego nie zapisuje** — stan wyboru żyje w adresie (ADR-022), więc przełącznik
+  języka i powrót po logowaniu go zachowują. Zamówienie tworzy POST pod tym samym adresem (`auth`, `verified`,
+  `two_factor`). Gość dostaje `…/zaloguj` (`?register=1` — rejestracja): adres powrotu składa się z ROZPOZNANEGO stanu
+  (`permitPurchaseStateFrom()`), nigdy z surowego żądania. ⚠️ Dane osobowe (imię dziecka) idą formularzem, nie adresem.
+- **Wspólne podsumowanie** — jeden widok dla każdego składu zamówienia; co pokazuje i co sprawdza serwer:
+  [`zakup-online.md`](zakup-online.md) §7. Termin blokady bez skryptu: godzina w strefie łowiska i `meta refresh`.
 - ⚠️ **GET niczego nie zmienia — także powrót z płatności.** Strona stanu pokazuje to, co zapisała obsługa
   powiadomienia operatora ([`zakup-online.md`](zakup-online.md) §6); „płatność w toku” odświeża się bez skryptu
   (`meta refresh` przez stos `head` układu portalu).

@@ -114,11 +114,12 @@ final class PermitEntitlements
     }
 
     /**
-     * Dzień rozpoczęcia pierwszej i ostatniej doby pobytu.
+     * Dzień rozpoczęcia pierwszej i ostatniej doby pobytu — jedyny zapis reguły „doba należy do sezonu, gdy dzień jej
+     * rozpoczęcia leży w sezonie"; czyta go też dobór pozwoleń do kupienia (`PermitsForStay`, zadanie 077).
      *
      * @return array{0: string, 1: string}
      */
-    private static function stay(CarbonInterface|string $first, int $nights): array
+    public static function stay(CarbonInterface|string $first, int $nights): array
     {
         $start = CarbonImmutable::parse($first instanceof CarbonInterface ? $first->format('Y-m-d') : substr($first, 0, 10));
 

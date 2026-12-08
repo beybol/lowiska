@@ -378,6 +378,9 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   `forCurrentUser()`.
 - **Aktywność wyłącznie ręczna** — sezon w przeszłości niczego nie wyszarza. Kolejność list: `LongTermPermit::ordered()`
   (aktywne, początek sezonu malejąco, nazwa).
+- **Rodzaj w sprzedaży online** (zadanie 077) nie ma osobnego przełącznika: portal pokazuje i sprzedaje rodzaj aktywny,
+  **z ceną**, z sezonem trwającym albo przyszłym, w łowisku z zakupem online — jedyny dom tej reguły to `PermitOffer`
+  ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §8). Rodzaj bez ceny sprzedaje wyłącznie operator.
 - **Cena to liczba** (cast `decimal:2`), tekst przez `LongTermPermit::priceLabel()` → `AmountFormatter`
   ([`cennik.md`](cennik.md)). **Limit sprzedaży: puste = bez limitu (`NULL`), wartość od 1**; limit liczy się łącznie dla zakresu.
 - **„Pozwolenie dla dziecka" (`is_for_child`) nie niesie wieku** — definicję dziecka określa regulamin łowiska. Nazwa

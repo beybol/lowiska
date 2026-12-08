@@ -70,6 +70,9 @@
                 <a href="{{ \App\Services\PortalRoutes::accountUrl('permits') }}" class="rounded-md border border-line bg-white px-5 py-2.5 font-semibold text-ink">{{ __('My permits') }}</a>
             @elseif ($stage === $stages::STAGE_PROCESSING && $payment?->status === \App\Enums\PaymentState::Started && filled($payment->redirect_url))
                 <a href="{{ $payment->redirect_url }}" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700" data-order-continue>{{ __('Continue to payment') }}</a>
+            @elseif ($stage === $stages::STAGE_AWAITING)
+                {{-- Zamówienie czeka na „Przejdź do płatności" — wejście z powrotem na podsumowanie (zadanie 077). --}}
+                <a href="{{ \App\Services\PortalRoutes::orderUrl('summary', $order->routeNumber()) }}" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700" data-order-summary-link>{{ __('Back to the summary') }}</a>
             @elseif ($fisheryUrl && in_array($stage, [$stages::STAGE_EXPIRED, $stages::STAGE_ABANDONED], true))
                 <a href="{{ $fisheryUrl }}" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ __('Check the term again') }}</a>
             @elseif ($fisheryUrl && $stage === $stages::STAGE_FAILED)

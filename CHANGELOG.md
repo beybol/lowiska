@@ -16,6 +16,19 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
 ### Dodane
+- Zakup pozwolenia przez wędkarza (wersja demonstracyjna): strona łowiska dostała zakładkę „Pozwolenia” z rodzajami
+  w sprzedaży — ceną, sezonem, łowiskami objętymi pozwoleniem oraz oznaczeniami „Ostatnie sztuki”, „Wyprzedane”
+  i „Masz to pozwolenie”; „Cennik” odsyłał do niej jedną linią. Wybór dało się obejrzeć bez logowania, a po zalogowaniu
+  albo założeniu konta wędkarz wracał do wyboru. Pozwolenie dla dziecka kupował opiekun z własnym pozwoleniem albo
+  dokładał je do tego samego zamówienia.
+- Wspólne podsumowanie zamówienia w portalu (PL i EN): pozycje z ceną, dane przekazywane łowisku, informacje przed
+  płatnością (strona umowy, zasady zwrotu, brak prawa odstąpienia), dokumenty łowiska do akceptacji, godzina końca
+  blokady, „Przejdź do płatności” i „Zmień wybór”, z oznaczeniem trybu demonstracyjnego. Brak telefonu albo danych
+  wymaganych przez łowisko (numer karty wędkarskiej, zdjęcie) wędkarz uzupełniał na miejscu — zapisywały się w koncie.
+  Bez kompletu danych i akceptacji dokumentów płatność się nie zaczynała.
+- Pozwolenie opłacone online było od razu aktywne, dostawało numer i pojawiało się w „Moich pozwoleniach” oraz na
+  liście pozwoleń łowiska ze źródłem „online”; konto wędkarza łączyło się przy tym z łowiskiem, także z jego
+  wcześniejszym zapisem tego wędkarza pod tym samym adresem e-mail.
 - Płatność za zamówienie zakupu online w wersji demonstracyjnej: „Przejdź do płatności” prowadziło na stronę „Tryb
   demonstracyjny — płatność symulowana” z kwotą, odbiorcą (firmą łowiska) i numerem zamówienia; „Zapłać” oznaczało
   zamówienie jako opłacone bez pobierania pieniędzy i wracało na stronę zamówienia ze stanem zakupu. Po upływie czasu

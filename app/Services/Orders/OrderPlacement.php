@@ -9,6 +9,7 @@ use App\Enums\OrderStatus;
 use App\Enums\ReservationSource;
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
+use App\Models\LongTermPermit;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
@@ -19,6 +20,7 @@ use App\Services\Booking\PreparedBooking;
 use App\Services\Booking\ReservationBooking;
 use App\Services\Permits\PermitSale;
 use App\Services\Permits\PermitSaleRefused;
+use App\Services\Permits\SameOrderPermits;
 use App\Services\ReservationTermsSnapshot;
 use App\Services\WriteTransaction;
 use Carbon\CarbonImmutable;
@@ -107,9 +109,7 @@ final class OrderPlacement
             $total += $this->holdStay($order, $request->stay, $user, $relation, $until)->amount_cents;
         }
 
-        foreach ($this->inLockOrder($request->permits) as $permit) {
-            $total += $this->holdPermit($order, $request->fishery, $permit, $relation)->amount_cents;
-        }
+        $total += $this->holdPermits($order, $request->fishery, $request->permits, $relation);
 
         $order->update(['total_cents' => $total]);
 
@@ -186,31 +186,55 @@ final class OrderPlacement
         ]);
     }
 
-    /** Pozycja pozwolenia: reguły sprzedaży i limit pod blokadą wiersza rodzaju; miejsce trzyma sama pozycja. */
-    private function holdPermit(Order $order, Fishery $fishery, OrderPermitRequest $permit, ?FisheryAngler $relation): OrderItem
+    /**
+     * Pozycje pozwoleń: reguły sprzedaży i limit pod blokadą wiersza rodzaju; miejsce trzyma sama pozycja.
+     *
+     * ⚠️ Dwie kolejności naraz (zadanie 077, R132/R133). **Blokady** wierszy rodzajów zakłada się z góry, rosnąco po id —
+     * dwa zamówienia z tymi samymi rodzajami w odwrotnej kolejności się nie zakleszczą. **Reguły** sprawdza się
+     * w kolejności realizacji: pozwolenia własne przed pozwoleniami dzieci, bo opiekun kupowany w tym samym zamówieniu
+     * uzasadnia pozwolenie dziecka, a „jedno na osobę" liczy też wcześniejsze pozycje (`SameOrderPermits`).
+     * `PermitSale::reserve()` blokuje wiersz rodzaju ponownie — w tej samej transakcji to nie zmienia kolejności blokad.
+     *
+     * @param  list<OrderPermitRequest>  $permits
+     * @return int suma kwot pozycji w groszach
+     */
+    private function holdPermits(Order $order, Fishery $fishery, array $permits, ?FisheryAngler $relation): int
     {
-        $snapshot = $this->permits->reserve($fishery, $permit->permit, $relation?->organization_angler_id, $permit->childName);
+        $ids = array_values(array_unique(array_map(fn (OrderPermitRequest $permit): int => (int) $permit->permit->getKey(), $permits)));
 
-        return OrderItem::query()->create([
-            'order_id' => $order->getKey(),
-            'kind' => OrderItemKind::Permit,
-            'long_term_permit_id' => $snapshot['permit_id'],
-            'child_name' => $snapshot['child_name'],
-            'amount_cents' => (int) $snapshot['price_cents'],
-            'snapshot' => ['schema_version' => OrderItem::SNAPSHOT_VERSION, ...$snapshot],
-        ]);
+        if ($ids !== []) {
+            LongTermPermit::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+        }
+
+        $siblings = new SameOrderPermits;
+        $total = 0;
+
+        foreach ($this->ownBeforeChildren($permits) as $permit) {
+            $snapshot = $this->permits->reserve($fishery, $permit->permit, $relation?->organization_angler_id, $permit->childName, siblings: $siblings);
+            $siblings = $siblings->with($snapshot);
+
+            $total += OrderItem::query()->create([
+                'order_id' => $order->getKey(),
+                'kind' => OrderItemKind::Permit,
+                'long_term_permit_id' => $snapshot['permit_id'],
+                'child_name' => $snapshot['child_name'],
+                'amount_cents' => (int) $snapshot['price_cents'],
+                'snapshot' => ['schema_version' => OrderItem::SNAPSHOT_VERSION, ...$snapshot],
+            ])->amount_cents;
+        }
+
+        return $total;
     }
 
     /**
-     * Pozwolenia w kolejności blokad wierszy rodzajów — rosnąco po id, żeby dwa zamówienia z tymi samymi rodzajami
-     * w odwrotnej kolejności się nie zakleszczyły.
+     * Pozwolenia własne przed pozwoleniami dzieci, w obu grupach rosnąco po id rodzaju.
      *
      * @param  list<OrderPermitRequest>  $permits
      * @return list<OrderPermitRequest>
      */
-    private function inLockOrder(array $permits): array
+    private function ownBeforeChildren(array $permits): array
     {
-        usort($permits, fn (OrderPermitRequest $a, OrderPermitRequest $b): int => $a->permit->getKey() <=> $b->permit->getKey());
+        usort($permits, fn (OrderPermitRequest $a, OrderPermitRequest $b): int => [(bool) $a->permit->is_for_child, $a->permit->getKey()] <=> [(bool) $b->permit->is_for_child, $b->permit->getKey()]);
 
         return $permits;
     }

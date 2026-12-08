@@ -3,13 +3,13 @@
 Obowiązuje przy zmianach w `app/Models/PermitPurchase.php`, `app/Services/Permits/**`,
 `app/Filament/Resources/PermitPurchaseResource*`, `FisheryResource\Pages\ManagePermitPurchases`,
 `FisheryResource\Pages\ManageToContact`, `app/Http/Controllers/Portal/PermitLinkController.php`,
-`AccountPermitController` (pozwolenia w koncie wędkarza) i w mailach
-o pozwoleniach (`PermitRequestMail`, `PermitNoticeMail`).
+`AccountPermitController` (pozwolenia w koncie wędkarza), w ofercie pozwoleń w portalu (`PermitOffer`, `PermitsForStay`)
+i w mailach o pozwoleniach (`PermitRequestMail`, `PermitNoticeMail`).
 
 Rodzaje pozwoleń (definicja, zakres łowisk, limity rezerwacji) to [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11.
 Wspólny z rezerwacjami mechanizm potwierdzenia — [`rezerwacje.md`](rezerwacje.md) §3 i §5.
 
-Zadania źródłowe: 062, 063, 064, 068, 072. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
+Zadania źródłowe: 062, 063, 064, 068, 072, 077. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
 ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 
 ---
@@ -61,7 +61,16 @@ ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 - **Pozycja zamówienia zakupu online przechodzi te same reguły** — `PermitSale::reserve()` (zadanie 074): sprawdza je
   pod blokadą wiersza rodzaju i zwraca migawkę warunków, ale pozwolenia, numeru ani relacji wędkarza NIE tworzy; miejsce
   w limicie trzyma pozycja zamówienia do terminu blokady. Rodzaj bez ceny nie jest sprzedawany online. Woła się
-  wyłącznie wewnątrz transakcji zamówienia ([`zakup-online.md`](zakup-online.md) §2).
+  wyłącznie wewnątrz transakcji zamówienia ([`zakup-online.md`](zakup-online.md) §2). Reguły 4 i 5 liczą także
+  pozycje już przyjęte do TEGO SAMEGO zamówienia (`SameOrderPermits`, zadanie 077): opiekun kupowany w zamówieniu
+  uzasadnia pozwolenie dziecka, a drugi raz ten sam rodzaj dla tej samej osoby albo dziecka jest odmową.
+- **Pozwolenie z opłaconego zamówienia zapisuje `PermitSale::issue()`** (zadanie 077) — z migawki pozycji, bez ponownego
+  sprawdzania reguł (ADR-036): status `Active` **niezależnie od ustawienia łowiska „wymagaj potwierdzenia”**, źródło
+  `online`, `confirmation_source = payment`, numer nadawany dopiero teraz (§3), `created_by` = konto kupującego, kopia
+  danych posiadacza z konta (§7). Bez tokenu zarządzania i bez maila z prośbą o potwierdzenie. Woła je wyłącznie
+  realizator pozycji (`Orders\Fulfilment\PermitItemFulfiller`), wewnątrz transakcji realizacji.
+- **„Kto uzasadnia pozwolenie dziecka” ma jeden zapis — `PermitGuardians::justifying()`**: czyta go sprzedaż
+  (`assertGuardian()`), kaskada anulacji i podpowiedź strony zakupu (`PermitOffer::guardianPermit()`).
 - **Cena uzgodniona wymaga powodu** (jak w rezerwacji); kwota do zapłaty = uzgodniona, a bez niej zamrożona cena rodzaju
   (`PermitPurchase::totalCents()`).
 - **Status nowego pozwolenia ustala ustawienie łowiska** `manual_reservation_confirmation_required` (sekcja „Rezerwacje
@@ -199,6 +208,10 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   wymagane DZIŚ przez łowisko sprzedaży; numer — wartość z wpisu; zdjęcie — z konta, wyłącznie gdy łowisko sprzedaży
   je widzi (relacja `linked` i udostępnienie, `AnglerDataSharing::visibleValue()`). Pozwolenie dla dziecka — bez kopii
   (R24).
+- **Zakup online** (zadanie 077): kopia powstaje przy REALIZACJI zamówienia, z danych konta — numer karty i zdjęcie,
+  które łowisko sprzedaży widzi po połączeniu relacji i udostępnieniu pól wymaganych (`PurchaseRelation` →
+  `AnglerDataSharing::shareRequired()`). Brak danych wymaganych blokuje płatność wcześniej, na podsumowaniu
+  ([`zakup-online.md`](zakup-online.md) §7).
 - **Wpis operatora (R29):** pole „Numer karty wędkarskiej” tylko, gdy łowisko go wymaga i rodzaj nie jest „dla dziecka”;
   podpowiedź z konta wyłącznie z relacji wędkarza z ŁOWISKIEM FORMULARZA i wyłącznie pola udostępnionego temu łowisku
   (`PermitHolderData`) — wędkarz wybrany z innego łowiska organizacji nie niesie danych tamtego łowiska. Wartość trafia
@@ -209,3 +222,21 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 - **Poprawka numeru w kopii (R30/R98)** — `PermitSale::correctHolderCardNumber()` (blokada wiersza pozwolenia),
   akcja „Popraw numer karty” z `PermitPurchasePolicy::update`; kolumna jest wypełnialna, więc zmiana trafia do kanału
   `reservations` ([`dziennik-zmian.md`](dziennik-zmian.md) §6). Konto wędkarza zostaje bez zmian.
+
+## 8. Oferta w portalu i dobór pozwolenia do stanowiska (zadanie 077)
+
+- **Które rodzaje wędkarz widzi i może kupić online, mówi wyłącznie `PermitOffer`** — zakładka „Pozwolenia” strony
+  łowiska, strona zakupu i dobór do stanowiska czytają te same karty (`PermitOfferCard`). W ofercie: rodzaj aktywny,
+  organizacji łowiska, obejmujący łowisko, **z ceną**, z sezonem trwającym albo przyszłym (przedsprzedaż); tylko tam,
+  gdzie działa zakup online (`OnlineSale::availableIn()`). Stany karty: do kupienia, „Masz to pozwolenie” (własne żywe
+  pozwolenie tego rodzaju na nakładający się sezon — osoba wyłącznie z relacji POŁĄCZONEJ z kontem), „Wyprzedane”.
+- **„Ostatnie sztuki”** — `PermitSalesCount::isLastUnits()`: pozostało najwyżej `LAST_UNITS_THRESHOLD` (5) miejsc, licząc
+  żywe pozwolenia i miejsca trzymane przez zakupy w toku (`remainingOf()`); bez liczby na ekranie. Drugiego literału
+  progu nie dopisuj.
+- ⚠️ **Karta to podpowiedź, nie gwarancja** — stan może się zestarzeć między wyświetleniem a kliknięciem. Reguły
+  sprzedaży sprawdza `PermitSale::reserve()` pod blokadą; ekran nie powtarza ich po swojemu.
+- **Dobór do stanowiska — `PermitsForStay::for(Position, pierwsza doba, liczba dób, ?User)`**: rodzaje spełniające wymóg
+  stanowiska (`PositionPermitRequirement::requiredIds()`), które wędkarz może kupić (karta „do kupienia”), nie „dla
+  dziecka”, z sezonem obejmującym CAŁY pobyt (`PermitEntitlements::stay()` — ta sama reguła doby co u posiadacza).
+  Kolejność: cena rosnąco, potem nazwa; bez domyślnego wyboru, jedyne pasujące jest zaznaczone (`preselected()`).
+  Ekran doboru buduje konfigurator rezerwacji (zadanie 076).

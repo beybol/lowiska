@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Services\Orders;
+
+use App\Enums\OrderItemKind;
+use App\Models\Fishery;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\ReservationTerms;
+use App\Services\AnglerAccount;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+
+/**
+ * Treść wspólnego podsumowania zamówienia w portalu (zadanie 077, makieta 073 §5) — pozycje OBU rodzajów z rozbiciem
+ * i zasady zwrotu każdej z nich. Czyta WYŁĄCZNIE zamrożone migawki pozycji (`OrderItem::$snapshot`): niczego nie
+ * wycenia i nie sprawdza — cena z zamówienia obowiązuje do płatności (073 R50).
+ *
+ * Pozycja rezerwacji niesie warunki w kształcie `reservation_terms` (`snapshot.terms`), więc rozbicie ceny liczy ta
+ * sama funkcja co w „Moich rezerwacjach" (`AnglerAccount::priceLines()`); pozycja pozwolenia — to, co zwróciło
+ * `PermitSale::reserve()`. Nowy rodzaj pozycji = nowa gałąź w `line()` i `refundRule()`, bez zmian w widoku.
+ */
+final class OrderSummary
+{
+    /**
+     * Pozycje zamówienia do pokazania: nagłówek, podpis, kwota i rozwinięcie rozbicia (073 R106).
+     *
+     * @return list<array{kind: string, title: string, subtitle: string, amount_cents: int, details: list<array{label: string, amount_cents: int}>}>
+     */
+    public static function lines(Order $order): array
+    {
+        $covered = self::coveredNames($order);
+
+        return array_values($order->items->map(fn (OrderItem $item): array => self::line($item, $order, $covered))->all());
+    }
+
+    /** Zamówienie bez rezerwacji — „Zmień wybór" wraca wtedy do oferty pozwoleń, nie do kalendarza. */
+    public static function hasOnlyPermits(Order $order): bool
+    {
+        return $order->items->every(fn (OrderItem $item): bool => $item->kind === OrderItemKind::Permit);
+    }
+
+    /**
+     * Zasady zwrotu w brzmieniu z chwili zamówienia — po jednej wypowiedzi na pozycję (obowiązek informacyjny).
+     *
+     * @return list<array{title: string, rules: list<string>}>
+     */
+    public static function refundRules(Order $order): array
+    {
+        return array_values($order->items->map(fn (OrderItem $item): array => [
+            'title' => $item->title(),
+            'rules' => self::refundRule($item),
+        ])->all());
+    }
+
+    /** Ile sekund zostało do końca blokady — strona odświeża się po tym czasie i pokazuje, że termin minął. */
+    public static function secondsLeft(Order $order, ?CarbonInterface $now = null): int
+    {
+        return max(0, (int) CarbonImmutable::instance($now ?? now())->diffInSeconds($order->hold_expires_at, false));
+    }
+
+    /**
+     * Nazwy łowisk z zamrożonego zakresu pozycji pozwolenia — jedno zapytanie na zamówienie.
+     *
+     * @return array<int, string>
+     */
+    private static function coveredNames(Order $order): array
+    {
+        $ids = $order->items
+            ->flatMap(fn (OrderItem $item): array => array_map('intval', (array) ($item->snapshot['covered_fishery_ids'] ?? [])))
+            ->unique()
+            ->all();
+
+        return $ids === [] ? [] : Fishery::withTrashed()->whereKey($ids)->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    /**
+     * @param  array<int, string>  $names  nazwy łowisk zakresu pozwoleń (`coveredNames()`)
+     * @return array{kind: string, title: string, subtitle: string, amount_cents: int, details: list<array{label: string, amount_cents: int}>}
+     */
+    private static function line(OrderItem $item, Order $order, array $names): array
+    {
+        $snapshot = $item->snapshot ?? [];
+
+        if ($item->kind === OrderItemKind::Reservation) {
+            return [
+                'kind' => $item->kind->value,
+                'title' => __('Reservation').' · '.$item->title(),
+                'subtitle' => self::staySubtitle($item, $order),
+                'amount_cents' => (int) $item->amount_cents,
+                'details' => self::stayDetails((array) ($snapshot['terms'] ?? [])),
+            ];
+        }
+
+        $covered = array_values(array_intersect_key($names, array_flip(array_map('intval', (array) ($snapshot['covered_fishery_ids'] ?? [])))));
+
+        return [
+            'kind' => $item->kind->value,
+            'title' => __('Permit').' · '.$item->title(),
+            'subtitle' => implode(' · ', array_filter([
+                filled($item->child_name) ? __('for the child: :name', ['name' => $item->child_name]) : null,
+                self::season($snapshot),
+                implode(', ', $covered),
+            ])),
+            'amount_cents' => (int) $item->amount_cents,
+            'details' => [],
+        ];
+    }
+
+    private static function staySubtitle(OrderItem $item, Order $order): string
+    {
+        $from = $order->local($item->starts_at);
+        $to = $order->local($item->ends_at);
+        $anglers = (int) ($item->snapshot['terms']['anglers'] ?? 1);
+
+        return implode(' · ', array_filter([
+            $from === null || $to === null ? null : $from->format('d.m.Y').' – '.$to->format('d.m.Y'),
+            trans_choice(':count night|:count nights', (int) $item->nights, ['count' => (int) $item->nights]),
+            trans_choice(':count angler|:count anglers', $anglers, ['count' => $anglers]),
+        ]));
+    }
+
+    /**
+     * Rozbicie pobytu: doby (suma doby) i usługi — z warunków w kształcie `reservation_terms`.
+     *
+     * @param  array<string, mixed>  $terms
+     * @return list<array{label: string, amount_cents: int}>
+     */
+    private static function stayDetails(array $terms): array
+    {
+        if ($terms === []) {
+            return [];
+        }
+
+        $price = AnglerAccount::priceLines((new ReservationTerms)->forceFill($terms));
+        $details = [];
+
+        foreach ($price['nights'] as $night) {
+            $details[] = ['label' => $night['label'], 'amount_cents' => $night['total_cents']];
+        }
+
+        return [...$details, ...$price['services']];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function refundRule(OrderItem $item): array
+    {
+        if ($item->kind === OrderItemKind::Permit) {
+            // Wersja demonstracyjna: rezygnacja z pozwolenia opłaconego online wyłącznie przez łowisko (R129).
+            return [__('A permit paid online can be cancelled only by the fishery, before its validity starts.')];
+        }
+
+        $tiers = (array) ($item->snapshot['terms']['refund_policy'] ?? []);
+
+        if ($tiers === []) {
+            return [__('Refund policy not set')];
+        }
+
+        return array_values(array_map(
+            fn (array $tier): string => __(':percent% when cancelled at least :days days before', $tier),
+            $tiers,
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     */
+    private static function season(array $snapshot): ?string
+    {
+        if (! isset($snapshot['valid_from'], $snapshot['valid_to'])) {
+            return null;
+        }
+
+        return __('season :from – :to', [
+            'from' => CarbonImmutable::parse((string) $snapshot['valid_from'])->format('d.m.Y'),
+            'to' => CarbonImmutable::parse((string) $snapshot['valid_to'])->format('d.m.Y'),
+        ]);
+    }
+}
