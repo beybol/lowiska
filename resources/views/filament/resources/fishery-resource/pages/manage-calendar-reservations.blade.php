@@ -31,9 +31,10 @@
     $filter = $this->statusFilter;
     // Dniówki (085): pierwszy klik zaznacza cały dzień, dniówka to prostokąt jednej komórki; wejściówki — wiersz nad siatką.
     $dayMode = (bool) $fishery->day_ticket_sale_enabled;
-    $dayPasses = $grid === null ? null : \App\Services\ReservationCalendarDayPasses::for($fishery, $grid->days);
-    // Cena dniówki w komórce — ta sama co w kalendarzu portalu (`DayTicketCellPrice`); panel bez wyprzedzenia sprzedaży dnia.
-    $dayPrices = $dayMode ? new \App\Services\DayTicketCellPrice($fishery, withHorizon: false) : null;
+    $dayPasses = $grid === null ? null : $this->reservationCalendar()->dayPasses($grid);
+    // Lista wejściówek dnia (dane kontaktowe) — ta sama bramka co akcja `dayPasses`; bez niej liczba bez kliknięcia.
+    $canListDayPasses = $this->canListDayPasses();
+    $dayPrices = $this->reservationCalendar()->dayTicketPrices();
     $today = \Carbon\CarbonImmutable::now($fishery->timezoneName())->startOfDay();
     $barClasses = [
         'confirmed' => 'border border-emerald-600 bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100',
@@ -244,8 +245,10 @@
                                 @foreach ($grid->days as $day)
                                     @php $passCount = $dayPasses->countOn($day); @endphp
                                     <td class="border-r border-b border-gray-200 bg-sky-50/50 p-0 text-center dark:border-white/10 dark:bg-sky-500/5">
-                                        @if ($passCount > 0)
+                                        @if ($passCount > 0 && $canListDayPasses)
                                             <button type="button" wire:click="mountAction('dayPasses', { date: '{{ $day->toDateString() }}' })" data-day-pass-count="{{ $day->toDateString() }}" class="w-full py-1 text-xs font-semibold text-sky-800 hover:underline dark:text-sky-200" title="{{ __('Day passes') }}">{{ $passCount }}</button>
+                                        @elseif ($passCount > 0)
+                                            <span data-day-pass-count="{{ $day->toDateString() }}" class="block py-1 text-xs font-semibold text-sky-800 dark:text-sky-200">{{ $passCount }}</span>
                                         @else
                                             <span class="block py-1 text-xs text-gray-400">0</span>
                                         @endif

@@ -153,6 +153,18 @@ final class ReservationCalendar
         return new ReservationCalendarGrid($days, $rows, $today);
     }
 
+    /** Wiersz „Wejściówki" nad siatką okna (zadanie 085) — liczby z jednego zapytania. */
+    public function dayPasses(ReservationCalendarGrid $grid): ReservationCalendarDayPasses
+    {
+        return ReservationCalendarDayPasses::for($this->fishery, $grid->days);
+    }
+
+    /** Cena dniówki w komórce (zadanie 085) — ta sama co w portalu, bez wyprzedzenia sprzedaży dnia; `null` bez dniówek. */
+    public function dayTicketPrices(): ?DayTicketCellPrice
+    {
+        return $this->fishery->day_ticket_sale_enabled ? new DayTicketCellPrice($this->fishery, withHorizon: false) : null;
+    }
+
     /**
      * Liczniki nad siatką: przyjazdy i wyjazdy dziś (w strefie łowiska), niepotwierdzone, do kontaktu.
      *

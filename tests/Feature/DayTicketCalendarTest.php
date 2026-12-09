@@ -227,3 +227,18 @@ test('the panel cell shows the day ticket price like the portal — only on days
         ->not->toContain('data-cell-day-price')
         ->not->toContain('data-day-price-legend');
 });
+
+test('a quick day ticket with an unreadable date is refused, not booked for today (review 081–087)', function () {
+    [$fishery, $position, $owner] = ReservationFixtures::dayFishery();
+    $this->actingAs($owner);
+
+    Livewire::test(ManageCalendar::class, ['record' => $fishery->getKey()])
+        ->call('selectCell', $position->id, '2026-05-14')
+        ->callAction(
+            TestAction::make('quickBook')->arguments(['kind' => 'day_ticket', 'position' => $position->id, 'date' => 'not-a-date']),
+            data: ['angler_name' => 'Telefoniczny Klient', 'angler_phone' => '+48600', 'anglers' => 1, 'companions' => 0],
+        )
+        ->assertStatus(404);
+
+    expect(Reservation::query()->count())->toBe(0);
+});

@@ -119,13 +119,18 @@ final class RefundPolicy
         return $normalized !== [] && max(array_column($normalized, 'percent')) === 0;
     }
 
-    public function forCancellation(CarbonInterface|string $firstNight, CarbonInterface $cancelledAt): RefundDecision
+    /**
+     * @param  CarbonInterface|null  $startsAt  zamrożony początek zapisanej rezerwacji (`starts_at`) — rezerwacja dnia
+     *                                          ma godziny z chwili zakupu (084-R5); bez niego — z bieżących godzin łowiska
+     */
+    public function forCancellation(CarbonInterface|string $firstNight, CarbonInterface $cancelledAt, ?CarbonInterface $startsAt = null): RefundDecision
     {
         $timezone = $this->fishery->timezoneName();
         $stayStartsOn = CarbonImmutable::parse($firstNight, $timezone)->startOfDay();
         $cancelled = CarbonImmutable::instance($cancelledAt)->setTimezone($timezone);
+        $cutoff = $startsAt !== null ? CarbonImmutable::instance($startsAt) : $this->startsAt($stayStartsOn);
 
-        if ($cancelled >= $this->startsAt($stayStartsOn)) {
+        if ($cancelled >= $cutoff) {
             return RefundDecision::stayStarted();
         }
 

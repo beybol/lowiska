@@ -130,7 +130,6 @@ class OrderItem extends Model
         return $this->reservation_id !== null || $this->permit_purchase_id !== null;
     }
 
-    /** Krótki opis pozycji dla list i dziennika: nazwa stanowiska albo rodzaju pozwolenia z migawki. */
     /** Typ dnia pozycji rezerwacji — dniówka albo wejściówka (zadanie 086); `null` dla pobytu i pozwolenia. */
     public function dayKind(): ?ReservationKind
     {
@@ -142,6 +141,7 @@ class OrderItem extends Model
         return $this->dayKind() !== null;
     }
 
+    /** Krótki opis pozycji dla list i dziennika: nazwa stanowiska albo rodzaju pozwolenia z migawki. */
     public function title(): string
     {
         $snapshot = $this->snapshot ?? [];

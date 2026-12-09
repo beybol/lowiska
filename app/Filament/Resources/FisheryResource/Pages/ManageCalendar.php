@@ -1061,14 +1061,27 @@ class ManageCalendar extends Page
      * Lista wejściówek dnia po kliknięciu liczby w wierszu „Wejściówki" (R16) — wyłącznie wejściówki TEGO łowiska; data
      * z argumentu to dane od klienta. Wiersz otwiera szczegóły rezerwacji.
      */
+    /** Lista wejściówek dnia niesie dane kontaktowe — jawnie polityka rezerwacji (przegląd 081–087). */
+    public function canListDayPasses(): bool
+    {
+        return Gate::allows('viewAny', Reservation::class);
+    }
+
     public function dayPassesAction(): Action
     {
         return Action::make('dayPasses')
             ->modalHeading(fn (array $arguments): string => __('Day passes').' · '.CalendarQuickBook::day($this->fishery(), $arguments['date'] ?? null)?->format('d.m.Y'))
-            ->modalContent(fn (array $arguments): View => view('filament.resources.fishery-resource.pages.calendar-day-passes', [
-                'reservations' => ReservationCalendarDayPasses::on($this->fishery(), CalendarQuickBook::day($this->fishery(), $arguments['date'] ?? null)),
-                'currency' => $this->fishery()->currency?->name,
-            ]))
+            // ⚠️ Lista niesie imię, telefon i kwotę każdej wejściówki — jawnie polityka rezerwacji, nie tylko wgląd
+            // w łowisko strony (przegląd 081–087).
+            ->visible(fn (): bool => $this->canListDayPasses())
+            ->modalContent(function (array $arguments): View {
+                Gate::authorize('viewAny', Reservation::class);
+
+                return view('filament.resources.fishery-resource.pages.calendar-day-passes', [
+                    'reservations' => ReservationCalendarDayPasses::on($this->fishery(), CalendarQuickBook::day($this->fishery(), $arguments['date'] ?? null)),
+                    'currency' => $this->fishery()->currency?->name,
+                ]);
+            })
             ->modalSubmitAction(false)
             ->modalCancelActionLabel(__('Close'))
             ->modalWidth('lg');

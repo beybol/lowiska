@@ -21,6 +21,10 @@ final class ReservationConfirmation
     /**
      * Termin nie przekracza początku pobytu (047, E1; ADR-024 aktualizacja 11.10): niepotwierdzona
      * rezerwacja wygasa najpóźniej w chwili rozpoczęcia — pobyt w toku nigdy nie wygasa.
+     *
+     * ⚠️ Pobyt albo dzień JUŻ rozpoczęty w chwili wpisu (operator wpisuje dniówkę na dziś o 9:00) — `null`, czyli
+     * rezerwacja potwierdzona od razu. Termin równy minionemu początkowi wygasiłby ją przy najbliższym przebiegu
+     * `reservations:expire`, a pobyt w toku nie wygasa (przegląd 081–087).
      */
     public static function deadlineFor(Fishery $fishery, ?CarbonImmutable $now = null, ?CarbonImmutable $stayStartsAt = null): ?CarbonImmutable
     {
@@ -28,8 +32,14 @@ final class ReservationConfirmation
             return null;
         }
 
+        $now = CarbonImmutable::instance($now ?? now());
+
+        if ($stayStartsAt !== null && $stayStartsAt <= $now) {
+            return null;
+        }
+
         $hours = (int) ($fishery->manual_reservation_hold_hours ?: Fishery::DEFAULT_HOLD_HOURS);
-        $deadline = CarbonImmutable::instance($now ?? now())->addHours(max(1, min(Fishery::MAX_HOLD_HOURS, $hours)));
+        $deadline = $now->addHours(max(1, min(Fishery::MAX_HOLD_HOURS, $hours)));
 
         return $stayStartsAt !== null && $stayStartsAt < $deadline ? $stayStartsAt : $deadline;
     }

@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CancellationReason;
 use App\Enums\RefundOutcome;
 use App\Filament\Resources\FisheryResource\Pages\ManageRefundPolicy;
+use App\Services\Booking\BookingRefund;
+use App\Services\Booking\CancellationRequest;
 use App\Services\RefundPolicy;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -94,4 +97,22 @@ test('the refund policy screen has a separate day set, only for a fishery sellin
 
     Livewire::test(ManageRefundPolicy::class, ['record' => $staysOnly->getRouteKey()])
         ->assertDontSee(__('At least this many days before the day'));
+});
+
+test('the day starts at its FROZEN hour for a refund — a later change of the fishery hours does not move it (review 081–087)', function () {
+    [$fishery, $position] = ReservationFixtures::dayFishery(['day_sale_refund_policy' => [['days' => 0, 'percent' => 100]]]);
+    $reservation = ReservationFixtures::bookDay($fishery, $position, '2026-05-13');
+
+    // Dniówka sprzedana z dniem od 5:00; łowisko przesuwa potem początek dnia na 8:00.
+    $fishery->update(['day_sale_start_time' => '08:00:00']);
+    $reservation = $reservation->fresh(['fishery', 'terms']);
+    $decide = fn (string $moment) => BookingRefund::decide(
+        $reservation,
+        new CancellationRequest(CancellationReason::Angler),
+        CarbonImmutable::parse($moment, 'Europe/Warsaw'),
+    );
+
+    expect($decide('2026-05-13 04:59')->percent)->toBe(100)
+        // 6:00 — po zamrożonym początku (5:00), choć przed nowym (8:00): odwołania już nie ma.
+        ->and($decide('2026-05-13 06:00')->percent)->toBe(0);
 });

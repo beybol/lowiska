@@ -424,7 +424,9 @@ Decyzja: [ADR-027](../adr/ADR-027-kolizje-konfiguracji-z-rezerwacjami.md); zasad
   (zadanie 062): niepotwierdzone pozwolenie nie wygasa ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §3).
 - **`confirm_by` liczy wyłącznie `ReservationConfirmation::deadlineFor()`: `min(teraz + okno, początek pobytu)`**
   albo `null` (ADR-024, aktualizacja 11.10.2026), wołane przez `ReservationFormSubmission` — formularz C
-  i krótki formularz kalendarza. Niepotwierdzona rezerwacja wygasa najpóźniej w chwili rozpoczęcia pobytu;
+  i krótki formularz kalendarza, dla doby i dnia. **Pobyt albo dzień już rozpoczęty w chwili wpisu → `null`, czyli
+  rezerwacja potwierdzona od razu** (termin równy minionemu początkowi wygasiłby ją przy najbliższym przebiegu
+  komendy). Niepotwierdzona rezerwacja wygasa najpóźniej w chwili rozpoczęcia pobytu;
   `expire()` pomija pobyty rozpoczęte z terminem sprzed tej reguły, więc pobyt w toku nie wygasa. Zmiana
   ustawień nie przepisuje terminów rezerwacji już założonych.
 - **Wygasza wyłącznie `reservations:expire`** przez `ReservationBooking::expire()` (blokada wiersza, ponowne

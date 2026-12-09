@@ -18,6 +18,7 @@ use App\Services\AmountFormatter;
 use App\Services\DayPassCounter;
 use App\Services\Orders\DayPurchaseState;
 use App\Services\Orders\OrderDayRequest;
+use App\Services\Orders\OrderFulfilment;
 use App\Services\Orders\OrderPlacement;
 use App\Services\Orders\OrderRequest;
 use App\Services\Orders\OrderSummary;
@@ -246,4 +247,31 @@ test('a day that cannot be sold online refuses the order and leaves nothing behi
         ->assertRedirect();
 
     expect(Order::query()->count())->toBe(0)->and(ReservationSlot::query()->count())->toBe(0);
+});
+
+test('a late payment of a day ticket retakes the day when it is still free and fails when someone took it (R117, review 081–087)', function () {
+    [$fishery, $position] = dayShop086();
+    $first = OrderFixtures::angler();
+    $second = OrderFixtures::angler('drugi@example.com');
+    $fields = ['position' => $position->getKey(), 'date' => '2026-05-13', 'anglers' => 1, 'companions' => 0];
+
+    // Dzień nadal wolny — spóźniona płatność odzyskuje slot dnia z migawki i kończy się rezerwacją.
+    dayStore086($first, $fishery, ReservationKind::DayTicket, $fields);
+    $late = Order::query()->sole();
+    Date::setTestNow(CarbonImmutable::parse('2026-04-01 12:45', 'Europe/Warsaw'));
+
+    expect(app(OrderFulfilment::class)->fulfil($late)->succeeded)->toBeTrue()
+        ->and($late->fresh()->status)->toBe(OrderStatus::Paid)
+        ->and(Reservation::query()->sole()->kind)->toBe(ReservationKind::DayTicket)
+        ->and(ReservationSlot::query()->sole()->slot_type)->toBe(SlotType::DayTicket);
+
+    // Inny dzień: blokada wygasła, a w tym czasie dzień kupił ktoś inny — spóźniona płatność nie dostaje dnia.
+    dayStore086($first, $fishery, ReservationKind::DayTicket, ['date' => '2026-05-15'] + $fields);
+    $expired = Order::query()->latest('id')->first();
+    Date::setTestNow(CarbonImmutable::parse('2026-04-01 13:30', 'Europe/Warsaw'));
+    dayStore086($second, $fishery, ReservationKind::DayTicket, ['date' => '2026-05-15'] + $fields)->assertRedirect();
+
+    expect(app(OrderFulfilment::class)->fulfil($expired)->succeeded)->toBeFalse()
+        ->and(Reservation::query()->count())->toBe(1)
+        ->and(ReservationSlot::query()->whereNull('reservation_id')->sole()->order_item_id)->not->toBe($expired->items()->sole()->id);
 });

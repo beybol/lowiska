@@ -86,6 +86,11 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 ### Poprawione
 - Zapis „Cennika” ze stawką albo dopłatą bez kwoty kończył się błędem serwera — pole kwoty stało się wymagane,
   a formularz pokazywał komunikat przy nim.
+- Dniówka, wejściówka albo doba wpisana przez łowisko na termin, który już się zaczął (np. dniówka na dziś o 9:00),
+  w łowisku wymagającym potwierdzenia wygasała po kilku minutach — była potwierdzana od razu.
+- Anulacja dniówki liczyła chwilę rozpoczęcia dnia z bieżących godzin łowiska zamiast z godzin z chwili zakupu,
+  więc zmiana godzin łowiska zmieniała zwrot.
+- Lista wejściówek dnia w kalendarzu panelu wymagała uprawnienia do rezerwacji, nie tylko wglądu w łowisko.
 
 ### Usunięte
 - Stan pozwolenia „Zwrócone” — dotychczasowe zwrócone pozwolenia stały się anulowanymi z płatnością „Do zwrotu”.

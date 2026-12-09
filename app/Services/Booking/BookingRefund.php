@@ -47,9 +47,10 @@ final readonly class BookingRefund
             return 100;
         }
 
-        // Dniówka i wejściówka — progi dnia, od początku dnia łowiska (zadanie 086).
+        // Dniówka i wejściówka — progi dnia, od ZAMROŻONEGO początku dnia (zadanie 086, 084-R5): zmiana godzin łowiska
+        // po zakupie nie przesuwa granicy „dzień się zaczął".
         $decision = RefundPolicy::frozen($reservation->fishery, $reservation->terms?->refund_policy, $reservation->isDay())
-            ->forCancellation($reservation->first_night_on, $now);
+            ->forCancellation($reservation->first_night_on, $now, $reservation->isDay() ? $reservation->starts_at : null);
 
         return $decision->percent ?? 0;
     }

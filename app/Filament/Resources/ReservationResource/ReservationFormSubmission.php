@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ReservationResource;
 use App\Enums\ReservationKind;
 use App\Enums\ReservationSource;
 use App\Enums\SaleUnavailabilityReason;
+use App\Filament\Resources\FisheryResource\CalendarQuickBook;
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
 use App\Models\Position;
@@ -93,7 +94,8 @@ final class ReservationFormSubmission
         $position = $kind->hasPosition()
             ? (Position::query()->where('fishery_id', $fishery->getKey())->whereKey($data['position_id'] ?? null)->first() ?? abort(404))
             : null;
-        $date = (string) $data['starts_on'];
+        // ⚠️ Data też od klienta (pole ukryte szybkiego formularza) — pusta albo nieczytelna to nie „dziś" (przegląd 081–087).
+        $date = (CalendarQuickBook::day($fishery, $data['starts_on'] ?? null) ?? abort(404))->toDateString();
 
         return self::afterBooking((new ReservationBooking)->bookDay(new DayBookingRequest(
             kind: $kind,

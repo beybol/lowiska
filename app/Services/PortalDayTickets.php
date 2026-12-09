@@ -36,6 +36,24 @@ final class PortalDayTickets
         return $this->prices()->enabled();
     }
 
+    /**
+     * Liczba osób z wejściówkami dzień po dniu (zadanie 086) — tylko przy sprzedaży wejściówek i publicznej dostępności
+     * (bez niej portal nie zna zajętości, 046); jedno zapytanie na tydzień. `null` — wiersza liczników nie ma.
+     *
+     * @param  list<CarbonImmutable>  $days  dni widocznego tygodnia
+     * @return array<string, int>|null data `Y-m-d` → liczba osób
+     */
+    public function passCounts(array $days): ?array
+    {
+        $fishery = $this->calendar->fishery();
+
+        if (! $fishery->day_pass_sale_enabled || ! $this->calendar->showsOccupancy() || $days === []) {
+            return null;
+        }
+
+        return DayPassCounter::between($fishery, $days[0], $days[count($days) - 1]);
+    }
+
     /** Czy dniówkę na tym stanowisku i w tym dniu da się kupić — `DaySellability` w trybie zajętości siatki. */
     public function sellable(int $positionId, CarbonImmutable $day): bool
     {

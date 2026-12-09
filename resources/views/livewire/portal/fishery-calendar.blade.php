@@ -30,7 +30,7 @@
     $shownPanel = $panel ?? $dayPanel;
     // Wejściówki (zadanie 086): przycisk nad kalendarzem i liczba osób na dzień — liczba tylko przy publicznej dostępności.
     $sellsDayPasses = (bool) $calendar->fishery()->day_pass_sale_enabled;
-    $dayPasses = $sellsDayPasses && $calendar->showsOccupancy() ? \App\Services\DayPassCounter::between($calendar->fishery(), $days[0], $days[6]) : null;
+    $dayPasses = $calendar->dayTickets()->passCounts($days);
     $dayMode = $calendar->dayTickets()->enabled();
     $viewedPosition = $selection->positionId();
     $anchorColumn = $selection->anchorColumn();

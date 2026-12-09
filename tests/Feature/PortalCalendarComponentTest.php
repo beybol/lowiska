@@ -242,7 +242,7 @@ test('the snapshot holds identifiers and text only — no model of the fishery',
 
     $data = calendarSnapshot($this->get('/pl/mazowsze/zalew-komponentu?tydzien=2026-05-11')->assertOk())['data'];
 
-    expect(array_keys($data))->toEqualCanonicalizing(['fisheryId', 'week', 'anglers', 'group', 'features', 'day', 'position', 'from', 'nights'])
+    expect(array_keys($data))->toEqualCanonicalizing(['fisheryId', 'week', 'anglers', 'group', 'features', 'day', 'position', 'from', 'nights', 'ticket'])
         ->and($data['fisheryId'])->toBe($fishery->id)
         ->and($data['week'])->toBe('2026-05-11');
 });

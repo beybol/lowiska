@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use Tests\Support\ReservationFixtures;
@@ -100,4 +101,25 @@ test('the day pass list shows nothing for a malformed date', function () {
     Livewire::test(ManageCalendar::class, ['record' => $fishery->getKey()])
         ->mountAction(TestAction::make('dayPasses')->arguments(['date' => '2026-05-14 OR 1=1']))
         ->assertMountedActionModalSee(__('No day passes on this day.'));
+});
+
+test('the list of day passes needs access to reservations, not only to the fishery (review 081–087)', function () {
+    [$fishery, , $owner] = ReservationFixtures::dayFishery();
+    ReservationFixtures::bookDay($fishery, null, '2026-05-14', [
+        'angler' => new AnglerDetails('Anna Nowak', 'anna@example.com', '+48500100300'),
+    ]);
+    $this->actingAs($owner);
+    // Rola z wglądem w łowisko, ale bez listy rezerwacji — polityka rezerwacji odmawia.
+    Gate::before(fn ($user, string $ability, array $arguments) => $ability === 'viewAny' && ($arguments[0] ?? null) === Reservation::class ? false : null);
+
+    $page = Livewire::test(ManageCalendar::class, ['record' => $fishery->getKey()])
+        ->assertActionHidden(TestAction::make('dayPasses')->arguments(['date' => '2026-05-14']))
+        // Liczba zostaje, ale bez kliknięcia otwierającego listę.
+        ->assertSeeHtml('data-day-pass-count="2026-05-14"')
+        ->assertDontSeeHtml("mountAction('dayPasses'");
+
+    // Wywołanie z pominięciem przycisku nie otwiera okna z listą.
+    $page->mountAction(TestAction::make('dayPasses')->arguments(['date' => '2026-05-14']))
+        ->assertActionNotMounted(TestAction::make('dayPasses'));
+    expect($page->instance()->canListDayPasses())->toBeFalse();
 });

@@ -140,3 +140,15 @@ test('the command is scheduled every five minutes', function () {
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('*/5 * * * *');
 });
+
+test('the deadline never precedes the booking: a stay or day already under way is confirmed at once (review 081–087)', function () {
+    [$fishery] = ReservationFixtures::bookableFishery(['manual_reservation_confirmation_required' => true, 'manual_reservation_hold_hours' => 48]);
+    $now = CarbonImmutable::now();
+
+    // Rozpoczęty przed chwilą wpisu (dniówka na dziś o 9:00, dzień od 5:00) — bez terminu, potwierdzona od razu.
+    expect(ReservationConfirmation::deadlineFor($fishery, $now, $now->subHours(4)))->toBeNull()
+        ->and(ReservationConfirmation::deadlineFor($fishery, $now, $now))->toBeNull()
+        // Przed początkiem — najpóźniej początek, a z daleka — teraz + okno.
+        ->and(ReservationConfirmation::deadlineFor($fishery, $now, $now->addHours(3))?->equalTo($now->addHours(3)))->toBeTrue()
+        ->and(ReservationConfirmation::deadlineFor($fishery, $now, $now->addDays(10))?->equalTo($now->addHours(48)))->toBeTrue();
+});

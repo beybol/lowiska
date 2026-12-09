@@ -101,7 +101,9 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
 - **Zamrożone warunki dnia — `ReservationTermsSnapshot::buildDay()`** (`SCHEMA_VERSION` 4): blok `day` (typ, data, chwile
   początku i końca), rozbicie ceny dnia (`dayBreakdown()`: linie osób, opłata, wpływ pozwolenia, ulga, suma — bez `nights`),
   bez usług; wejściówka bez `position_snapshot`. Polityka zwrotu dnia: progi dni łowiska zamrożone w `refund_policy`
-  (`RefundPolicy::forDays()`; brak progów = bez zwrotu — [`cennik.md`](cennik.md) §8).
+  (`RefundPolicy::forDays()`; brak progów = bez zwrotu — [`cennik.md`](cennik.md) §8). Granica „dzień się zaczął,
+  odwołania już nie ma" przy anulacji zapisanej rezerwacji dnia to jej ZAMROŻONY `starts_at` (`BookingRefund` →
+  `RefundPolicy::forCancellation(..., $startsAt)`), nie bieżące godziny łowiska — zmiana godzin po zakupie jej nie przesuwa.
 - ⚠️ **Zmiany warunków dnia jeszcze nie ma:** `BookingChange` (ścieżka `rebook()`) odrzuca rezerwację dnia wyjątkiem —
   przeliczyłaby ją jako doby. Usług dodatkowych dnia ścieżka zapisu nie przyjmuje.
 - **Realizacja zamówienia (`fulfil()`) bierze typ z zamrożonych warunków pozycji** (`ReservationKind::ofTerms()`);
@@ -139,8 +141,10 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
   z `DayPricing` dla jednego łowiącego. ⚠️ Nie składaj napisu ceny dnia drugi raz w widoku ani w kolejnym kalendarzu.
 - **Wiersz „Wejściówki" nad siatką** (`ReservationCalendarDayPasses`, liczby z `DayPassCounter::between()`): widoczny przy
   włączonej sprzedaży wejściówek albo gdy w oknie są wejściówki (R3). Klik w liczbę otwiera listę wejściówek dnia
-  (akcja `dayPasses`, tylko to łowisko; data nieczytelna = pusta lista). „+ Wejściówka" — wyłącznie przy włączonej
-  sprzedaży.
+  (akcja `dayPasses`, tylko to łowisko; data nieczytelna = pusta lista; lista niesie dane kontaktowe, więc akcja
+  wymaga JAWNIE `viewAny` na rezerwacjach, nie tylko wglądu w łowisko). „+ Wejściówka" — wyłącznie przy włączonej
+  sprzedaży. Liczby wiersza i cenę dniówki w komórce podaje `ReservationCalendar` (`dayPasses()`, `dayTicketPrices()`),
+  w portalu — `PortalDayTickets::passCounts()`; widok niczego nie liczy.
 - **Formularz to jeden `ReservationFormSchema` z polem typu** (R2, R5); pola zależne od typu składa
   `ReservationKindFields`, podgląd oferty dnia — `DayFormQuote`, zapis dnia — `ReservationFormSubmission::bookDay()`
   (`ReservationBooking::bookDay()`). Pole typu pokazuje tylko typy, które łowisko sprzedaje, i znika przy jednym typie
