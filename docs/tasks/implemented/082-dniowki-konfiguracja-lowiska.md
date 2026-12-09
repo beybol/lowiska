@@ -3,7 +3,7 @@
 
 ## Kontekst etapu 8 (wspólny dla zadań 082–087)
 
-Specyfikacja etapu: [DNIOWKI-I-WEJSCIOWKI.md](../project/DNIOWKI-I-WEJSCIOWKI.md) (ustalenia, rozstrzygnięcia R1–R17, przepływy, **mapa zmian** — wiersze tego zadania) i [makieta](../project/mockups/makieta-081-dniowki-i-wejsciowki.html). W skrócie: **dniówka** to
+Specyfikacja etapu: [DNIOWKI-I-WEJSCIOWKI.md](../../project/DNIOWKI-I-WEJSCIOWKI.md) (ustalenia, rozstrzygnięcia R1–R17, przepływy, **mapa zmian** — wiersze tego zadania) i [makieta](../../project/mockups/makieta-081-dniowki-i-wejsciowki.html). W skrócie: **dniówka** to
 rezerwacja nowego typu na jeden dzień na stanowisku (godziny dnia łowiska, np. 5:00–22:00, bez noclegu); **wejściówka**
 to rezerwacja tego typu bez stanowiska — bez gwarancji miejsca i bez limitu. Cena za osobę (łowiący, towarzyszący), dwie
 stawki; opłata rezerwacyjna opcjonalna i tylko przy dniówce ze stanowiskiem; posiadacz pozwolenia — wpływ wg rodzaju
@@ -20,7 +20,7 @@ stanowiskach, z jakim wyprzedzeniem i z jaką opłatą rezerwacyjną za dniówk�
 ## Wymagania
 
 Numery R295–R306 odsyłają do „Rozstrzygnięć" tego zadania; R1–R17 — do specyfikacji etapu
-([DNIOWKI-I-WEJSCIOWKI.md](../project/DNIOWKI-I-WEJSCIOWKI.md)).
+([DNIOWKI-I-WEJSCIOWKI.md](../../project/DNIOWKI-I-WEJSCIOWKI.md)).
 
 1. **Ekran „Sprzedaż i sezony" łowiska** (panel właściciela i admina) — nowa sekcja „Sprzedaż dzienna":
    - godziny dnia: początek i koniec, w strefie łowiska (R10, R299);
@@ -92,7 +92,7 @@ Numery R295–R306 odsyłają do „Rozstrzygnięć" tego zadania; R1–R17 — 
 
 - Pliki konwencji: `konfiguracja-lowiska.md`, `panel-wlasciciela.md`, `dziennik-zmian.md`, `dostepnosc.md`,
   `autoryzacja.md` §4 (reguła na wartościach pola wielokrotnego wyboru).
-- Specyfikacja etapu wiąże: [DNIOWKI-I-WEJSCIOWKI.md](../project/DNIOWKI-I-WEJSCIOWKI.md) — ustalenia, R1–R17, mapa
+- Specyfikacja etapu wiąże: [DNIOWKI-I-WEJSCIOWKI.md](../../project/DNIOWKI-I-WEJSCIOWKI.md) — ustalenia, R1–R17, mapa
   zmian.
 - ⚠️ `PositionResource::form()` jest na ratchecie złożoności kognitywnej (17) — pole flagi w osobnej metodzie, bez
   wzrostu wartości.
@@ -102,10 +102,10 @@ Numery R295–R306 odsyłają do „Rozstrzygnięć" tego zadania; R1–R17 — 
 ## Na start `/review-task 082` (sesja bez kontekstu rozmowy z 08.12.2026)
 
 Przeczytaj przed oceną zadania:
-1. [Specyfikacja etapu — DNIOWKI-I-WEJSCIOWKI.md](../project/DNIOWKI-I-WEJSCIOWKI.md) — „Ustalenia autora",
+1. [Specyfikacja etapu — DNIOWKI-I-WEJSCIOWKI.md](../../project/DNIOWKI-I-WEJSCIOWKI.md) — „Ustalenia autora",
    „Rozstrzygnięcia z przeglądu makiety" R1–R17, „Przepływy" i **„Mapa zmian" — wiersze z „082" w kolumnie „Zad."**.
-2. [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md) i [ADR-040](../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md) — przyjęte, opcja A.
-3. [Makieta](../project/mockups/makieta-081-dniowki-i-wejsciowki.html) — sekcje A2, P1 (nagłówek z zasadami).
+2. [ADR-039](../../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md) i [ADR-040](../../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md) — przyjęte, opcja A.
+3. [Makieta](../../project/mockups/makieta-081-dniowki-i-wejsciowki.html) — sekcje A2, P1 (nagłówek z zasadami).
 4. Pliki konwencji z kolumny „Konwencje" mapy zmian.
 
 Otwarte pytania znane ze specyfikacji — **rozstrzygnięte w `/review-task 082` (08.12.2026)**:
@@ -191,6 +191,6 @@ konwencji i kodu. Numeracja kontynuuje globalną (080 kończy się na R294), że
 
 ## Powiązane ADR-y
 
-- [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md), [ADR-040](../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md) (ze specyfikacji etapu) (dniówka w modelu rezerwacji; druga jednostka sprzedaży)
-- [ADR-025](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md) — pkt 10 (zmiana godzin a zapisane terminy, R305)
-- [ADR-006](../adr/ADR-006-natywne-komponenty-filamenta-zamiast-recznych-przeplywow.md) — strony ustawień łowiska
+- [ADR-039](../../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md), [ADR-040](../../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md) (ze specyfikacji etapu) (dniówka w modelu rezerwacji; druga jednostka sprzedaży)
+- [ADR-025](../../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md) — pkt 10 (zmiana godzin a zapisane terminy, R305)
+- [ADR-006](../../adr/ADR-006-natywne-komponenty-filamenta-zamiast-recznych-przeplywow.md) — strony ustawień łowiska

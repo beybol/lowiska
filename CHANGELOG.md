@@ -14,6 +14,7 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 <!-- Kolejne wpisy trafiają tutaj, pogrupowane w sekcje:
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
+## [0.0.6] - 2026-12-09
 
 ### Dodane
 - Sekcja „Sprzedaż dzienna” na ekranie „Sprzedaż i sezony”: operator ustawił, czy łowisko sprzedaje dniówki (dzień

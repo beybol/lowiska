@@ -2,7 +2,7 @@
 
 ## Kontekst etapu 8 (wspólny dla zadań 081–086)
 
-Specyfikacja etapu: [DNIOWKI-I-WEJSCIOWKI.md](../project/DNIOWKI-I-WEJSCIOWKI.md) (ustalenia, rozstrzygnięcia R1–R17, przepływy, **mapa zmian** — wiersze tego zadania) i [makieta](../project/mockups/makieta-081-dniowki-i-wejsciowki.html). W skrócie: **dniówka** to
+Specyfikacja etapu: [DNIOWKI-I-WEJSCIOWKI.md](../../project/DNIOWKI-I-WEJSCIOWKI.md) (ustalenia, rozstrzygnięcia R1–R17, przepływy, **mapa zmian** — wiersze tego zadania) i [makieta](../../project/mockups/makieta-081-dniowki-i-wejsciowki.html). W skrócie: **dniówka** to
 rezerwacja nowego typu na jeden dzień na stanowisku (godziny dnia łowiska, np. 5:00–22:00, bez noclegu); **wejściówka**
 to rezerwacja tego typu bez stanowiska — bez gwarancji miejsca i bez limitu. Cena za osobę (łowiący, towarzyszący), dwie
 stawki; opłata rezerwacyjna opcjonalna i tylko przy dniówce ze stanowiskiem; posiadacz pozwolenia — wpływ wg rodzaju
@@ -69,11 +69,11 @@ online (086).
 ## Na start `/review-task 084` (sesja bez kontekstu rozmowy z 08.12.2026)
 
 Przeczytaj przed oceną zadania:
-1. [Specyfikacja etapu — DNIOWKI-I-WEJSCIOWKI.md](../project/DNIOWKI-I-WEJSCIOWKI.md) — „Ustalenia autora", „Rozstrzygnięcia" R1–R17,
+1. [Specyfikacja etapu — DNIOWKI-I-WEJSCIOWKI.md](../../project/DNIOWKI-I-WEJSCIOWKI.md) — „Ustalenia autora", „Rozstrzygnięcia" R1–R17,
    „Przepływy" i **„Mapa zmian" — wiersze z kolumną „084"**. Przebieg ustaleń i pytania do makiety —
-   [zadanie 081](implemented/081-dniowki-i-wejsciowki-specyfikacja-i-makiety.md).
-2. [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md) i [ADR-040](../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md) — przyjęte, opcja A.
-3. [Makieta](../project/mockups/makieta-081-dniowki-i-wejsciowki.html) — sekcje P1, P2, P4.
+   [zadanie 081](081-dniowki-i-wejsciowki-specyfikacja-i-makiety.md).
+2. [ADR-039](../../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md) i [ADR-040](../../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md) — przyjęte, opcja A.
+3. [Makieta](../../project/mockups/makieta-081-dniowki-i-wejsciowki.html) — sekcje P1, P2, P4.
 4. Pliki konwencji z kolumny „Konwencje" mapy zmian.
 
 Otwarte pytania znane z 081 — **rozstrzygnięte w `/review-task 084`** (084-R1…R11 niżej):
@@ -134,4 +134,4 @@ specyfikacji i kodu.
 
 ## Powiązane ADR-y
 
-- [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md), [ADR-040](../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md) (z 081); [ADR-025](../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md), [ADR-026](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
+- [ADR-039](../../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.md), [ADR-040](../../adr/ADR-040-dzien-w-warstwie-oferty-i-cennika.md) (z 081); [ADR-025](../../adr/ADR-025-zajetosc-stanowiska-jako-sloty-przedzialowe.md), [ADR-026](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)

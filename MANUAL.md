@@ -61,7 +61,8 @@ W „Moim koncie” wędkarz ma też:
   łowiska i liczbą rezerwacji i pozwoleń (bez szczegółów). Może kliknąć **„Przekaż dane do łowiska”** — połączy wtedy
   konto bez maila z linkiem — albo **„To nie moje”**. Wtedy Ty dostajesz maila (na adres z sekcji „Kontakt” łowiska),
   a wędkarz trafia do „Do kontaktu”. Propozycje widzi tylko konto z potwierdzonym adresem e-mail;
-- zakładkę **„Pozwolenia”** — jego pozwolenia z połączonych łowisk, z limitami, pozwoleniami dzieci i historią.
+- zakładkę **„Pozwolenia”** — jego pozwolenia z połączonych łowisk, z płatnością, limitami, pozwoleniami dzieci
+  i historią. Przy nieopłaconym widzi „Nie daje uprawnień do czasu opłacenia w łowisku”.
   Pozwolenie czekające na potwierdzenie może tu potwierdzić albo kliknąć „To nie ja”. Zrezygnować może przed początkiem
   ważności, ale **nie wtedy, gdy na pozwoleniu są aktywne rezerwacje** (ta sama zasada obowiązuje w linku z maila);
 - zakładkę **„Dane dodatkowe”** — numer karty wędkarskiej i zdjęcie, jeśli któreś łowisko ich wymaga (patrz
@@ -200,7 +201,9 @@ swoim wymaganiem długości; system ostrzeże Cię o tym przy zapisie.
 
 Dzień ma własne godziny — **dzień zaczyna się o** i **kończy się o**, na przykład 5:00–22:00. W odróżnieniu od doby dzień
 **nie przechodzi przez północ**: koniec musi wypadać po początku, tego samego dnia. Godziny są wymagane, gdy włączysz
-dniówki albo wejściówki; zmiana godzin dotyczy dni sprzedawanych od teraz. Dni sprzedają się w tych samych okresach
+dniówki albo wejściówki; zmiana godzin dotyczy dni sprzedawanych od teraz. ⚠️ Dniówki i wejściówki już zapisane
+zostają przy godzinach z chwili zapisu, a system nie sprawdza, czy po zmianie godzin dniówka nie zachodzi na dobę
+sprzedaną obok — przy zmianie godzin rzuć okiem na kalendarz. Dni sprzedają się w tych samych okresach
 sprzedaży co doby. Dwa pola ograniczają zakup — puste znaczy „bez ograniczenia":
 
 - **Sprzedawaj z wyprzedzeniem najwyżej tylu godzin** (od 1 do 8760) — dzień jest w sprzedaży, gdy zaczyna się
@@ -220,7 +223,8 @@ ustawiasz na [Cenniku](#6-cennik).
 - **Ręcznie wpisane rezerwacje i pozwolenia wymagają potwierdzenia** (domyślnie wyłączone) i **okno
   potwierdzenia rezerwacji** w godzinach (domyślnie 48, od 1 do 720). Rezerwacja, którą założysz w panelu, czeka
   wtedy na potwierdzenie i wygasa, jeśli nikt jej nie potwierdzi — najpóźniej w chwili rozpoczęcia pobytu, nigdy
-  w jego trakcie. Wygaśnięcie zwalnia termin. Pozwolenie też czeka na potwierdzenie, ale **nie wygasa** — zostaje
+  w jego trakcie. Rezerwacja wpisana na termin, który już się zaczął (np. dniówka na dziś o 9:00), nie ma kiedy
+  czekać — jest potwierdzona od razu. Wygaśnięcie zwalnia termin. Pozwolenie też czeka na potwierdzenie, ale **nie wygasa** — zostaje
   oczekujące, dopóki go nie potwierdzisz albo nie anulujesz. Zmiana ustawienia dotyczy kolejnych wpisów, nie już
   założonych. Więcej w [Rezerwacjach](#15-rezerwacje) i [Pozwoleniach wędkarzy](#pozwolenia-wędkarzy).
 - **Pokazuj zajęte doby w portalu** — wędkarz widzi w kalendarzu łowiska, które doby są zajęte (bez
@@ -336,8 +340,9 @@ Pod listą reguł są dwa ustawienia całego łowiska:
 - **Opłata rezerwacyjna** — kwota **za dobę**, niezależna od liczby osób. Płaci ją każdy rezerwujący, także
   posiadacz pozwolenia. Puste pole znaczy „bez opłaty". **Dniówka ma w tej sekcji własną kwotę** — pobieraną raz od
   dniówki na stanowisku (puste pole = bez opłaty); wejściówka opłaty rezerwacyjnej nie ma.
-- **Cena dla posiadaczy pozwoleń** — co płaci za stanowisko (stawki i dopłaty) wędkarz z ważnym pozwoleniem
-  długoterminowym obejmującym łowisko: **pełna** (płaci jak każdy), **zniesiona** (płaci tylko opłatę
+- **Cena dla posiadaczy pozwoleń** — co płaci za stanowisko (stawki i dopłaty) wędkarz z ważnym i **opłaconym**
+  pozwoleniem długoterminowym obejmującym łowisko (patrz [Pozwolenia wędkarzy](#pozwolenia-wędkarzy)): **pełna**
+  (płaci jak każdy), **zniesiona** (płaci tylko opłatę
   rezerwacyjną) albo **obniżona** o procent lub o kwotę za dobę.
 
 W rozbiciu ceny opłata rezerwacyjna i zniżka posiadacza są osobnymi pozycjami. Nowa rezerwacja zapamiętuje opłatę
@@ -358,6 +363,11 @@ i przedsprzedaży. Ustawisz je także przed włączeniem sprzedaży dziennej w [
 Wędkarz widzi stawki w zakładce „Cennik" portalu, w osobnej sekcji **Dniówki i wejściówki** — po stawkach za dobę,
 przed usługami. Sekcja pokazuje tylko to, co łowisko sprzedaje i ma dla tego stawkę łowiącego; obok stawek widać
 godziny dnia i opłatę rezerwacyjną dniówki.
+
+Cenę dniówki dla jednego łowiącego widać też w komórkach kalendarza — w panelu i na stronie łowiska — jako „dzień
+60 zł" pod ceną doby, w dniach, w których dniówkę da się sprzedać. Ulgę posiadacza pozwolenia w dniówce i wejściówce
+ustawiasz przy rodzaju pozwolenia (patrz [Wpływ na dniówki](#12-pozwolenia-długoterminowe)); dostaje ją tylko jeden
+łowiący — sam posiadacz.
 
 ## 7. Kalendarz
 
@@ -390,7 +400,8 @@ podsumowaniu zamówienia albo płaci, a system trzyma dla niego te doby. Klikni�
 końca blokady, bez danych wędkarza. Takiej blokady **nie zwolnisz ani nie nadpiszesz** — rezerwacja na te doby
 dostanie odmowę „zablokowane przez zakup online” z godziną końca. Blokada trwa 15 minut; rozpoczęta płatność przedłuża
 ją najwyżej o kolejne 15. Gdy wędkarz zapłaci, pasek zmienia się w zwykłą rezerwację z ikoną 🛒; gdy nie — znika.
-W portalu inni wędkarze widzą te doby po prostu jako zajęte.
+W portalu inni wędkarze widzą te doby po prostu jako zajęte. Dniówka w trakcie zakupu wygląda tak samo, tylko jako
+prostokąt na cały dzień („dd.mm · Dniówka”); wejściówka w trakcie zakupu nie ma paska i nie wchodzi do liczby wejściówek.
 
 **Zaznaczanie pobytu:**
 
@@ -411,6 +422,25 @@ edycji, gdzie dodasz usługi, cenę uzgodnioną i resztę szczegółów.
 
 **Zablokuj…** zakłada blokadę sprzedaży zaznaczonego stanowiska na zaznaczone doby. Jeśli na tych dobach
 jest rezerwacja, trafisz na ekran decyzji (patrz [Blokady i ograniczenia](#13-blokady-i-ograniczenia)).
+
+**Dniówki i wejściówki w kalendarzu.** Gdy łowisko sprzedaje dni (patrz [Sprzedaż i sezony](#4-sprzedaż-i-sezony)),
+kalendarz zmienia się tak:
+
+- **Dniówka** to prostokąt na całą komórkę dnia, bez ukośnych końców — zajmuje stanowisko w godzinach dnia. Doba,
+  która zaczyna się albo kończy w tym dniu, jest wtedy zajęta, ale dzień przed i dzień po zostają wolne.
+- W łowisku sprzedającym dniówki **pierwsze kliknięcie zaznacza cały dzień**, a okienko proponuje **„+ Dniówka…”**
+  (z godzinami dnia i ceną za łowiącego, a gdy dniówki nie da się sprzedać — z powodem) i **„+ Doba…”** (najkrótszy
+  pobyt, jaki można sprzedać od tego dnia). Kliknięcie w późniejszy dzień przechodzi w zwykłe zaznaczanie pobytu.
+  Dzień, w którym zajęta jest tylko doba (np. przez dniówkę nazajutrz), da się zaznaczyć po samą dniówkę — okienko
+  mówi wtedy, że doba jest zajęta.
+- **Wiersz „Wejściówki”** nad siatką pokazuje, ile osób ma wejściówkę w każdym dniu. Kliknięcie liczby otwiera listę
+  wejściówek tego dnia z danymi wędkarzy. Lista wymaga uprawnienia do rezerwacji — bez niego widzisz samą liczbę.
+  Wejściówka nie zajmuje stanowiska, więc nie ma paska w siatce.
+- **„+ Wejściówka”** nad siatką otwiera krótki formularz wejściówki, domyślnie na dziś. Przycisk jest widoczny tylko
+  przy włączonej sprzedaży wejściówek.
+
+Dniówki i wejściówki wpisujesz w panelu bez ograniczenia wyprzedzeniem sprzedaży — to ustawienie dotyczy wyłącznie
+wędkarzy. Pozostałych reguł (okres sprzedaży, godzina graniczna, blokada) nie przekroczysz bez podania powodu.
 
 Kliknięcie w pasek rezerwacji otwiera okienko z jej akcjami: szybka i pełna edycja, potwierdzenie,
 płatność, anulacja (patrz [Rezerwacje](#15-rezerwacje)).
@@ -487,6 +517,17 @@ N dni przed pobytem → X% zwrotu". Na przykład: 100% do 7 dni, 50% do 3 dni, a
 o tym wprost. Możesz ustawić politykę, która nigdy niczego nie zwraca; zobaczysz wtedy ostrzeżenie, że
 takie postanowienie może być wobec konsumenta bezskuteczne (brzmienie tego ostrzeżenia czeka jeszcze
 na weryfikację prawną). Zmiana progów działa od razu i dotyczy kolejnych zakupów.
+
+**Dniówki i wejściówki mają osobne progi** — sekcja „Dniówki i wejściówki” na tym samym ekranie, widoczna, gdy łowisko
+sprzedaje dni. Działają tak samo jak progi dób, z trzema różnicami:
+
+- dni liczymy do **daty dnia**, na który kupiono dniówkę albo wejściówkę;
+- odwołać można przed **początkiem godzin dnia** — tych z chwili zakupu, więc późniejsza zmiana godzin łowiska nie
+  przesuwa tej granicy;
+- ⚠️ **brak progów znaczy „bez zwrotu”**, a nie „polityka nieustawiona” — ekran mówi to wprost, a wędkarz widzi to
+  przed zapłatą.
+
+Progi zamrażają się w chwili zakupu, tak samo jak przy dobach.
 
 ## 9. Stanowiska
 
@@ -594,8 +635,10 @@ opłat**. Przy wejściówce, która nie ma opłaty rezerwacyjnej, „tylko opła
 Cena dla posiadaczy z [Cennika](#6-cennik) dotyczy tylko dób — dni liczą ulgę wyłącznie według tej opcji. Dniówki
 i wejściówki **nie liczą się** do limitów rezerwacji pozwolenia.
 
-Co daje pozwolenie: cenę posiadacza (patrz [Cennik](#6-cennik)) oraz dostęp do stanowisk i usług wymagających
-pozwolenia (patrz [Stanowiska](#9-stanowiska) i [Usługi dodatkowe](#11-usługi-dodatkowe)).
+Co daje pozwolenie: cenę posiadacza (patrz [Cennik](#6-cennik)), ulgę w dniówkach i wejściówkach oraz dostęp do
+stanowisk i usług wymagających pozwolenia (patrz [Stanowiska](#9-stanowiska) i [Usługi dodatkowe](#11-usługi-dodatkowe)).
+⚠️ Daje to wszystko **tylko pozwolenie aktywne i opłacone** — „płatne na miejscu” liczy się jak opłacone. Pozwolenie
+nieopłacone albo czekające na potwierdzenie niczego nie daje, choć zajmuje miejsce w limicie sprzedaży.
 
 ### Pozwolenia wędkarzy
 
@@ -618,15 +661,26 @@ wpisujesz sam (sprzedane poza systemem), i tych, które wędkarz kupił online w
   w historii). Zmiana zdjęcia w koncie wędkarza nie zmienia kopii.
 - **Limit sprzedaży** w formularzu pokazuje „N sprzedanych + M w zakupie online” — pozwolenia w czyimś koszyku też
   zajmują limit, dopóki trwa blokada.
-- **Potwierdź, Anuluj, Zwrot.** Pozwolenie możesz potwierdzić ręcznie. **Anuluj** używasz, gdy wędkarz nie zapłacił,
-  a **Zwrot**, gdy wpłatę oddano (pieniądze oddajesz poza systemem). Anulować i zwrócić można tylko przed początkiem
-  ważności; później pozwolenie jest tylko do odczytu.
+- **Płatność.** Każde pozwolenie ma status płatności: **nieopłacone**, **opłacone**, **płatne na miejscu** albo
+  **do zwrotu**. Przy wpisie ustawiasz go polem **„Płatność”** (domyślnie „nieopłacone”), a później akcjami
+  **„Oznacz jako opłacone”** (także dla wielu pozwoleń naraz z listy) i **„Płatność…”**. Na liście płatność widać pod
+  statusem, a filtr płatności pokazuje wybrane. ⚠️ **Uprawnienia daje dopiero pozwolenie opłacone** albo płatne na
+  miejscu — wędkarz z nieopłaconym dostaje przy stanowiskach, usługach i w zakupie online komunikat „Pozwolenie nie
+  jest opłacone — opłać je w łowisku, żeby korzystać z uprawnień”, a formularz rezerwacji pokazuje pozwolenie jako
+  nieopłacone. Opłacenie pozwolenia czekającego na potwierdzenie od razu je potwierdza. Pozwolenie kupione online
+  jest opłacone i jego płatności nie zmienisz.
+- **Potwierdź, Anuluj.** Pozwolenie możesz potwierdzić ręcznie. **Anuluj…** to jedna akcja dla obu sytuacji: anulacja
+  nieopłaconego po prostu je anuluje, a anulacja opłaconego (albo płatnego na miejscu) ustawia płatność **„Do zwrotu”**
+  i dodaje pozwolenie do [Do kontaktu](#do-kontaktu) — okno akcji mówi z góry, który przypadek zachodzi. Pieniądze
+  oddajesz poza systemem i zamykasz sprawę przyciskiem „Oznacz jako załatwione”. Anulować można tylko przed
+  początkiem ważności; później pozwolenie jest tylko do odczytu. Rezygnacja wędkarza działa jak anulacja i zawsze
+  trafia do „Do kontaktu”.
 - ⚠️ **Anulowanie pozwolenia opiekuna anuluje też pozwolenia jego dzieci**, chyba że opiekun ma inne własne
   pozwolenie. Okno akcji wypisuje dzieci, których to dotyczy; wędkarz widzi to samo na stronie rezygnacji.
 - **Rezerwacje na pozwoleniu** zostają po jego anulowaniu ze swoimi warunkami — okno akcji je wymienia, a jeśli trzeba,
   anulujesz je ręcznie.
 
-Pozwolenie obejmujące kilka łowisk widać przy wędkarzu w każdym z nich.
+Pozwolenie obejmujące kilka łowisk widać przy wędkarzu w każdym z nich, razem z płatnością.
 
 ## 13. Blokady i ograniczenia
 
@@ -706,6 +760,11 @@ w ciągu 24 godzin. Rezerwacje do kontaktu są na osobnej zakładce [Do kontaktu
 usługi dodatkowe i notatkę. Na bieżąco pokazuje cenę z rozbiciem — tę samą, którą zapłaciłby wędkarz
 w portalu.
 
+**Typ rezerwacji.** W łowisku sprzedającym dni formularz zaczyna się od pola **„Typ rezerwacji”**: **doba** (pobyt),
+**dniówka** albo **wejściówka** — widzisz tylko typy, które łowisko sprzedaje. Dniówka i wejściówka to jeden dzień
+w godzinach dnia łowiska: zamiast przyjazdu i liczby dób wybierasz dzień, a usług dodatkowych nie ma. Wejściówka nie
+wymaga stanowiska. „Pełny formularz” otwarty z kalendarza ma już wybrany typ.
+
 - **Wyjątek od reguł.** Gdy termin łamie regułę sprzedaży, leży na blokadzie albo stanowisko jest
   wycofane, formularz pokaże, co jest naruszone, i poprosi o **powód** — z nim rezerwacja przejdzie.
   Powód zapisuje się razem z Twoim nazwiskiem i godziną. Zajętego terminu nie da się zarezerwować
@@ -714,10 +773,13 @@ w portalu.
 - **Usługa niedostępna** na tym stanowisku albo w tym terminie jest oznaczona ostrzeżeniem; możesz ją
   dodać jako wyjątek z powodem. Gdy brakuje wolnych egzemplarzy (np. wszystkie łódki zajęte), zapis
   się nie uda.
-- **Pozwolenie wędkarza.** Formularz sam rozpoznaje, czy wędkarz ma ważne pozwolenie obejmujące łowisko i cały
-  pobyt. Jeśli tak, pokazuje je razem z limitem, który zostanie po tej rezerwacji, a cena liczy się jak dla
-  posiadacza. Stanowisko albo usługa wymagające pozwolenia przyjmą wędkarza bez pozwolenia (albo po wyczerpaniu
-  limitu) tylko jako wyjątek z powodem. Zmiana samej ceny uzgodnionej zostawia pozwolenie i cenę z chwili zapisu.
+- **Pozwolenie wędkarza.** Formularz sam rozpoznaje, czy wędkarz ma ważne i opłacone pozwolenie obejmujące łowisko
+  i cały pobyt. Jeśli tak, pokazuje je razem z limitem, który zostanie po tej rezerwacji, a cena liczy się jak dla
+  posiadacza. Pozwolenie nieopłacone formularz pokazuje jako nieopłacone — nie daje ono ceny posiadacza. Stanowisko
+  albo usługa wymagające pozwolenia przyjmą wędkarza bez pozwolenia (albo po wyczerpaniu limitu) tylko jako wyjątek
+  z powodem. Zmiana samej ceny uzgodnionej zostawia pozwolenie i cenę z chwili zapisu; zmiana terminu, stanowiska
+  albo składu dobiera pozwolenie od nowa. Przy dniówce i wejściówce formularz wybiera pozwolenie najkorzystniejsze
+  dla wędkarza, a dni nie zużywają limitów rezerwacji pozwolenia.
 - **Warunki są zamrożone.** Rezerwacja pamięta cenę, opłatę rezerwacyjną, użyte pozwolenie, politykę zwrotu, wersje
   dokumentów i dane kontaktowe z chwili zapisu. Późniejsza zmiana cennika czy regulaminu jej nie zmienia.
 
@@ -727,14 +789,16 @@ notatek, rezerwacji i pozwoleń stamtąd. Pierwszy zapis dodaje go jako wędkarz
 o potwierdzenie i Twoimi dokumentami.
 
 **Lista rezerwacji** jest zwarta: pod nazwiskiem widzisz telefon i to, czy dane są wpisane ręcznie, czy pochodzą z potwierdzonego
-konta, pod statusem — płatność. Filtr **posiadaczy pozwoleń** pokazuje rezerwacje zapisane na pozwolenie, a pasek takiej
+konta, pod statusem — płatność. Kolumna **„Typ”** (z filtrem) mówi, czy to doba, dniówka czy wejściówka; wejściówka
+ma w kolumnie stanowiska „—”. Filtr **posiadaczy pozwoleń** pokazuje rezerwacje zapisane na pozwolenie, a pasek takiej
 rezerwacji w kalendarzu jest oznaczony. Akcje (podgląd, edycja, potwierdzenie, płatność, anulacja) są w menu **⋮** na początku
 wiersza (we wszystkich tabelach panelu przyciski akcji stoją po lewej stronie), a kliknięcie wiersza otwiera szczegóły.
 
 **Szczegóły rezerwacji** pokazują zamrożone warunki i historię zmian. Edytujesz ją na dwa sposoby:
 **Szybka edycja** (okienko z krótkim formularzem) albo **Pełna edycja** (strona z pełnym formularzem).
 Zmiana samego kontaktu czy notatki niczego innego nie rusza; zmiana terminu, stanowiska, składu, usług
-albo ceny wymaga podania powodu i przelicza cenę.
+albo ceny wymaga podania powodu i przelicza cenę. ⚠️ **Dniówki i wejściówki nie edytujesz** — „Szybka edycja” zmienia
+w nich tylko uwagi wewnętrzne, a „Pełnej edycji” nie ma. Żeby zmienić termin, anuluj rezerwację i wpisz nową.
 
 **Potwierdzenie.** Jeśli łowisko wymaga potwierdzania (patrz [Sprzedaż i sezony](#4-sprzedaż-i-sezony)),
 nowa rezerwacja jest **niepotwierdzona** do czasu, aż:
@@ -747,7 +811,9 @@ nowa rezerwacja jest **niepotwierdzona** do czasu, aż:
   opłacona przez wędkarza online.
 
 Niepotwierdzona rezerwacja wygasa po upływie okna, najpóźniej w chwili rozpoczęcia pobytu, a wędkarz
-z adresem e-mail dostaje o tym maila.
+z adresem e-mail dostaje o tym maila. Rezerwacja wpisana na termin, który już się zaczął — na przykład dniówka na dziś
+wpisana o 9:00 — jest potwierdzona od razu, bo nie miałaby kiedy czekać. Dniówki i wejściówki potwierdza się tak samo
+jak doby, w tym samym oknie. Maile o dniówce i wejściówce podają typ rezerwacji i termin z godzinami dnia.
 
 **Wędkarz i jego konto.** Po zapisie rezerwacji z adresem e-mail zawsze widzisz ten sam komunikat
 o wysłaniu prośby o potwierdzenie — panel nie zdradza, czy ten adres ma konto w portalu. Kliknięcie
@@ -791,15 +857,16 @@ zostają w tamtym łowisku.
 **Płatność** ustawiasz akcją **Oznacz jako opłaconą** albo zmianą statusu płatności — także dla wielu
 rezerwacji naraz z listy.
 
-**Anulacja.** Przy anulacji wybierasz zwrot według polityki zwrotu albo inny, z powodem. Anulacja
+**Anulacja.** Przy anulacji wybierasz zwrot według polityki zwrotu albo inny, z powodem. Dniówka i wejściówka liczą
+zwrot z [osobnych progów dla dni](#8-polityka-zwrotu). Anulacja
 pobytu, który już trwa, wymaga dodatkowego potwierdzenia, a akcja zbiorcza takie pobyty pomija.
 Anulacja i wygaśnięcie zwalniają termin, a rezerwacja zostaje w historii. Wędkarz z adresem dostaje
 maila.
 
 ### Sprzedaż online
 
-Wędkarz z kontem w portalu może sam kupić **rezerwację stanowiska** i **pozwolenie** (zakładka **„Pozwolenia”** na
-stronie łowiska; w „Cenniku” jest do niej odsyłacz).
+Wędkarz z kontem w portalu może sam kupić **rezerwację stanowiska**, **dniówkę**, **wejściówkę** i **pozwolenie**
+(zakładka **„Pozwolenia”** na stronie łowiska; w „Cenniku” jest do niej odsyłacz).
 
 **Jak wędkarz rezerwuje stanowisko.** W kalendarzu strony łowiska zaznacza pobyt tak samo, jak Ty w swoim
 kalendarzu: klika dzień przyjazdu, potem dzień wyjazdu w tym samym wierszu — także w kolejnym tygodniu. Pierwsze
@@ -809,6 +876,15 @@ zaznaczeniu wędkarz widzi **przyjazd i wyjazd z godzinami Twojej doby**, cenę 
 **„Rezerwuj”** (na telefonie — w pasku u dołu ekranu). Po najechaniu na pojedynczy dzień nie ma już osobnej
 podpowiedzi z ceną. Na następnej stronie może jeszcze zmienić daty przyjazdu i wyjazdu, liczbę osób i usługi — cena
 przelicza się od razu.
+
+**Jak wędkarz kupuje dniówkę i wejściówkę.** W łowisku sprzedającym dniówki pierwsze kliknięcie w kalendarzu strony
+łowiska zaznacza cały dzień, a okienko proponuje **„Kup dniówkę”** i **„Zarezerwuj dobę”**, każde z ceną; gdy dniówki
+nie da się kupić, przycisk jest wyłączony i podaje powód. Wejściówkę kupuje się przyciskiem **„Kup wejściówkę”** nad
+kalendarzem (na telefonie — nad listą stanowisk): wędkarz wybiera dzień z tych, w których wejściówki są w sprzedaży,
+liczbę osób i widzi cenę. Na stronie zakupu wybiera jeszcze pozwolenie, a cena przelicza się na żywo. Wędkarza wiąże
+wyprzedzenie sprzedaży i godzina graniczna zakupu na dziś. Dniówka w trakcie zakupu blokuje stanowisko na godziny dnia.
+⚠️ Wejściówka **nie gwarantuje miejsca** — strona mówi to wędkarzowi wprost — i wchodzi do liczby wejściówek dopiero po
+zapłacie. Przed zapłatą wędkarz widzi progi zwrotu dla dni, a przy ich braku informację, że zwrotu nie będzie.
 
 Na podsumowaniu, w potwierdzeniu, w obu mailach i w „Moich rezerwacjach” pobyt jest opisany z godzinami, np.
 „śr 13.05.2026 od 15:00 → pt 15.05.2026 do 15:00 · 2 doby”. To godziny **z chwili zakupu** — jeśli później zmienisz
@@ -852,7 +928,8 @@ a przycisk „Zapłać” od razu opłaca zamówienie. Pieniądze nie przechodz�
 Osobna zakładka **Do kontaktu** (grupa „Obsługa” w menu łowiska) zbiera **rezerwacje i pozwolenia**, przy
 których system nie mógł skontaktować się z wędkarzem za Ciebie: nie wyszedł mail (brak adresu, błąd wysyłki, limit
 wiadomości na adres) albo wędkarz kliknął „To nie ja" lub zrezygnował z pozwolenia. Kolumna „Typ" mówi, czego wpis
-dotyczy. Zadzwoń i kliknij **Oznacz jako załatwione**.
+dotyczy. Trafia tu też każde pozwolenie anulowane z płatnością „Do zwrotu” — przypomina, że trzeba oddać pieniądze.
+Zadzwoń (albo oddaj wpłatę) i kliknij **Oznacz jako załatwione**.
 
 ⚠️ Po **poprawieniu adresu e-mail** wędkarza linki z maili wysłanych na stary adres przestają działać — także
 „Zrezygnuj / to nie ja". Jeden adres dostaje z portalu najwyżej 20 wiadomości na dobę; po przekroczeniu wpis trafia

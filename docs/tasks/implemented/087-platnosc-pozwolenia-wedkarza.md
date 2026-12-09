@@ -170,5 +170,5 @@ Rozstrzygnięcia `/review-task` (09.12.2026):
 
 ## Powiązane ADR-y
 
-- [ADR-033 — Posiadacz pozwolenia wędkarza](../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md) — sekcja „Aktualizacja” w ramach zadania (R87)
-- [ADR-026 — Zamrożenie warunków rezerwacji](../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
+- [ADR-033 — Posiadacz pozwolenia wędkarza](../../adr/ADR-033-posiadacz-pozwolenia-wedkarza.md) — sekcja „Aktualizacja” w ramach zadania (R87)
+- [ADR-026 — Zamrożenie warunków rezerwacji](../../adr/ADR-026-zamrozenie-warunkow-rezerwacji.md)
