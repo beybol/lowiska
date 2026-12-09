@@ -131,3 +131,21 @@ test('two selections are equal when the position and both nights match', functio
         ->and($selection->equals(new StayRangeSelection(7, rangeDay('14'), rangeDay('17'))))->toBeFalse()
         ->and($selection->equals(null))->toBeFalse();
 });
+
+test('in day mode a day with a taken night is selected for a day ticket only and does not grow into halves (085)', function () {
+    $dayFree = fn (CarbonImmutable $day): bool => true;
+    // Doba 14 zajęta (np. dniówka 15) — wolny jest tylko dzień 14.
+    $selectable = selectableExcept(['14']);
+
+    $day = StayRangeSelection::click(null, 7, rangeDay('14'), $selectable, dayMode: true, dayFree: $dayFree);
+    $next = StayRangeSelection::click($day, 7, rangeDay('16'), $selectable, dayMode: true, dayFree: $dayFree);
+
+    expect(rangeOf($day))->toBe('7:14-14')
+        ->and($day->day)->toBeTrue()
+        // Klik obok zaczyna od nowa — zaznaczenie dnia, nie pobyt od zajętej doby.
+        ->and(rangeOf($next))->toBe('7:16-16')
+        ->and($next->day)->toBeTrue()
+        // Bez trybu dnia i bez wolnego dnia — klik w zajętą dobę nie zaznacza niczego.
+        ->and(StayRangeSelection::click(null, 7, rangeDay('14'), $selectable, dayMode: true, dayFree: fn (CarbonImmutable $day): bool => false))->toBeNull()
+        ->and(StayRangeSelection::click(null, 7, rangeDay('14'), $selectable, dayFree: $dayFree))->toBeNull();
+});

@@ -23,11 +23,25 @@ final readonly class ReservationCalendarBar
         public bool $endsAfter,
         public string $kind,
         public bool $dimmed = false,
+        public bool $day = false,
     ) {}
+
+    /**
+     * Dniówka (zadanie 085): prostokąt na całą komórkę dnia, bez ukosów — godziny dnia nie dzielą komórki na połówki
+     * (dniówka wyklucza doby kończące się i zaczynające tego dnia, `dniowki.md` §2). Nie obejmuje żadnej doby.
+     */
+    public static function dayTicket(Reservation $reservation, int $column, string $kind, bool $dimmed = false): self
+    {
+        return new self($reservation, $column, 1, false, false, $kind, $dimmed, true);
+    }
 
     /** Czy doba zaczynająca się w dniu o tym indeksie należy do pobytu (dzień wyjazdu już nie). */
     public function coversNight(int $index): bool
     {
+        if ($this->day) {
+            return false;
+        }
+
         $lastNight = $this->column + $this->span - ($this->endsAfter ? 1 : 2);
 
         return $index >= $this->column && $index <= $lastNight;

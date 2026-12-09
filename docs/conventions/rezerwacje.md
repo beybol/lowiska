@@ -238,6 +238,10 @@ popover nad albo pod wierszem, oferta w pustych dobach), obowiązuje ten plik.
   w widoku: zmiana w usłudze obowiązuje wszędzie naraz.
   **Opis zaznaczonego pobytu** (przyjazd i wyjazd z godzinami w dymku zaznaczenia) składa `StayDescription`
   ([`dostepnosc.md`](dostepnosc.md) §1), nie widok.
+- **Łowisko sprzedające dniówki (085):** pierwszy klik zaznacza cały dzień — także taki, w którym wolny jest tylko
+  dzień łowiska, a doba nie (`ReservationCalendarCell::$dayFree`) — a popover proponuje „+ Dniówka…" i „+ Doba…";
+  dniówka to prostokąt na całą komórkę, nad siatką wiersz „Wejściówki". Reguły trybu dnia, popover i wiersz
+  wejściówek: [`dniowki.md`](dniowki.md) §7.
 - ⚠️ **Akcje kalendarza dostają stanowisko, dzień, liczbę dób (albo id rezerwacji / blokady) w ARGUMENTACH**,
   nie z zaznaczenia — zaznaczenie bywa wyczyszczone, gdy modal jest otwarty. Id z argumentów to dane od
   klienta: wyłącznie z łowiska strony (`scopedReservation()`, `scopedBlock()`, `positions()` łowiska).

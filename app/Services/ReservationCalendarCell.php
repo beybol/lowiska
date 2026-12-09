@@ -14,6 +14,10 @@ use Carbon\CarbonImmutable;
  *
  * `offer` — komórka warstwy „Oferta" dla doby od tego dnia (`SaleCalendar`, zadanie 047 A3): cena albo
  * „zacznij …" drobnym drukiem. Kalendarz rezerwacji nie liczy oferty sam.
+ *
+ * `dayFree` — dzień łowiska (godziny dniówki) nie przecina żadnej rezerwacji ani blokady zamówienia (085). Doba i dzień
+ * to różne przedziały: dniówka jutro zajmuje dobę od dziś, ale nie dzisiejszy dzień — wtedy komórka jest klikalna
+ * wyłącznie po dniówkę. W łowisku bez dniówek zawsze `false`.
  */
 final readonly class ReservationCalendarCell
 {
@@ -24,6 +28,7 @@ final readonly class ReservationCalendarCell
         public bool $blocked,
         public ?SaleCalendarCell $offer = null,
         public bool $morningOccupied = false,
+        public bool $dayFree = false,
     ) {}
 
     /** Dzień może być dniem przyjazdu — doba od tego dnia jest wolna. */
@@ -32,9 +37,15 @@ final readonly class ReservationCalendarCell
         return ! $this->past && ! $this->occupied;
     }
 
-    /** Którakolwiek połowa wolna — komórka reaguje na klik (przyjazd albo wyjazd zaznaczenia). */
+    /** Dzień może być zaznaczony po dniówkę — dzień łowiska jest wolny (085). */
+    public function isDaySelectable(): bool
+    {
+        return ! $this->past && $this->dayFree;
+    }
+
+    /** Którakolwiek połowa albo dzień wolny — komórka reaguje na klik (przyjazd, wyjazd zaznaczenia albo dniówka). */
     public function isClickable(): bool
     {
-        return ! $this->past && ! ($this->occupied && $this->morningOccupied);
+        return ! $this->past && (! ($this->occupied && $this->morningOccupied) || $this->dayFree);
     }
 }

@@ -19,6 +19,12 @@ use Carbon\CarbonImmutable;
  *   przedłuża pobyt o dobę (inaczej klik nie dawałby efektu);
  * - wcześniejszy dzień — przesuwa przyjazd, o ile doby do dotychczasowego są wybieralne.
  *
+ * **Tryb dnia** (zadanie 085, łowisko sprzedające dniówki — włącza go wołający, 085-R9): pierwszy klik zaznacza CAŁY
+ * dzień (`$day = true`, `first` = `last` = kliknięty dzień) — wołający proponuje wtedy dniówkę albo dobę. Klik
+ * w późniejszy dzień tego wiersza przechodzi w zaznaczanie w połówkach: kliknięty dzień jest dniem WYJAZDU pobytu od
+ * zaznaczonego dnia (bez przedłużenia o dobę — dzień nie miał jeszcze dnia wyjazdu). Klik we wcześniejszy dzień
+ * przesuwa przyjazd i też kończy tryb dnia. Bez trybu dnia reguła jest taka jak wyżej (portal do 086).
+ *
  * ⚠️ Klasa nie zna widoku, Livewire ani źródła dostępności: „czy doba jest wybieralna" podaje wołający (panel —
  * `ReservationCalendar`, portal — `SaleCalendar`). To wygoda zaznaczania, nie reguła sprzedaży: o tym, czy zakres
  * wolno kupić, rozstrzyga warstwa oferty.
@@ -29,6 +35,7 @@ final readonly class StayRangeSelection
         public int $positionId,
         public CarbonImmutable $first,
         public CarbonImmutable $last,
+        public bool $day = false,
     ) {}
 
     public static function of(int $positionId, CarbonImmutable $first, int $nights): self
@@ -52,7 +59,8 @@ final readonly class StayRangeSelection
         return $other !== null
             && $other->positionId === $this->positionId
             && $other->first->equalTo($this->first)
-            && $other->last->equalTo($this->last);
+            && $other->last->equalTo($this->last)
+            && $other->day === $this->day;
     }
 
     /**
@@ -61,8 +69,9 @@ final readonly class StayRangeSelection
      * @param  callable(CarbonImmutable): bool  $selectable  czy doba od tego dnia może należeć do pobytu
      * @param  (callable(): ?self)|null  $fresh  nowe zaznaczenie od klikniętego dnia — domyślnie jedna doba;
      *                                           `null` z wywołania = klik niczego nie zaznacza
+     * @param  bool  $dayMode  łowisko sprzedaje dniówki: nowe zaznaczenie to cały dzień (zadanie 085)
      */
-    public static function click(?self $current, int $positionId, CarbonImmutable $day, callable $selectable, ?callable $fresh = null): ?self
+    public static function click(?self $current, int $positionId, CarbonImmutable $day, callable $selectable, ?callable $fresh = null, bool $dayMode = false, ?callable $dayFree = null): ?self
     {
         $sameRow = $current !== null && $current->positionId === $positionId;
 
@@ -70,16 +79,19 @@ final readonly class StayRangeSelection
             return null;
         }
 
-        if ($sameRow && $day > $current->first) {
-            return $current->departingOn($day, $selectable);
+        // Zakres dób rośnie wyłącznie od wolnej doby — zaznaczony dzień, którego doba jest zajęta (tylko dniówka), nie
+        // przechodzi w połówki: klik obok zaczyna od nowa.
+        if ($sameRow && $selectable($current->first) && ($day > $current->first || $selectable($day))) {
+            return $day > $current->first ? $current->departingOn($day, $selectable) : $current->arrivingOn($day, $selectable);
+        }
+
+        // Tryb dnia (085): pierwszy klik zaznacza cały dzień — także taki, w którym wolny jest tylko dzień (dniówka).
+        if ($dayMode && ($selectable($day) || ($dayFree !== null && $dayFree($day)))) {
+            return new self($positionId, $day, $day, true);
         }
 
         if (! $selectable($day)) {
             return $current;
-        }
-
-        if ($sameRow) {
-            return $current->arrivingOn($day, $selectable);
         }
 
         return $fresh === null ? new self($positionId, $day, $day) : ($fresh() ?? $current);
@@ -92,8 +104,9 @@ final readonly class StayRangeSelection
      */
     private function departingOn(CarbonImmutable $day, callable $selectable): self
     {
-        // Klik w BIEŻĄCY dzień wyjazdu działa jak klik w dzień następny — przedłuża pobyt o dobę.
-        if ($day->equalTo($this->departure())) {
+        // Klik w BIEŻĄCY dzień wyjazdu działa jak klik w dzień następny — przedłuża pobyt o dobę. Zaznaczony dzień
+        // (tryb dnia) nie ma jeszcze dnia wyjazdu: dzień po nim to wyjazd po jednej dobie.
+        if (! $this->day && $day->equalTo($this->departure())) {
             $day = $day->addDay();
         }
 

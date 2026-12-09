@@ -2022,5 +2022,19 @@
     "The fishery has no day hours defined": "Łowisko nie ma określonych godzin dnia",
     "The sale for that day is already closed": "Sprzedaż na ten dzień jest już zamknięta",
     "This fishery does not sell this kind of day reservation": "To łowisko nie sprzedaje tego rodzaju rezerwacji dziennej",
-    "This fishery has no price for that day": "To łowisko nie ma ceny na ten dzień"
+    "This fishery has no price for that day": "To łowisko nie ma ceny na ten dzień",
+    "+ :count night…|+ :count nights…": "+ :count doba…|+ :count doby…|+ :count dób…",
+    "+ Day pass": "+ Wejściówka",
+    "+ Day ticket…": "+ Dniówka…",
+    "Click the departure day in this row to book a longer stay.": "Kliknij w tym wierszu dzień wyjazdu, aby zarezerwować dłuższy pobyt.",
+    "Day": "Dzień",
+    "Day passes": "Wejściówki",
+    "Day ticket — the whole cell, no night": "Dniówka — cała komórka, bez doby",
+    "No day passes on this day.": "Brak wejściówek w tym dniu.",
+    "Pick another day or another position.": "Wybierz inny dzień albo inne stanowisko.",
+    "Reservation type": "Typ rezerwacji",
+    "The fishery has no price for this day — set an agreed price.": "Łowisko nie ma ceny na ten dzień — ustal cenę uzgodnioną.",
+    "The term and party of a day ticket or a day pass can not be changed yet — cancel it and book again.": "Terminu i składu dniówki ani wejściówki nie da się jeszcze zmienić — anuluj ją i zarezerwuj ponownie.",
+    "per angler": "za łowiącego",
+    "The stay from this day is taken — only the day ticket is free.": "Doba od tego dnia jest zajęta — wolny jest tylko dzień na dniówkę."
 }

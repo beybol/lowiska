@@ -38,6 +38,20 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   towarzysząca), godziny dnia i opłata rezerwacyjna dniówki, pokazywane tylko dla produktów, które łowisko sprzedaje
   i ma dla nich stawkę łowiącego. Łowisko z samymi stawkami dziennymi nie ma już w zakładce napisu „Cennik
   w przygotowaniu”.
+- Dniówki i wejściówki w kalendarzu panelu łowiska: dniówka jest prostokątem na całą komórkę dnia, a nad siatką
+  wiersz „Wejściówki” pokazuje liczbę osób w każdym dniu; kliknięcie liczby otwiera listę wejściówek tego dnia.
+  Przycisk „+ Wejściówka” zapisuje wejściówkę na wybrany dzień (domyślnie dziś).
+- W łowisku sprzedającym dniówki pierwsze kliknięcie w kalendarzu zaznaczało cały dzień, a okienko proponowało
+  „+ Dniówka…” (z godzinami i ceną za łowiącego) i „+ Doba…” (najkrótszy pobyt, który można sprzedać od tego dnia);
+  kliknięcie w późniejszy dzień przechodziło w zwykłe zaznaczanie pobytu. Dzień, w którym zajęta jest tylko doba (np.
+  przez dniówkę nazajutrz), dało się zaznaczyć po dniówkę.
+- Pole „Typ rezerwacji” (doba, dniówka, wejściówka) w formularzu nowej rezerwacji, pokazujące tylko typy sprzedawane
+  przez łowisko; wejściówka nie wymagała stanowiska, a „Pełny formularz” z kalendarza otwierał się z wybranym typem.
+- Kolumna „Typ” z filtrem na liście rezerwacji; wejściówka miała w kolumnie stanowiska „—”.
+- Wiadomości e-mail o dniówce i wejściówce podawały typ rezerwacji i termin z godzinami dnia.
+- Operator i administrator wpisywali dniówki i wejściówki bez ograniczenia wyprzedzeniem sprzedaży dnia — bez
+  komunikatu i bez podawania powodu; wyprzedzenie obowiązywało wyłącznie wędkarzy.
+- Dniówce i wejściówce operator mógł zmienić tylko uwagi wewnętrzne; pełna edycja terminu była dla nich niedostępna.
 
 ## [0.0.5] - 2026-12-08
 

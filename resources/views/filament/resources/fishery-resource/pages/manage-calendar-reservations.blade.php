@@ -29,6 +29,9 @@
     $fishery = $this->fishery();
     $currency = $fishery->currency?->name;
     $filter = $this->statusFilter;
+    // Dniówki (085): pierwszy klik zaznacza cały dzień, dniówka to prostokąt jednej komórki; wejściówki — wiersz nad siatką.
+    $dayMode = (bool) $fishery->day_ticket_sale_enabled;
+    $dayPasses = $grid === null ? null : \App\Services\ReservationCalendarDayPasses::for($fishery, $grid->days);
     $barClasses = [
         'confirmed' => 'border border-emerald-600 bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100',
         'paid' => 'bg-emerald-700 text-white shadow-sm',
@@ -102,8 +105,12 @@
             >
                 {{ __('Needs action') }}
             </button>
-            <div class="ms-auto">
+            <div class="ms-auto flex flex-wrap items-center gap-2">
                 @can('create', \App\Models\Reservation::class)
+                    {{-- „+ Wejściówka" tylko przy włączonej sprzedaży wejściówek (085-R3, R8). --}}
+                    @if ($dayPasses?->onSale)
+                        <span data-new-day-pass>{{ ($this->quickBookAction)(['kind' => 'day_pass']) }}</span>
+                    @endif
                     <x-filament::button size="sm" icon="heroicon-m-plus" tag="a" :href="$this->newReservationUrl()">{{ __('New reservation') }}</x-filament::button>
                 @endcan
             </div>
@@ -226,6 +233,23 @@
                                 </th>
                             @endforeach
                         </tr>
+                        {{-- Wiersz „Wejściówki" (085-R3, R16): liczba osób na dzień; klik otwiera listę wejściówek dnia. Widoczny
+                             przy włączonej sprzedaży wejściówek albo gdy w oknie są wejściówki sprzedane wcześniej. --}}
+                        @if ($dayPasses?->visible())
+                            <tr data-day-pass-row>
+                                <th class="sticky left-0 z-10 border-r border-b border-gray-200 bg-sky-50 px-3 py-1 text-left text-xs font-semibold text-sky-900 dark:border-white/10 dark:bg-sky-500/10 dark:text-sky-200">{{ __('Day passes') }}</th>
+                                @foreach ($grid->days as $day)
+                                    @php $passCount = $dayPasses->countOn($day); @endphp
+                                    <td class="border-r border-b border-gray-200 bg-sky-50/50 p-0 text-center dark:border-white/10 dark:bg-sky-500/5">
+                                        @if ($passCount > 0)
+                                            <button type="button" wire:click="mountAction('dayPasses', { date: '{{ $day->toDateString() }}' })" data-day-pass-count="{{ $day->toDateString() }}" class="w-full py-1 text-xs font-semibold text-sky-800 hover:underline dark:text-sky-200" title="{{ __('Day passes') }}">{{ $passCount }}</button>
+                                        @else
+                                            <span class="block py-1 text-xs text-gray-400">0</span>
+                                        @endif
+                                    </td>
+                                @endforeach
+                            </tr>
+                        @endif
                     </thead>
                     <tbody>
                         @foreach ($grid->rows as $rowIndex => $row)
@@ -239,7 +263,10 @@
                                 @php
                                     $lastIndex = count($row->cells) - 1;
                                     $rowSelection = $selection !== null && $selection['position']->id === $row->position->id;
-                                    $selFromIndex = $rowSelection ? collect($row->cells)->search(fn ($c) => $c->day->toDateString() === $selection['from']) : false;
+                                    // Zaznaczony dzień z zajętą dobą (tylko dniówka) nie rośnie w połówki — klik obok zaczyna od nowa (085).
+                                    $selFromIndex = $rowSelection && ! ($selection['day'] && $selection['max_nights'] === 0)
+                                        ? collect($row->cells)->search(fn ($c) => $c->day->toDateString() === $selection['from'])
+                                        : false;
                                     $selDepartureIndex = $selFromIndex === false ? null : $selFromIndex + $selection['nights'];
                                 @endphp
                                 @foreach ($row->cells as $index => $cell)
@@ -248,18 +275,23 @@
                                         $inSelection = $rowSelection && $dayString >= $selection['from'] && $dayString <= $selection['to'];
                                         $offer = ($cell->past || $cell->occupied) ? null : $cell->offer;
                                         $clickable = $cell->isClickable();
+                                        // Pierwszy klik: wolna doba albo — w trybie dnia — sam wolny dzień (dniówka, 085).
+                                        $startable = $cell->isSelectable() || ($dayMode && $cell->isDaySelectable());
                                         // Kształt, jaki zaznaczenie przyjmie po tym kliku (te same przypadki co `selectCell()`), pokazany od razu
                                         // na czas żądania — bez przeskoku z pełnego pola na skos. Serwer i tak rozstrzyga (np. zajęta doba po drodze).
+                                        // Tryb dnia (085): pierwszy klik — cały dzień (prostokąt); zaznaczony dzień nie wydłuża się o dobę.
                                         $pending = null;
-                                        if ($clickable && $selFromIndex === false && $cell->isSelectable()) {
+                                        $pendingDay = false;
+                                        if ($clickable && $selFromIndex === false && $startable) {
                                             $pending = [$index, $index + 1];
+                                            $pendingDay = $dayMode;
                                         } elseif ($clickable && $selFromIndex !== false && $index > $selFromIndex) {
-                                            $pending = [$selFromIndex, $index === $selDepartureIndex ? $index + 1 : $index];
+                                            $pending = [$selFromIndex, $index === $selDepartureIndex && ! $selection['day'] ? $index + 1 : $index];
                                         } elseif ($clickable && $selFromIndex !== false && $index < $selFromIndex && $cell->isSelectable()) {
                                             $pending = [$index, $selDepartureIndex];
                                         }
                                         if ($pending !== null) {
-                                            $pendingShape = $barShape(min($lastIndex, $pending[1]) - $pending[0] + 1, true, $pending[1] <= $lastIndex);
+                                            $pendingShape = $pendingDay ? $barShape(1, false, false) : $barShape(min($lastIndex, $pending[1]) - $pending[0] + 1, true, $pending[1] <= $lastIndex);
                                             $shift = $index - $pending[0];
                                             $pendingStyle = 'left:calc('.(-100 * $shift).'% - '.$shift.'px);'.$pendingShape['style'];
                                         }
@@ -301,7 +333,7 @@
                                                     @endif
                                                 </span>
                                             @endif
-                                            @if ($cell->isSelectable() && ! $inSelection)
+                                            @if ($startable && ! $inSelection)
                                                 <span class="pointer-events-none absolute inset-0 grid place-items-center text-lg font-semibold text-primary-600 opacity-0 group-hover:opacity-100" aria-hidden="true">+</span>
                                             @endif
                                         </button>
@@ -312,7 +344,8 @@
                                             @php
                                                 $reservation = $bar->reservation;
                                                 $total = $bar->totalInCents();
-                                                $shape = $barShape($bar->span, ! $bar->startsBefore, ! $bar->endsAfter);
+                                                // Dniówka — prostokąt na całą komórkę, bez ukosów (085).
+                                                $shape = $bar->day ? $barShape(1, false, false) : $barShape($bar->span, ! $bar->startsBefore, ! $bar->endsAfter);
                                             @endphp
                                             <button
                                                 type="button"
@@ -320,6 +353,7 @@
                                                 wire:island="popover"
                                                 wire:key="bar-{{ $reservation->id }}"
                                                 data-reservation-bar="{{ $reservation->id }}"
+                                                @if ($bar->day) data-day-ticket-bar @endif
                                                 x-bind:class="{ 'brightness-90': $wire.selReservation === {{ $reservation->id }} }"
                                                 title="{{ $bar->label() }} · {{ $reservation->stayLabel() }}"
                                                 style="{{ $shape['style'] }}"
@@ -347,6 +381,7 @@
                                                     <span class="min-w-0 truncate">{{ $bar->label() }}</span>
                                                 </span>
                                                 <span class="truncate text-[10.5px] opacity-90" style="{{ $shape['meta'] }}">
+                                                    @if ($bar->day){{ __('Day ticket') }} · @endif
                                                     {{ trans_choice(':count person|:count people', $bar->people(), ['count' => $bar->people()]) }}
                                                     · {{ \App\Filament\Resources\ReservationResource::statusLabel($reservation) }}
                                                     @if ($total !== null) · <span data-bar-total>{{ \App\Services\AmountFormatter::forVisitor($total, $currency) }}</span>@endif
@@ -435,7 +470,7 @@
                                         @if ($selection !== null && $selection['position']->id === $row->position->id && $dayString === $selection['from'])
                                             @php
                                                 $departureIndex = $index + $selection['nights'];
-                                                $selShape = $barShape(min($lastIndex, $departureIndex) - $index + 1, true, $departureIndex <= $lastIndex);
+                                                $selShape = $selection['day'] ? $barShape(1, false, false) : $barShape(min($lastIndex, $departureIndex) - $index + 1, true, $departureIndex <= $lastIndex);
                                             @endphp
                                             <span
                                                 data-popover-anchor
@@ -482,7 +517,55 @@
                     >
                         <button type="button" wire:click="clearSelection" class="absolute top-2.5 right-3 text-gray-400 hover:text-gray-700" aria-label="{{ __('Close') }}">✕</button>
 
-                        @if ($selection !== null)
+                        @if ($selection !== null && $selection['day'])
+                            {{-- Zaznaczony dzień (085): dniówka na tym stanowisku albo doba od godziny doby tego dnia — gdy jedna doba
+                                 nie jest sprzedawalna, najkrótszy sprzedawalny pobyt (R1). Klik w kolejny dzień przechodzi w połówki. --}}
+                            @php $dayTicket = $selection['day_ticket']; @endphp
+                            <h5 class="me-6 font-semibold">{{ $selection['position']->name }}</h5>
+                            <div class="mt-2 rounded-md border border-gray-200 p-2 dark:border-white/10" data-selection-day-ticket>
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ __('Day ticket') }}</p>
+                                <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ $dayTicket['stay']?->range($locale) }}</p>
+                                @if ($dayTicket['price'] !== null)
+                                    <p class="mt-0.5">{{ __('from the offer about') }} <strong data-selection-day-ticket-price>{{ $dayTicket['price'] }}</strong> <span class="text-xs text-gray-500">{{ __('per angler') }}</span></p>
+                                @endif
+                                @if ($dayTicket['refusal'] !== null)
+                                    <p @class([
+                                        'mt-1 rounded-md border p-1.5 text-xs',
+                                        'border-red-400/60 bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-300' => $dayTicket['occupied'],
+                                        'border-amber-400/60 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' => ! $dayTicket['occupied'],
+                                    ]) data-selection-day-ticket-refusal>{{ $dayTicket['refusal'] }}</p>
+                                @endif
+                                @unless ($dayTicket['occupied'])
+                                    <div class="mt-2">{{ ($this->quickBookAction)(['kind' => 'day_ticket', 'position' => $selection['position']->id, 'date' => $selection['from']]) }}</div>
+                                @endunless
+                            </div>
+                            <div class="mt-2 rounded-md border border-gray-200 p-2 dark:border-white/10" data-selection-day-stay>
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ __('Stay') }}</p>
+                                <p class="mt-0.5 text-gray-600 dark:text-gray-300">
+                                    {{ $selection['stay']?->range($locale) }}
+                                    <span class="whitespace-nowrap">· {{ $nightsLabel($selection['stay_nights']) }}</span>
+                                </p>
+                                {{-- Doba od tego dnia zajęta (np. dniówka nazajutrz) — wolny jest tylko dzień: bez ceny i bez „+ Doba…". --}}
+                                @if ($selection['max_nights'] === 0)
+                                    <p class="mt-1 rounded-md border border-red-400/60 bg-red-50 p-1.5 text-xs text-red-800 dark:bg-red-500/10 dark:text-red-300" data-selection-day-stay-taken>{{ __('The stay from this day is taken — only the day ticket is free.') }}</p>
+                                @else
+                                    @if ($selection['price'] !== null)
+                                        <p class="mt-0.5">{{ __('from the offer about') }} <strong data-selection-price>{{ $selection['price'] }}</strong></p>
+                                    @endif
+                                    @if ($selection['refusal'] !== null)
+                                        <p class="mt-1 rounded-md border border-amber-400/60 bg-amber-50 p-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"><strong>{{ __('Outside the sale rules') }}:</strong> {{ $selection['refusal'] }}</p>
+                                    @endif
+                                    <div class="mt-2">{{ ($this->quickBookAction)(['position' => $selection['position']->id, 'date' => $selection['from'], 'nights' => $selection['stay_nights'], 'day' => true]) }}</div>
+                                @endif
+                            </div>
+                            @if ($selection['max_nights'] > 0)
+                                <p class="mt-2 rounded-md bg-gray-50 px-2 py-1.5 text-xs text-gray-500 dark:bg-white/5">{{ __('Click the departure day in this row to book a longer stay.') }}</p>
+                            @endif
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                {{ ($this->quickBlockAction)(['position' => $selection['position']->id, 'from' => $selection['from'], 'to' => $selection['to']]) }}
+                                <x-filament::button size="sm" color="gray" tag="a" :href="$this->fullFormUrl($selection['position']->id, $selection['from'], 1, 'day_ticket')">{{ __('Full form →') }}</x-filament::button>
+                            </div>
+                        @elseif ($selection !== null)
                             {{-- Opis pobytu z godzinami doby ma jeden dom — `StayDescription` (zadanie 080, R280), wspólny z portalem. --}}
                             <h5 class="me-6 font-semibold">{{ $selection['position']->name }}</h5>
                             <p class="mt-1 text-gray-600 dark:text-gray-300" data-selection-stay>
@@ -572,6 +655,9 @@
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded border border-dashed border-amber-600 bg-amber-200"></span>{{ __('Awaiting confirmation (expires)') }}</span>
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded bg-slate-700"></span>{{ __('In progress') }}</span>
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded {{ $blockClasses }}"></span>{{ __('Block') }}</span>
+                @if ($dayMode)
+                    <span class="flex items-center gap-1" data-day-ticket-legend><span class="inline-block h-3 w-3 border border-emerald-600 bg-emerald-100 dark:bg-emerald-500/20"></span>{{ __('Day ticket — the whole cell, no night') }}</span>
+                @endif
                 @if ($hasHolds)
                     <span class="flex items-center gap-1" data-hold-legend><span class="inline-block h-3 w-5 rounded {{ $holdClasses }}"></span>{{ __('Online purchase in progress') }}</span>
                 @endif

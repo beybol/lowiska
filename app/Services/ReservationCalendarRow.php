@@ -71,13 +71,13 @@ final readonly class ReservationCalendarRow
         return array_values(array_filter($this->blocks, fn (ReservationCalendarBlock $block): bool => $block->column === $column));
     }
 
-    /** Rezerwacja, do której należy doba zaczynająca się tego dnia (dzień samego wyjazdu — nie). */
+    /** Rezerwacja, do której należy doba zaczynająca się tego dnia (dzień samego wyjazdu — nie) albo dniówka tego dnia. */
     public function barOn(CarbonImmutable $day): ?ReservationCalendarBar
     {
         $index = $this->indexOf($day);
 
         foreach ($index === null ? [] : $this->bars as $bar) {
-            if ($bar->coversNight($index)) {
+            if ($bar->coversNight($index) || ($bar->day && $bar->column === $index)) {
                 return $bar;
             }
         }

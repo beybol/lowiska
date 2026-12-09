@@ -319,3 +319,7 @@ Reguły ekranów rezerwacji (pozycja w sub-nawigacji, formularz, modale, plakiet
 ⚠️ Najważniejsze dla tego panelu: „Rezerwacje" stoją zaraz za „Kalendarzem", a krótkie akcje na
 rezerwacji są modalami — świadome, opisane tam odstępstwo od §2. Sprzedaż online (zadanie 078) nie dokłada kolumn:
 znacznik „🛒 online” siedzi pod statusem na listach rezerwacji i pozwoleń, obok filtr „Źródło”.
+Dniówki i wejściówki (zadanie 085) wchodzą w te same ekrany, bez nowych stron sub-nawigacji: typ w polu formularza,
+kolumna „Typ” z filtrem na liście, prostokąt dniówki i wiersz „Wejściówki” w kalendarzu — reguły w
+[`dniowki.md`](dniowki.md) §7. Akcje rezerwacji poza „Podglądem” zależą od polityki (`update`); konto administratora
+bez wygenerowanych uprawnień widzi w popoverze sam „Podgląd” — naprawa to `admins:sync` (`autoryzacja.md` §1).

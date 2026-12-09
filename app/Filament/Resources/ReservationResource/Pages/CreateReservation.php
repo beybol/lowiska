@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\ReservationResource\Pages;
 
+use App\Enums\ReservationKind;
 use App\Filament\Concerns\CreatesInFisheryContext;
 use App\Filament\Resources\FisheryResource\Pages\ManageReservations;
 use App\Filament\Resources\ReservationResource;
 use App\Filament\Resources\ReservationResource\ReservationFormSchema;
 use App\Filament\Resources\ReservationResource\ReservationFormSubmission;
+use App\Filament\Resources\ReservationResource\ReservationKindFields;
 use App\Models\Fishery;
 use App\Models\Position;
 use App\Models\Reservation;
@@ -29,7 +31,8 @@ use Throwable;
  * woła serwis, a odmowa (zajęte, brak powodu wyjątku, limit usług) wraca jako komunikat i zostawia
  * formularz otwarty. Pola i podgląd oferty buduje `ReservationFormSchema` (wspólny z pełną edycją).
  *
- * Parametry z adresu (`position`, `from`, `nights`) wypełniają formularz — wejście z kalendarza (042).
+ * Parametry z adresu (`position`, `from`, `nights`, `kind`) wypełniają formularz — wejście z kalendarza (042, 085).
+ * Typ z adresu przechodzi tylko, gdy łowisko go sprzedaje (`ReservationKindFields::kinds()`).
  * Stanowisko z adresu przechodzi przez zawężenie do łowiska; obce id po prostu się nie wypełnia.
  */
 class CreateReservation extends CreateRecord
@@ -51,6 +54,7 @@ class CreateReservation extends CreateRecord
                 : null,
             'starts_on' => self::validDate(request()->get('from')),
             'nights' => is_numeric(request()->get('nights')) ? max(1, min(365, (int) request()->get('nights'))) : null,
+            'kind' => self::validKind($fisheryId, request()->get('kind')),
         ], fn ($value): bool => $value !== null);
 
         if ($prefill !== []) {
@@ -136,6 +140,13 @@ class CreateReservation extends CreateRecord
     protected function getFormActions(): array
     {
         return [$this->getCreateFormAction()->label(__('Save the reservation')), $this->getCancelFormAction()];
+    }
+
+    private static function validKind(int $fisheryId, mixed $value): ?string
+    {
+        $kind = is_string($value) ? ReservationKind::tryFrom($value) : null;
+
+        return $kind !== null && in_array($kind, ReservationKindFields::kinds(Fishery::query()->find($fisheryId)), true) ? $kind->value : null;
     }
 
     private static function validDate(mixed $value): ?string

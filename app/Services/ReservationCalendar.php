@@ -37,6 +37,9 @@ use Illuminate\Database\Eloquent\Collection;
  * Blokady zakupu online (zadanie 074, R52) to osobne paski (`ReservationCalendarHold`) z jednego zapytania na siatkę;
  * zajętość ich dób zgłasza `PositionAvailability`, jak dla rezerwacji.
  *
+ * Dniówka (zadanie 085) to prostokąt jednej komórki (`ReservationCalendarBar::dayTicket()`); wejściówka nie ma stanowiska,
+ * więc nie jest paskiem — liczy ją wiersz „Wejściówki" nad siatką (`ReservationCalendarDayPasses`).
+ *
  * Filtry (licznik, status, „wymagają reakcji") nie usuwają pasków, tylko przygaszają niepasujące
  * (`ReservationCalendarBar::dimmed`) — zajęta doba bez paska wyglądałaby na wolną.
  */
@@ -105,7 +108,7 @@ final class ReservationCalendar
                 // Blokada obejmuje doby od „od" do „do" (przełom dnia jak w rezerwacji, `dostepnosc.md` §3).
                 $blocks = $night === null ? collect() : $availability->saleBlocksOn($night);
                 $nightBlocks[$index] = $blocks->first();
-                $nights[$index] = [$occupied, $past, $blocks->isNotEmpty(), $previousOccupied];
+                $nights[$index] = [$occupied, $past, $blocks->isNotEmpty(), $previousOccupied, $this->dayFree($availability, $day)];
                 $previousOccupied = $occupied;
 
                 if (! $occupied && ! $past) {
@@ -117,7 +120,7 @@ final class ReservationCalendar
             $positionOffer = $offer?->offerCellsFor($position, $freeDays) ?? [];
 
             foreach ($days as $index => $day) {
-                [$occupied, $past, $blocked, $morningOccupied] = $nights[$index];
+                [$occupied, $past, $blocked, $morningOccupied, $dayFree] = $nights[$index];
                 $cells[$index] = new ReservationCalendarCell(
                     day: $day,
                     past: $past,
@@ -125,6 +128,7 @@ final class ReservationCalendar
                     blocked: $blocked,
                     offer: $positionOffer[$day->toDateString()] ?? null,
                     morningOccupied: $morningOccupied,
+                    dayFree: $dayFree,
                 );
             }
 
@@ -219,6 +223,8 @@ final class ReservationCalendar
     {
         return $this->fishery->reservations()
             ->active()
+            // Wejściówka nie ma stanowiska — nie jest paskiem w żadnym wierszu (085).
+            ->whereNotNull('position_id')
             ->where('starts_at', '<', $to->utc()->format('Y-m-d H:i:s'))
             ->where('ends_at', '>', $from->utc()->format('Y-m-d H:i:s'))
             ->with(['angler.user', 'terms'])
@@ -364,21 +370,35 @@ final class ReservationCalendar
         $departure = $start + $reservation->nights;
         $column = max(0, $start);
         $last = min($dayCount - 1, $departure);
+        $kind = match (true) {
+            $reservation->isInProgress($now) => 'in_progress',
+            $reservation->status === ReservationStatus::Pending => 'pending',
+            $reservation->payment_status === PaymentStatus::Paid => 'paid',
+            default => 'confirmed',
+        };
 
-        return new ReservationCalendarBar(
-            reservation: $reservation,
-            column: $column,
-            span: max(1, $last - $column + 1),
-            startsBefore: $start < 0,
-            endsAfter: $departure > $dayCount - 1,
-            kind: match (true) {
-                $reservation->isInProgress($now) => 'in_progress',
-                $reservation->status === ReservationStatus::Pending => 'pending',
-                $reservation->payment_status === PaymentStatus::Paid => 'paid',
-                default => 'confirmed',
-            },
-            dimmed: $dimmed,
-        );
+        return $reservation->isDay()
+            ? ReservationCalendarBar::dayTicket($reservation, $start, $kind, $dimmed)
+            : new ReservationCalendarBar(
+                reservation: $reservation,
+                column: $column,
+                span: max(1, $last - $column + 1),
+                startsBefore: $start < 0,
+                endsAfter: $departure > $dayCount - 1,
+                kind: $kind,
+                dimmed: $dimmed,
+            );
+    }
+
+    /**
+     * Dzień łowiska wolny po dniówkę (085) — `PositionAvailability`, ta sama reguła przecięcia co dla doby
+     * (`dniowki.md` §2); sloty są już wczytane, więc pytanie nie dokłada zapytań. Łowisko bez dniówek nie pyta.
+     */
+    private function dayFree(PositionAvailability $availability, CarbonImmutable $day): bool
+    {
+        $window = $this->fishery->day_ticket_sale_enabled ? $this->calendar()->daySaleWindowOn($day) : null;
+
+        return $window !== null && $availability->occupancyReason($window) === null;
     }
 
     private function availabilityOf(Position $position): PositionAvailability

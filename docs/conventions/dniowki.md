@@ -53,6 +53,10 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
   dnia bieżącego, minęła godzina graniczna; granica domknięta); wyprzedzenie do POCZĄTKU dnia (`BeyondSaleHorizon`,
   granica domknięta, dzień rozpoczęty mieści się zawsze); dniówka — blokada sprzedaży i zajętość stanowiska.
   Pojemność sprawdza ścieżka zapisu, nie oferta.
+- **Wyprzedzenie sprzedaży dnia wiąże WYŁĄCZNIE kanał wędkarza.** Operator i admin wpisują dniówkę i wejściówkę
+  dowolnie daleko — bez odmowy, bez wyjątku z powodem i bez komunikatu w formularzu (`withHorizon: false` w `DayOffer`/
+  `DaySellability`; zapis: `! source->allowsExceptions()`, podgląd panelu: `DayFormQuote`). Pozostałe reguły sprzedaży
+  (okres, godzina graniczna, blokada) operator nadal przekracza wyjątkiem z powodem.
 - **`DayPricing` — za osobę** (stawki z `DayRates`, 083): łowiący × stawka + towarzyszący × stawka + opłata rezerwacyjna
   (wyłącznie dniówka). Brak stawki łowiącego = brak ceny (`NoDayPrice`), stawka towarzyszącej pusta = 0 zł.
 - **Ulga posiadacza dotyczy JEDNEGO łowiącego — posiadacza**, wg „Wpływu na dniówki" rodzaju pozwolenia
@@ -107,3 +111,37 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
   i niewygasłych (także oczekujących). Czyta wyłącznie rezerwacje, więc zakup online liczy się po opłaceniu (R7).
   `between()` daje liczby dzień po dniu jednym zapytaniem — dla siatek kalendarza. Licznik niczego nie blokuje
   (wejściówki bez limitu).
+
+## 7. Panel właściciela — kalendarz, formularz, lista (zadanie 085)
+
+- **Dniówka w kalendarzu to prostokąt na całą komórkę dnia, bez ukosów** (`ReservationCalendarBar::dayTicket()`,
+  `$day`, `span` = 1, `coversNight()` zawsze `false`); wejściówka nie ma paska — siatka czyta wyłącznie rezerwacje
+  ze stanowiskiem. Zajętość komórek wokół dniówki to zwykła reguła przecięcia (§2): dniówka w D zajmuje dobę D−1
+  i D, a luki z obu stron zostają puste.
+- **Komórka niesie dwa niezależne pytania:** wolna doba (`isSelectable()`) i wolny dzień łowiska (`dayFree`,
+  `isDaySelectable()` — `PositionAvailability::occupancyReason()` na `DaySaleWindow`, tylko w łowisku z dniówkami).
+  To różne przedziały: dniówka nazajutrz zajmuje dobę od dziś, ale nie dzisiejszy dzień — wtedy komórka jest
+  klikalna wyłącznie po dniówkę, a popover mówi, że doba jest zajęta. ⚠️ Nie wyprowadzaj wolnego dnia z połówek
+  (`occupied`/`morningOccupied`): połowa zajęta przez dniówkę sąsiedniego dnia nie mówi nic o dniu bieżącym.
+- **Reguła kliku w trybie dnia** (`StayRangeSelection::click(..., dayMode:, dayFree:)`, 085-R9): w łowisku sprzedającym
+  dniówki pierwszy klik zaznacza cały dzień (`$day`), gdy wolna jest doba ALBO sam dzień; klik w późniejszy dzień
+  przechodzi w połówki — tylko od dnia z wolną dobą (inaczej zaczyna od nowa). Portal przekazuje tryb dnia wyłączony
+  do zadania 086. Panel: `ManageCalendar::$selDay`.
+- **Popover zaznaczonego dnia** składa `CalendarSelectionPanel` (nie `ManageCalendar`): „+ Dniówka…" z godzinami dnia,
+  ceną za łowiącego i odmową (`DayFormQuote`; zajętość — twarda, bez przycisku) oraz „+ Doba…" od godziny doby tego
+  dnia — gdy jedna doba nie jest sprzedawalna, najkrótszy sprzedawalny pobyt z komórki oferty (R1); doba zajęta — bez
+  przycisku. „Zablokuj…" i „Pełny formularz →" (z `kind` w adresie) zostają. Etykiety, nagłówek i wartości szybkiego
+  formularza dla trzech typów: `CalendarQuickBook` (argument `kind` akcji `quickBook` — dane od klienta).
+- **Wiersz „Wejściówki" nad siatką** (`ReservationCalendarDayPasses`, liczby z `DayPassCounter::between()`): widoczny przy
+  włączonej sprzedaży wejściówek albo gdy w oknie są wejściówki (R3). Klik w liczbę otwiera listę wejściówek dnia
+  (akcja `dayPasses`, tylko to łowisko; data nieczytelna = pusta lista). „+ Wejściówka" — wyłącznie przy włączonej
+  sprzedaży.
+- **Formularz to jeden `ReservationFormSchema` z polem typu** (R2, R5); pola zależne od typu składa
+  `ReservationKindFields`, podgląd oferty dnia — `DayFormQuote`, zapis dnia — `ReservationFormSubmission::bookDay()`
+  (`ReservationBooking::bookDay()`). Pole typu pokazuje tylko typy, które łowisko sprzedaje, i znika przy jednym typie
+  oraz przy edycji; typ spoza sprzedaży (także z adresu `?kind=`) odpada.
+- **Wyprzedzenie sprzedaży dnia nie obowiązuje w panelu** — formularz nie pokazuje odmowy ani pola powodu (§3).
+- **Rezerwacji dnia operator nie edytuje** (do czasu zmiany warunków dnia, §5): „Szybka edycja" daje tylko uwagi
+  wewnętrzne (`ReservationActions::noteOnly()`), „Pełna edycja" jest ukryta, a `EditReservation` odpowiada 404.
+- **Lista rezerwacji** ma kolumnę „Typ" (plakietka) i filtr typu; wejściówka pokazuje „—" w kolumnie stanowiska.
+  **Maile** — te same szablony: wiersz „Typ" na górze szczegółów i „Termin" z godzinami dnia (`ReservationMailDetails`).

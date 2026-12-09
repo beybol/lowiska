@@ -144,7 +144,9 @@ final class DayBooking
         [$permit, $permitExceptions] = $this->permit($request, $fishery, $position, $exceptions, $purchasedPermits);
 
         // 6. Oferta dnia: sprzedawalność, potem cena — z wyjątkami operatora i ceną uzgodnioną.
-        $offer = new DayOffer($fishery, $position, holding: $permit->offerHolding(), holderEffect: $permit->holderEffect());
+        // Kanał operatora i admina nie podlega wyprzedzeniu sprzedaży dnia (decyzja autora, 09.12.2026).
+        $offer = new DayOffer($fishery, $position, holding: $permit->offerHolding(), holderEffect: $permit->holderEffect(),
+            withHorizon: ! $request->source->allowsExceptions());
         $pricing = (new DayBookingPricing($exceptions))->resolve($request, $offer, $offer->offer($request->kind, $request->date, $request->anglers, $request->companions));
 
         if ($pricing instanceof BookingOutcome) {

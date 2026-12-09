@@ -39,6 +39,8 @@ final class DaySellability
         private readonly ?Position $position = null,
         // `false` wyłącznie dla widoków bez zajętości — jak `PositionAvailability`.
         private readonly bool $includeOccupancy = true,
+        // `false` — kanał operatora i admina: wyprzedzenie sprzedaży dnia go nie wiąże (decyzja autora, 09.12.2026).
+        private readonly bool $withHorizon = true,
     ) {}
 
     public function verdict(ReservationKind $kind, CarbonInterface|string $date, ?CarbonInterface $now = null): DaySellabilityVerdict
@@ -102,7 +104,8 @@ final class DaySellability
         }
 
         // Wyprzedzenie do POCZĄTKU dnia, granica domknięta (R300); dzień już rozpoczęty mieści się zawsze.
-        $horizon = $this->fishery->day_sale_horizon_hours;
+        // Operator i admin wpisują dzień dowolnie daleko — bez odmowy i bez wyjątku (`$withHorizon`).
+        $horizon = $this->withHorizon ? $this->fishery->day_sale_horizon_hours : null;
 
         return $horizon !== null && $window->startsAt > $now->addHours((int) $horizon)
             ? SaleUnavailabilityReason::BeyondSaleHorizon

@@ -1,7 +1,7 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Class cognitive complexity is 118, keep it under 80$#'
+			message: '#^Class cognitive complexity is 106, keep it under 80$#'
 			identifier: complexity.classLike
 			count: 1
 			path: app/Filament/Resources/FisheryResource/Pages/ManageCalendar.php

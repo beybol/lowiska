@@ -59,20 +59,21 @@ final class ReservationActions
     public static function quickEdit(): Action
     {
         return Action::make('quickEditReservation')
-            // Rezerwacja opłacona online: w wersji demonstracyjnej łowisko zmienia wyłącznie uwagi (078 R73, R150).
-            ->label(fn (Reservation $record): string => $record->isOnlinePurchase() ? __('Internal note') : __('Quick edit'))
+            // Rezerwacja opłacona online: w wersji demonstracyjnej łowisko zmienia wyłącznie uwagi (078 R73, R150). Dniówka
+            // i wejściówka — też tylko uwagi: zmiany warunków dnia jeszcze nie ma (084, `BookingChange`).
+            ->label(fn (Reservation $record): string => self::noteOnly($record) ? __('Internal note') : __('Quick edit'))
             ->icon('heroicon-m-pencil')
             ->modalHeading(fn (Reservation $record): string => __('Edit reservation').' #'.$record->getKey())
             ->modalDescription(fn (Reservation $record): string => ($record->position->name ?? '').' · '.$record->stayLabel())
             ->modalWidth('lg')
             ->visible(fn (Reservation $record): bool => $record->isActive() && Gate::allows('update', $record))
-            ->fillForm(fn (Reservation $record): array => $record->isOnlinePurchase()
+            ->fillForm(fn (Reservation $record): array => self::noteOnly($record)
                 ? ['internal_note' => $record->internal_note]
                 : ReservationFormSchema::quickState($record))
-            ->schema(fn (Reservation $record): array => $record->isOnlinePurchase()
-                ? self::noteSchema()
+            ->schema(fn (Reservation $record): array => self::noteOnly($record)
+                ? self::noteSchema($record)
                 : ReservationFormSchema::quick(fn (): ?Fishery => $record->fishery, $record))
-            ->extraModalFooterActions(fn (Reservation $record): array => $record->isOnlinePurchase() ? [] : [
+            ->extraModalFooterActions(fn (Reservation $record): array => self::noteOnly($record) ? [] : [
                 Action::make('openFullEdit')
                     ->label(__('Full edit →'))
                     ->color('gray')
@@ -80,7 +81,7 @@ final class ReservationActions
             ])
             ->action(function (Reservation $record, array $data, Action $action): void {
                 Gate::authorize('update', $record);
-                $outcome = $record->isOnlinePurchase()
+                $outcome = self::noteOnly($record)
                     ? self::updateNote($record, $data['internal_note'] ?? null)
                     : ReservationFormSubmission::update($record, $data);
 
@@ -100,8 +101,17 @@ final class ReservationActions
             ->icon('heroicon-m-pencil-square')
             ->color('gray')
             // Rezerwacja opłacona online — termin, stanowisko, obsada i usługi zablokowane (078 R73); `rebook()` i tak odmawia.
-            ->visible(fn (Reservation $record): bool => $record->operatorChangeProblem() === null && Gate::allows('update', $record))
+            ->visible(fn (Reservation $record): bool => $record->operatorChangeProblem() === null && ! $record->isDay() && Gate::allows('update', $record))
             ->url(fn (Reservation $record): string => ReservationResource::getUrl('edit', ['record' => $record]));
+    }
+
+    /**
+     * Rezerwacja, w której operator zmienia wyłącznie uwagi: opłacona online (078 R73) albo dniówka i wejściówka —
+     * zmiana warunków dnia nie ma jeszcze ścieżki (`BookingChange` odrzuca dni, 084).
+     */
+    public static function noteOnly(Reservation $record): bool
+    {
+        return $record->isOnlinePurchase() || $record->isDay();
     }
 
     /**
@@ -123,12 +133,14 @@ final class ReservationActions
     /**
      * @return array<int, Textarea>
      */
-    private static function noteSchema(): array
+    private static function noteSchema(Reservation $record): array
     {
         return [
             Textarea::make('internal_note')
                 ->label(__('Internal note'))
-                ->helperText(__('Paid online — the term, position, party and services can not be changed yet.'))
+                ->helperText($record->isOnlinePurchase()
+                    ? __('Paid online — the term, position, party and services can not be changed yet.')
+                    : __('The term and party of a day ticket or a day pass can not be changed yet — cancel it and book again.'))
                 ->rows(3)
                 ->maxLength(2000),
         ];

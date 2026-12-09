@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ReservationResource;
 
 use App\Enums\AnglerLinkStatus;
+use App\Enums\ReservationKind;
 use App\Enums\TermsExceptionKind;
 use App\Models\AdditionalService;
 use App\Models\Fishery;
@@ -39,6 +40,9 @@ use Illuminate\Support\HtmlString;
  * `FisheryAccess::findFishery()` (domyślnie zawężone do łowisk użytkownika), edycja i kalendarz podają
  * łowisko z rekordu po stronie serwera. Podmieniony `fishery_id` daje puste opcje, a nie cudze dane.
  *
+ * **Typ rezerwacji** (doba, dniówka, wejściówka — zadanie 085) to pole tego samego schematu; pola zależne od typu
+ * buduje `ReservationKindFields`, a podgląd oferty dnia — `DayFormQuote` (ta sama rola co `ReservationFormQuote`).
+ *
  * ⚠️ Pole powodu wyjątku od reguł pojawia się WYŁĄCZNIE przy odmowie oferty, razem z listą naruszonych
  * reguł (B1); pole powodu wyjątku usługi — wyłącznie przy usłudze niedostępnej na stanowisku (B6).
  */
@@ -60,19 +64,20 @@ final class ReservationFormSchema
             Grid::make(['default' => 1, 'lg' => 3])
                 ->schema([
                     self::anglerSection($fishery, $record)->columnSpan(1),
-                    self::staySection($fishery)->columnSpan(1),
+                    self::staySection($fishery, $record !== null)->columnSpan(1),
                     self::offerSection($fishery, $record)->columnSpan(1),
                 ]),
         ];
     }
 
     /**
-     * Krótki formularz kalendarza („Zarezerwuj…") i szybka edycja — stanowisko i przyjazd ustalone.
+     * Krótki formularz kalendarza („Zarezerwuj…", „+ Dniówka…", „+ Wejściówka") i szybka edycja — stanowisko
+     * i przyjazd ustalone (wejściówka — wybór dnia). Typ ustala przycisk, którym formularz otwarto.
      *
      * @param  Closure(): Fishery  $fishery  łowisko z rekordu strony / rezerwacji (po stronie serwera)
      * @return array<int, mixed>
      */
-    public static function quick(Closure $fishery, ?Reservation $record = null, int $maxNights = 365): array
+    public static function quick(Closure $fishery, ?Reservation $record = null, int $maxNights = 365, ReservationKind $kind = ReservationKind::Stay): array
     {
         $editable = $record === null || self::contactEditable($record);
         // Zakładanie: relacja wskazana z podpowiedzi blokuje pola kontaktu, aż operator wybierze „Change" (052, R4).
@@ -80,7 +85,6 @@ final class ReservationFormSchema
 
         return [
             Hidden::make('position_id'),
-            Hidden::make('starts_on'),
             ...($record === null ? [Hidden::make('fishery_angler_id')] : []),
             TextInput::make('angler_name')->label(__('Name'))->required()->maxLength(255)->disabled($locked)
                 ->live(onBlur: true, condition: $record === null),
@@ -91,10 +95,7 @@ final class ReservationFormSchema
                     ->live(onBlur: true, condition: $record === null),
             ]),
             ...($record === null ? [self::similarAnglers($fishery), self::chosenAngler()] : []),
-            Grid::make(3)->schema([
-                TextInput::make('nights')->label(__('Nights'))->integer()->required()->minValue(1)->maxValue(max(1, $maxNights))->live(debounce: 500),
-                self::stayPeriod($fishery)->columnSpan(2),
-            ]),
+            ...ReservationKindFields::quickTerm($fishery, $kind, $maxNights, self::stayPeriod($fishery)),
             Grid::make(2)->schema([
                 TextInput::make('anglers')->label(__('Anglers'))->integer()->required()->minValue(1)->maxValue(50)->live(debounce: 500),
                 TextInput::make('companions')->label(__('Companions'))->integer()->minValue(0)->maxValue(50)->live(debounce: 500),
@@ -131,6 +132,7 @@ final class ReservationFormSchema
         $contact = $record->angler?->effectiveContact() ?? [];
 
         return [
+            'kind' => $record->kind->value,
             'position_id' => $record->position_id,
             'starts_on' => $record->first_night_on->toDateString(),
             'nights' => $record->nights,
@@ -356,21 +358,29 @@ final class ReservationFormSchema
     /**
      * @param  Closure  $fishery  `fn (Get $get, string $prefix = ''): ?Fishery`
      */
-    private static function staySection(Closure $fishery): Section
+    private static function staySection(Closure $fishery, bool $editing = false): Section
     {
+        // Wejściówka nie ma stanowiska; dzień — ani liczby dób, ani usług (085, R5).
+        $hasPosition = fn (Get $get): bool => ReservationKindFields::of($get)->hasPosition();
+        $isStay = fn (Get $get): bool => ! ReservationKindFields::of($get)->isDay();
+
         return Section::make(__('Stay'))
             ->schema([
+                // Typ wybiera się przy zakładaniu; rezerwacji dnia nie edytuje się (084), więc edycja to zawsze doba.
+                ReservationKindFields::field($fishery, $editing),
                 Select::make('position_id')
                     ->label(__('Position'))
                     ->options(fn (Get $get): array => $fishery($get)?->positions()->orderBy('name')->pluck('name', 'id')->all() ?? [])
-                    ->required()
+                    ->required($hasPosition)
+                    ->visible($hasPosition)
                     ->live(),
                 // Jedno pod drugim (047, B4): długa etykieta przyjazdu nie rozjeżdża pól.
-                DatePicker::make('starts_on')->label(__('Arrival (first night)'))->required()->live(),
+                DatePicker::make('starts_on')->label(fn (Get $get): string => ReservationKindFields::dateLabel($get))->required()->live(),
                 Grid::make(3)->schema([
                     TextInput::make('nights')->label(__('Nights'))->integer()->minValue(1)->maxValue(365)->default(1)->required()->live(debounce: 500),
                     self::stayPeriod($fishery)->columnSpan(2),
-                ]),
+                ])->visible($isStay),
+                ReservationKindFields::dayPeriod($fishery),
                 Grid::make(2)->schema([
                     TextInput::make('anglers')->label(__('Anglers'))->integer()->minValue(1)->maxValue(50)->default(1)->required()->live(debounce: 500),
                     TextInput::make('companions')->label(__('Companions'))->integer()->minValue(0)->maxValue(50)->default(0)->live(debounce: 500),
@@ -387,6 +397,7 @@ final class ReservationFormSchema
                     ])
                     ->columns(2)
                     ->defaultItems(0)
+                    ->visible($isStay)
                     ->live(),
             ]);
     }
@@ -454,12 +465,13 @@ final class ReservationFormSchema
         // Wycena RAZ na stan formularza (051): podgląd ceny, widoczność i wymagalność pól powodów pytają o nią w jednym
         // żądaniu kilka razy, a każda wycena to cennik, usługi, sloty i cechy. Pamięć żyje tyle, co schemat — jedno żądanie.
         $memo = [];
-        $quote = function (Get $get) use ($fishery, $record, &$memo): ?ReservationFormQuote {
+        $quote = function (Get $get) use ($fishery, $record, &$memo): ReservationFormQuote|DayFormQuote|null {
             if (($resolved = $fishery($get)) === null) {
                 return null;
             }
 
             $state = [
+                'kind' => ReservationKindFields::of($get)->value,
                 'position_id' => $get('position_id'),
                 'starts_on' => $get('starts_on'),
                 'nights' => $get('nights'),
@@ -473,7 +485,7 @@ final class ReservationFormSchema
             $key = $resolved->getKey().'|'.json_encode($state);
 
             if (! array_key_exists($key, $memo)) {
-                $memo[$key] = ReservationFormQuote::for($resolved, $state, $record);
+                $memo[$key] = ReservationKindFields::quote($resolved, $state, $record);
             }
 
             return $memo[$key];

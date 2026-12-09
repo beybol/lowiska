@@ -191,19 +191,32 @@ test('the write path refuses a day ticket over the capacity of the position — 
 });
 
 test('a sale rule refuses the angler channel; the operator books it as an exception with a reason', function () {
-    [$fishery, $position] = ReservationFixtures::dayFishery(['day_sale_horizon_hours' => 24]);
+    // Teraz 01.04 12:00 — godzina graniczna 11:00 zamknęła sprzedaż dnia bieżącego.
+    [$fishery, $position] = ReservationFixtures::dayFishery(['day_sale_cutoff_time' => '11:00:00']);
 
-    $online = ReservationFixtures::attemptDay($fishery, $position, '2026-04-10', ['source' => ReservationSource::Online]);
-    $noReason = ReservationFixtures::attemptDay($fishery, $position, '2026-04-10');
-    $booked = ReservationFixtures::bookDay($fishery, $position, '2026-04-10', ['exceptionReason' => 'Stały klient']);
+    $online = ReservationFixtures::attemptDay($fishery, $position, '2026-04-01', ['source' => ReservationSource::Online]);
+    $noReason = ReservationFixtures::attemptDay($fishery, $position, '2026-04-01');
+    $booked = ReservationFixtures::bookDay($fishery, $position, '2026-04-01', ['exceptionReason' => 'Stały klient']);
 
-    expect($online->reason)->toBe(SaleUnavailabilityReason::BeyondSaleHorizon)
+    expect($online->reason)->toBe(SaleUnavailabilityReason::DaySaleClosed)
         ->and($noReason->problem)->toBe(BookingProblem::ExceptionReasonRequired)
         ->and($booked->terms->exceptionsOf(TermsExceptionKind::SaleRule)[0])->toMatchArray([
-            'rule' => SaleUnavailabilityReason::BeyondSaleHorizon->value,
+            'rule' => SaleUnavailabilityReason::DaySaleClosed->value,
             'reason' => 'Stały klient',
         ])
         ->and($booked->terms->total_cents)->toBe(6000);
+});
+
+test('the day sale horizon binds only the angler channel — the operator books further without a reason', function () {
+    [$fishery, $position] = ReservationFixtures::dayFishery(['day_sale_horizon_hours' => 24]);
+
+    $online = ReservationFixtures::attemptDay($fishery, $position, '2026-04-10', ['source' => ReservationSource::Online]);
+    $booked = ReservationFixtures::bookDay($fishery, $position, '2026-04-10');
+    $pass = ReservationFixtures::bookDay($fishery, null, '2026-04-10');
+
+    expect($online->reason)->toBe(SaleUnavailabilityReason::BeyondSaleHorizon)
+        ->and($booked->terms->exceptionsOf(TermsExceptionKind::SaleRule))->toBe([])
+        ->and($pass->terms->exceptionsOf(TermsExceptionKind::SaleRule))->toBe([]);
 });
 
 test('without a day price only the agreed price with a reason books the day', function () {

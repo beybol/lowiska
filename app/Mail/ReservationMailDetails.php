@@ -19,10 +19,15 @@ final class ReservationMailDetails
         $terms = $reservation->terms;
         $snapshot = $terms->position_snapshot ?? [];
 
+        // Dniówka i wejściówka (085-R7): typ na górze szczegółów, termin z godzinami dnia (`stayLabel()`, 084);
+        // wejściówka nie ma stanowiska, więc wiersz znika.
+        $day = $reservation->isDay();
+
         return [
+            __('Type') => $day ? $reservation->kind->label() : null,
             __('Fishery') => $reservation->fishery?->name,
             __('Position') => $snapshot['name'] ?? $reservation->position?->name,
-            __('Stay') => $reservation->stayLabel(),
+            ($day ? __('Term') : __('Stay')) => $reservation->stayLabel(),
             __('Anglers') => $terms === null ? null : (string) $terms->anglers,
             __('Companions') => $terms === null || $terms->companions === 0 ? null : (string) $terms->companions,
             __('Amount') => $terms === null ? null : AmountFormatter::cents($terms->total_cents, $terms->currency),

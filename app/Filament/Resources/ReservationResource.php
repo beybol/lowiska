@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\AnglerLinkStatus;
+use App\Enums\ReservationKind;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Filament\Resources\ReservationResource\Pages\CreateReservation;
@@ -85,8 +86,15 @@ class ReservationResource extends Resource
                             $angler->matchingContact($search);
                         });
                     }),
+                // Typ rezerwacji (085-R6): plakietka; wejściówka nie ma stanowiska — „—".
+                TextColumn::make('kind')
+                    ->label(__('Type'))
+                    ->badge()
+                    ->formatStateUsing(fn (ReservationKind $state): string => $state->label())
+                    ->color(fn (ReservationKind $state): string => $state->isDay() ? 'info' : 'gray'),
                 TextColumn::make('position.name')
-                    ->label(__('Position')),
+                    ->label(__('Position'))
+                    ->placeholder('—'),
                 TextColumn::make('starts_at')
                     ->label(__('Stay'))
                     ->state(fn (Reservation $record): string => $record->stayLabel())
@@ -116,6 +124,9 @@ class ReservationResource extends Resource
                 SelectFilter::make('status')
                     ->label(__('Status'))
                     ->options(collect(ReservationStatus::cases())->mapWithKeys(fn (ReservationStatus $s): array => [$s->value => $s->label()])->all()),
+                SelectFilter::make('kind')
+                    ->label(__('Type'))
+                    ->options(ReservationKind::options()),
                 // Rezerwacje zapisane na pozwoleniu długookresowym (zadanie 064).
                 Filter::make('permit_holder')
                     ->label(__('Permit holder'))

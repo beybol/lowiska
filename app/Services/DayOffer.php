@@ -39,6 +39,8 @@ final class DayOffer
         private readonly bool $includeOccupancy = true,
         private readonly PermitHolding $holding = PermitHolding::Unverified,
         private readonly ?DayHolderEffect $holderEffect = null,
+        // `false` — kanał operatora i admina: wyprzedzenie sprzedaży dnia nie obowiązuje (`DaySellability`).
+        private readonly bool $withHorizon = true,
     ) {
         if ($position !== null && (int) $position->fishery_id !== (int) $fishery->getKey()) {
             throw new InvalidArgumentException('The position belongs to another fishery.');
@@ -78,7 +80,7 @@ final class DayOffer
 
     private function sellability(): DaySellability
     {
-        return $this->sellability ??= new DaySellability($this->fishery, $this->position, $this->includeOccupancy);
+        return $this->sellability ??= new DaySellability($this->fishery, $this->position, $this->includeOccupancy, $this->withHorizon);
     }
 
     private function pricing(): DayPricing

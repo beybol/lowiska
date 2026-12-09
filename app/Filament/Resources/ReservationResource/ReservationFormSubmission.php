@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\ReservationResource;
 
+use App\Enums\ReservationKind;
 use App\Enums\ReservationSource;
+use App\Enums\SaleUnavailabilityReason;
 use App\Models\Fishery;
 use App\Models\FisheryAngler;
 use App\Models\Position;
@@ -10,6 +12,7 @@ use App\Models\Reservation;
 use App\Services\AnglerDetails;
 use App\Services\Booking\BookingOutcome;
 use App\Services\Booking\BookingRequest;
+use App\Services\Booking\DayBookingRequest;
 use App\Services\Booking\ReservationBooking;
 use App\Services\FisheryAccess;
 use App\Services\FishingDayCalendar;
@@ -23,6 +26,9 @@ use App\Services\ReservationConfirmation;
  * operatora/admina, termin potwierdzenia z ustawień łowiska (najpóźniej początek pobytu), po zapisie —
  * dalszy przepływ (`ReservationConfirmation`).
  *
+ * Dniówka i wejściówka (zadanie 085) idą tą samą drogą do `ReservationBooking::bookDay()` — typ wyłącznie spośród
+ * sprzedawanych przez łowisko (`ReservationKindFields::fromData()`), stanowisko tylko przy dniówce.
+ *
  * ⚠️ `$fishery` musi być już zweryfikowane przez wołającego (bramka dostępu do łowiska) — klasa
  * pilnuje wyłącznie przynależności stanowiska i relacji do niego.
  */
@@ -33,18 +39,22 @@ final class ReservationFormSubmission
      */
     public static function book(Fishery $fishery, array $data): BookingOutcome
     {
+        $kind = ReservationKindFields::fromData($fishery, $data);
+
+        // Typ spoza sprzedawanych przez łowisko — odmowa, nie wyjątek operatora.
+        if ($kind === null) {
+            return BookingOutcome::refused(SaleUnavailabilityReason::DaySaleDisabled);
+        }
+
+        if ($kind->isDay()) {
+            return self::bookDay($fishery, $kind, $data);
+        }
+
         // ⚠️ Stanowisko i relacja wędkarza przychodzą od klienta — wyłącznie z TEGO łowiska.
         $position = Position::query()->where('fishery_id', $fishery->getKey())->whereKey($data['position_id'] ?? null)->first();
         abort_if($position === null, 404);
 
-        $angler = filled($data['fishery_angler_id'] ?? null)
-            ? (self::findAngler($fishery, $data['fishery_angler_id']) ?? abort(404))
-            : new AnglerDetails(
-                name: (string) $data['angler_name'],
-                email: $data['angler_email'] ?? null,
-                phone: $data['angler_phone'] ?? null,
-                notes: $data['angler_notes'] ?? null,
-            );
+        $angler = self::angler($fishery, $data);
 
         $outcome = (new ReservationBooking)->book(new BookingRequest(
             position: $position,
@@ -68,6 +78,63 @@ final class ReservationFormSubmission
             ),
         ));
 
+        return self::afterBooking($outcome);
+    }
+
+    /**
+     * Dniówka albo wejściówka z formularza (zadanie 085): dzień z pola daty, stanowisko tylko przy dniówce, bez usług.
+     * Termin potwierdzenia — to samo okno co przy dobie, najpóźniej początek dnia (ustalenie 28).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function bookDay(Fishery $fishery, ReservationKind $kind, array $data): BookingOutcome
+    {
+        // ⚠️ Stanowisko przychodzi od klienta — wyłącznie z TEGO łowiska; wejściówka stanowiska nie ma.
+        $position = $kind->hasPosition()
+            ? (Position::query()->where('fishery_id', $fishery->getKey())->whereKey($data['position_id'] ?? null)->first() ?? abort(404))
+            : null;
+        $date = (string) $data['starts_on'];
+
+        return self::afterBooking((new ReservationBooking)->bookDay(new DayBookingRequest(
+            kind: $kind,
+            fishery: $fishery,
+            position: $position,
+            date: $date,
+            angler: self::angler($fishery, $data),
+            source: FisheryAccess::isAdminPanel() ? ReservationSource::Admin : ReservationSource::Operator,
+            actor: auth()->user(),
+            anglers: (int) ($data['anglers'] ?? 1),
+            companions: (int) ($data['companions'] ?? 0),
+            agreedTotalCents: ! empty($data['agreed']) ? ReservationActions::toCents($data['agreed_total'] ?? null) : null,
+            agreedPriceReason: ! empty($data['agreed']) ? ($data['agreed_reason'] ?? null) : null,
+            exceptionReason: $data['exception_reason'] ?? null,
+            internalNote: $data['internal_note'] ?? null,
+            confirmBy: ReservationConfirmation::deadlineFor(
+                $fishery,
+                stayStartsAt: (new FishingDayCalendar($fishery))->daySaleWindowOn($date)?->startsAt,
+            ),
+        )));
+    }
+
+    /**
+     * Wędkarz z formularza: wybrany z listy (relacja łowiska albo innego łowiska organizacji) albo nowy z danych.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function angler(Fishery $fishery, array $data): AnglerDetails|FisheryAngler
+    {
+        return filled($data['fishery_angler_id'] ?? null)
+            ? (self::findAngler($fishery, $data['fishery_angler_id']) ?? abort(404))
+            : new AnglerDetails(
+                name: (string) $data['angler_name'],
+                email: $data['angler_email'] ?? null,
+                phone: $data['angler_phone'] ?? null,
+                notes: $data['angler_notes'] ?? null,
+            );
+    }
+
+    private static function afterBooking(BookingOutcome $outcome): BookingOutcome
+    {
         if ($outcome->succeeded && $outcome->reservation !== null) {
             ReservationConfirmation::afterBooking($outcome->reservation);
         }

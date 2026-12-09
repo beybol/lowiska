@@ -8,15 +8,15 @@ use App\Enums\PermitHolding;
 use App\Enums\SaleUnavailabilityReason;
 use App\Filament\Resources\AvailabilityBlockResource;
 use App\Filament\Resources\FisheryResource;
+use App\Filament\Resources\FisheryResource\CalendarQuickBook;
+use App\Filament\Resources\FisheryResource\CalendarSelectionPanel;
 use App\Filament\Resources\ReservationResource;
 use App\Filament\Resources\ReservationResource\Pages\CreateReservation;
 use App\Filament\Resources\ReservationResource\ReservationActions;
-use App\Filament\Resources\ReservationResource\ReservationFormQuote;
 use App\Filament\Resources\ReservationResource\ReservationFormSchema;
 use App\Filament\Resources\ReservationResource\ReservationFormSubmission;
 use App\Models\AvailabilityBlock;
 use App\Models\Fishery;
-use App\Models\Position;
 use App\Models\PriceRule;
 use App\Models\Reservation;
 use App\Models\SalePeriod;
@@ -25,12 +25,12 @@ use App\Services\AvailabilityBlockWriter;
 use App\Services\FisheryNavigation;
 use App\Services\PositionServiceProblem;
 use App\Services\ReservationCalendar;
+use App\Services\ReservationCalendarDayPasses;
 use App\Services\ReservationCalendarGrid;
 use App\Services\SaleCalendar;
 use App\Services\SaleCalendarCell;
 use App\Services\SaleCalendarGrid;
 use App\Services\SaleCalendarRow;
-use App\Services\StayDescription;
 use App\Services\StayRangeSelection;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -39,6 +39,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Url;
@@ -121,6 +122,9 @@ class ManageCalendar extends Page
     public ?string $selStart = null;
 
     public ?string $selEnd = null;
+
+    /** Zaznaczony CAŁY dzień — pierwszy klik w łowisku z dniówkami (zadanie 085, `StayRangeSelection::$day`). */
+    public bool $selDay = false;
 
     /** Kliknięty pasek rezerwacji (popover z akcjami). */
     public ?int $selReservation = null;
@@ -786,11 +790,14 @@ class ManageCalendar extends Page
             return;
         }
 
+        // Łowisko z dniówkami: pierwszy klik zaznacza cały dzień (085, reguła wspólna z portalem — 085-R9).
         $selection = StayRangeSelection::click(
             $this->selectedRange(),
             $positionId,
             $day,
             fn (CarbonImmutable $night): bool => $row->cellOn($night)?->isSelectable() ?? false,
+            dayMode: (bool) $this->fishery()->day_ticket_sale_enabled,
+            dayFree: fn (CarbonImmutable $date): bool => $row->cellOn($date)?->isDaySelectable() ?? false,
         );
 
         if ($selection === null) {
@@ -802,6 +809,7 @@ class ManageCalendar extends Page
         $this->selPosition = $selection->positionId;
         $this->selStart = $selection->first->toDateString();
         $this->selEnd = $selection->last->toDateString();
+        $this->selDay = $selection->day;
     }
 
     /** Zaznaczenie ze stanu komponentu — `null`, gdy niepełne albo nieczytelne (dane od klienta). */
@@ -812,7 +820,7 @@ class ManageCalendar extends Page
 
         return $this->selPosition === null || $start === null || $end === null
             ? null
-            : new StayRangeSelection($this->selPosition, $start, $end);
+            : new StayRangeSelection($this->selPosition, $start, $end, $this->selDay);
     }
 
     /**
@@ -843,6 +851,7 @@ class ManageCalendar extends Page
         }
 
         $this->selPosition = $this->selStart = $this->selEnd = $this->selReservation = $this->selBlock = null;
+        $this->selDay = false;
     }
 
     public function selectPhoneDay(string $date): void
@@ -855,11 +864,13 @@ class ManageCalendar extends Page
      * Zaznaczony zakres: stanowisko, pierwsza i ostatnia doba, liczba dób, opis pobytu z godzinami doby,
      * odpowiedź warstwy oferty i ile dób da się wydłużyć.
      *
-     * @return array{position: Position, from: string, to: string, nights: int, stay: ?StayDescription, price: ?string, refusal: ?string, max_nights: int}|null
+     * W trybie dnia (085) także `day`, `stay_nights` (R1) i `day_ticket` — `CalendarSelectionPanel::resolve()`.
+     *
+     * @return array<string, mixed>|null
      */
     public function selection(): ?array
     {
-        $key = $this->selPosition.'|'.$this->selStart.'|'.$this->selEnd;
+        $key = $this->selPosition.'|'.$this->selStart.'|'.$this->selEnd.'|'.(int) $this->selDay;
 
         if ($this->selectionMemo !== null && $this->selectionMemo[0] === $key) {
             return $this->selectionMemo[1];
@@ -871,32 +882,27 @@ class ManageCalendar extends Page
     }
 
     /**
-     * @return array{position: Position, from: string, to: string, nights: int, stay: ?StayDescription, price: ?string, refusal: ?string, max_nights: int}|null
+     * Treść popovera składa `CalendarSelectionPanel` (085-R8) — stanowisko z siatki (ta sama instancja i wczytane sloty
+     * co w wierszu); poza siatką — z tego łowiska.
+     *
+     * @return array<string, mixed>|null
      */
     private function resolveSelection(): ?array
     {
         $range = $this->selectedRange();
-        // Stanowisko z siatki (ta sama instancja i wczytane sloty co w wierszu); poza siatką — z tego łowiska.
-        $position = $range === null ? null
-            : ($this->getReservationGrid()?->row($range->positionId)->position ?? $this->fishery()->positions()->whereKey($range->positionId)->first());
 
-        if ($range === null || $position === null || $range->last < $range->first) {
+        if ($range === null) {
             return null;
         }
 
-        $position->setRelation('fishery', $this->fishery());
-        $quote = $this->quoteFor($position, $range->first, $range->nights());
+        $row = $this->getReservationGrid()?->row($range->positionId);
+        $position = $row->position ?? $this->fishery()->positions()->whereKey($range->positionId)->first();
 
-        return [
-            'position' => $position,
-            'from' => $range->first->toDateString(),
-            'to' => $range->last->toDateString(),
-            'nights' => $range->nights(),
-            'stay' => $quote['stay'],
-            'price' => $quote['price'],
-            'refusal' => $quote['refusal'],
-            'max_nights' => $this->reservationCalendar()->freeNightsFrom($position, $range->first),
-        ];
+        if ($position === null || $range->last < $range->first) {
+            return null;
+        }
+
+        return CalendarSelectionPanel::resolve($this->fishery(), $this->reservationCalendar(), $range, $position, $row);
     }
 
     /**
@@ -915,35 +921,13 @@ class ManageCalendar extends Page
         }
 
         $position->setRelation('fishery', $this->fishery());
-        $quote = $this->quoteFor($position, $day, $this->clamp($nights, 1, ReservationCalendar::MAX_FREE_NIGHTS));
+        $quote = CalendarSelectionPanel::stayQuote($this->fishery(), $position, $day, $this->clamp($nights, 1, ReservationCalendar::MAX_FREE_NIGHTS));
 
         return [
             'price' => $quote['price'],
             'refusal' => $quote['refusal'],
             'arrival' => $quote['stay']?->arrival->format('d.m H:i'),
             'departure' => $quote['stay']?->departure->format('d.m H:i'),
-        ];
-    }
-
-    /**
-     * Opis pobytu (godziny doby w strefie łowiska — `StayDescription`) i odpowiedź warstwy oferty dla zakresu.
-     *
-     * @return array{stay: ?StayDescription, price: ?string, refusal: ?string}
-     */
-    private function quoteFor(Position $position, CarbonImmutable $start, int $nights): array
-    {
-        $form = ReservationFormQuote::for($this->fishery(), [
-            'position_id' => $position->getKey(),
-            'starts_on' => $start->toDateString(),
-            'nights' => $nights,
-            'anglers' => 1,
-            'companions' => 0,
-        ], loaded: $position);
-
-        return [
-            'stay' => StayDescription::forNights($this->fishery(), $start, $nights),
-            'price' => $form?->totalLabel(),
-            'refusal' => $form !== null && $form->refused() ? implode(' ', $form->refusalLines) : null,
         ];
     }
 
@@ -969,15 +953,16 @@ class ManageCalendar extends Page
         return ReservationResource::getUrl('create', ['fishery' => $this->fishery()->getKey()]);
     }
 
-    /** Adres pełnego formularza (C) z parametrami zaznaczenia. */
-    public function fullFormUrl(int $positionId, string $from, int $nights): string
+    /** Adres pełnego formularza (C) z parametrami zaznaczenia — z typem, gdy zaznaczony jest dzień (085-R1). */
+    public function fullFormUrl(int $positionId, string $from, int $nights, ?string $kind = null): string
     {
-        return ReservationResource::getUrl('create', [
+        return ReservationResource::getUrl('create', array_filter([
             'fishery' => $this->fishery()->getKey(),
             'position' => $positionId,
             'from' => $from,
             'nights' => $nights,
-        ]);
+            'kind' => $kind,
+        ]));
     }
 
     /**
@@ -987,15 +972,17 @@ class ManageCalendar extends Page
     public function quickBookAction(): Action
     {
         return Action::make('quickBook')
-            ->label(__('Book…'))
+            ->label(fn (array $arguments): string => CalendarQuickBook::label($arguments))
             ->icon('heroicon-m-plus')
-            ->modalHeading(fn (array $arguments): string => $this->quickBookHeading($arguments))
+            ->modalHeading(fn (array $arguments): string => CalendarQuickBook::heading($this->fishery(), $arguments))
             ->modalWidth('lg')
             ->visible(fn (): bool => Gate::allows('create', Reservation::class))
-            ->fillForm(fn (array $arguments): array => $this->quickBookDefaults($arguments))
+            ->fillForm(fn (array $arguments): array => CalendarQuickBook::defaults($this->fishery(), $this->reservationCalendar(), $arguments))
+            // Typ ustala przycisk (085): „Zarezerwuj…" / „+ Doba…", „+ Dniówka…", „+ Wejściówka".
             ->schema(fn (array $arguments): array => ReservationFormSchema::quick(
                 fn (): Fishery => $this->fishery(),
-                maxNights: $this->quickBookDefaults($arguments)['max_nights'],
+                maxNights: CalendarQuickBook::defaults($this->fishery(), $this->reservationCalendar(), $arguments)['max_nights'],
+                kind: CalendarQuickBook::kind($arguments),
             ))
             // „Pełny formularz →" zapisuje rezerwację z wpisanych danych i przechodzi do jej pełnej edycji —
             // nic z krótkiego formularza nie przepada.
@@ -1068,6 +1055,23 @@ class ManageCalendar extends Page
                 $this->forgetReservationLayer();
                 Notification::make()->success()->title(__('Saved'))->send();
             });
+    }
+
+    /**
+     * Lista wejściówek dnia po kliknięciu liczby w wierszu „Wejściówki" (R16) — wyłącznie wejściówki TEGO łowiska; data
+     * z argumentu to dane od klienta. Wiersz otwiera szczegóły rezerwacji.
+     */
+    public function dayPassesAction(): Action
+    {
+        return Action::make('dayPasses')
+            ->modalHeading(fn (array $arguments): string => __('Day passes').' · '.CalendarQuickBook::day($this->fishery(), $arguments['date'] ?? null)?->format('d.m.Y'))
+            ->modalContent(fn (array $arguments): View => view('filament.resources.fishery-resource.pages.calendar-day-passes', [
+                'reservations' => ReservationCalendarDayPasses::on($this->fishery(), CalendarQuickBook::day($this->fishery(), $arguments['date'] ?? null)),
+                'currency' => $this->fishery()->currency?->name,
+            ]))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel(__('Close'))
+            ->modalWidth('lg');
     }
 
     /** „Usuń blokadę…" z popovera paska blokady — polityka blokady jawnie (047, A6). */
@@ -1171,66 +1175,9 @@ class ManageCalendar extends Page
         return $this->scopedBlocks[(int) $id];
     }
 
-    /**
-     * Nagłówek krótkiego formularza: „Rezerwacja stanowiska: X" (bez stanowiska — „Nowa rezerwacja").
-     *
-     * @param  array<string, mixed>  $arguments
-     */
-    private function quickBookHeading(array $arguments): string
-    {
-        $defaults = $this->quickBookDefaults($arguments);
-        $position = $defaults['position_id'] === null ? null : $this->fishery()->positions()->whereKey($defaults['position_id'])->first();
-
-        // Stanowisko w samym nagłówku („Rezerwacja stanowiska: 7") — sama nazwa pod nagłówkiem bywa gołym
-        // numerem i nic nie mówi. Termin z godzinami stoi obok liczby dób w formularzu.
-        return $position === null
-            ? __('New reservation')
-            : __('Position reservation: :position', ['position' => $position->name]);
-    }
-
-    /**
-     * Wartości krótkiego formularza z ARGUMENTÓW akcji (`position`, `date`, `nights`) — popover i widok
-     * telefonu podają je jawnie, więc formularz nie zależy od zaznaczenia, które klik poza siatką
-     * (np. w modalu) czyści. Długość nie przekracza wolnych dób (`ReservationCalendar::freeNightsFrom()`).
-     *
-     * @param  array<string, mixed>  $arguments
-     * @return array{position_id: int|null, starts_on: string|null, nights: int, max_nights: int, anglers: int, companions: int}
-     */
-    private function quickBookDefaults(array $arguments): array
-    {
-        $positionId = is_numeric($arguments['position'] ?? null) ? (int) $arguments['position'] : null;
-        $day = $this->parseDay($arguments['date'] ?? null);
-        $position = $positionId === null ? null : $this->fishery()->positions()->whereKey($positionId)->first();
-        $max = ReservationCalendar::MAX_FREE_NIGHTS;
-
-        if ($position !== null && $day !== null) {
-            $position->setRelation('fishery', $this->fishery());
-            $max = max(1, $this->reservationCalendar()->freeNightsFrom($position, $day));
-        }
-
-        $nights = is_numeric($arguments['nights'] ?? null) ? (int) $arguments['nights'] : 1;
-
-        return [
-            'position_id' => $position?->getKey(),
-            'starts_on' => $day?->toDateString(),
-            'nights' => min($nights, $max),
-            'max_nights' => $max,
-            'anglers' => 1,
-            'companions' => 0,
-        ];
-    }
-
     private function parseDay(mixed $date): ?CarbonImmutable
     {
-        if (! is_string($date) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
-            return null;
-        }
-
-        try {
-            return CarbonImmutable::parse($date, $this->fishery()->timezoneName())->startOfDay();
-        } catch (\Throwable) {
-            return null;
-        }
+        return CalendarQuickBook::day($this->fishery(), $date);
     }
 
     /**
