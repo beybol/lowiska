@@ -65,6 +65,8 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Osobna polityka zwrotu dla dniówek i wejściówek na ekranie „Polityka zwrotu” — progi w dniach przed dniem; bez
   progów dniówka i wejściówka nie podlegały zwrotowi, co wędkarz widział przed zapłatą. Progi zamrażały się w chwili
   zakupu.
+- W kalendarzu panelu łowiska komórka pokazywała pod ceną doby także cenę dniówki („dzień 60 zł”) — w dniach, w których
+  dniówkę można sprzedać, tak samo jak w kalendarzu na stronie łowiska.
 
 ## [0.0.5] - 2026-12-08
 

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\ReservationKind;
 use App\Enums\SlotType;
 use App\Models\Position;
 use App\Models\ReservationSlot;
@@ -13,8 +12,8 @@ use Carbon\CarbonImmutable;
  * złożoności (`stayBars()` = 20, bez nowych gałęzi). Jedna instancja na render (`PortalCalendar::dayTickets()`).
  *
  * - **tryb „pierwszy klik = dzień"** (`enabled()`, 085-R9) — łowisko sprzedaje dniówki;
- * - **cena dnia w komórce** („dzień 120 zł", R12) — z `DayPricing` dla wybranej liczby łowiących, wyłącznie w dniu, który
- *   `DaySellability` sprzedaje (zajętość w trybie siatki: bez publicznej dostępności nie zna zajętości, 046);
+ * - **cena dnia w komórce** („dzień 120 zł", R12) — `DayTicketCellPrice` (wspólna z panelem) dla wybranej liczby łowiących,
+ *   wyłącznie w dniu, który `DaySellability` sprzedaje (zajętość w trybie siatki: bez publicznej dostępności nie zna zajętości, 046);
  * - **zajętość dniówką** (`mark()`) — prostokąt na całą komórkę dnia zamiast połówek doby. Doba zajęta WYŁĄCZNIE
  *   przez dniówki nie tworzy paska „Zajęte" (dniówka nie jest dobą), ale pobytu od niej nie da się zacząć — to luka bez
  *   ceny doby (R11). Prostokąt niesie wyłącznie geometrię, bez danych rezerwacji (046), i tylko przy publicznej
@@ -25,10 +24,7 @@ use Carbon\CarbonImmutable;
  */
 final class PortalDayTickets
 {
-    /** @var array<int, DaySellability> stanowisko → sprzedawalność dnia (wczytane sloty wiersza) */
-    private array $sellability = [];
-
-    private string|false|null $priceLabel = false;
+    private ?DayTicketCellPrice $prices = null;
 
     private ?FishingDayCalendar $days = null;
 
@@ -37,40 +33,15 @@ final class PortalDayTickets
     /** Łowisko sprzedaje dniówki — pierwszy klik w komórkę zaznacza cały dzień (085-R9). */
     public function enabled(): bool
     {
-        return (bool) $this->calendar->fishery()->day_ticket_sale_enabled;
+        return $this->prices()->enabled();
     }
 
     /** Czy dniówkę na tym stanowisku i w tym dniu da się kupić — `DaySellability` w trybie zajętości siatki. */
-    public function verdict(int $positionId, CarbonImmutable $day): ?DaySellabilityVerdict
+    public function sellable(int $positionId, CarbonImmutable $day): bool
     {
         $row = $this->calendar->gridRow($positionId);
 
-        if (! $this->enabled() || $row === null) {
-            return null;
-        }
-
-        $this->sellability[$positionId] ??= new DaySellability($this->calendar->fishery(), $row->position, $this->calendar->showsOccupancy());
-
-        return $this->sellability[$positionId]->verdict(ReservationKind::DayTicket, $day);
-    }
-
-    public function sellable(int $positionId, CarbonImmutable $day): bool
-    {
-        return $day >= $this->calendar->today() && ($this->verdict($positionId, $day)->sellable ?? false);
-    }
-
-    /** „dzień 120 zł" — cena dniówki dla wybranej liczby łowiących (bez ulgi posiadacza); `null` bez stawki łowisk. */
-    public function priceLabel(): ?string
-    {
-        if ($this->priceLabel === false) {
-            $breakdown = (new DayPricing($this->calendar->fishery()))->breakdown(ReservationKind::DayTicket, $this->calendar->anglers());
-
-            $this->priceLabel = $breakdown->isPriced()
-                ? __('day :price', ['price' => AmountFormatter::forVisitor($breakdown->totalInCents(), $this->calendar->currency())])
-                : null;
-        }
-
-        return $this->priceLabel;
+        return $row !== null && $this->prices()->sellable($row->position, $day, $this->calendar->today());
     }
 
     /**
@@ -102,7 +73,7 @@ final class PortalDayTickets
                 $cells[$index] = [...$cell, 'state' => 'day_taken', 'text' => '', 'title' => '', 'from_fishery' => false];
             }
 
-            $cells[$index]['day_price'] = ! $cell['past'] && $this->sellable((int) $position->id, $day) ? $this->priceLabel() : null;
+            $cells[$index]['day_price'] = $cell['past'] ? null : $this->prices()->labelOn($position, $day, $this->calendar->today());
         }
 
         return [$cells, $bars];
@@ -155,6 +126,12 @@ final class PortalDayTickets
         $overlapping = $position->reservationSlots->filter(fn (ReservationSlot $slot): bool => $slot->isLive($now) && $night->overlaps($slot->starts_at, $slot->ends_at));
 
         return $overlapping->isNotEmpty() && $overlapping->every(fn (ReservationSlot $slot): bool => $slot->slot_type === SlotType::DayTicket);
+    }
+
+    /** Cena dnia w komórce — wspólna z kalendarzem panelu (`DayTicketCellPrice`). */
+    private function prices(): DayTicketCellPrice
+    {
+        return $this->prices ??= new DayTicketCellPrice($this->calendar->fishery(), $this->calendar->anglers(), $this->calendar->showsOccupancy());
     }
 
     private function days(): FishingDayCalendar

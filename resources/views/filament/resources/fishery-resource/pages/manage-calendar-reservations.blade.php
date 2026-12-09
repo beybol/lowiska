@@ -32,6 +32,9 @@
     // Dniówki (085): pierwszy klik zaznacza cały dzień, dniówka to prostokąt jednej komórki; wejściówki — wiersz nad siatką.
     $dayMode = (bool) $fishery->day_ticket_sale_enabled;
     $dayPasses = $grid === null ? null : \App\Services\ReservationCalendarDayPasses::for($fishery, $grid->days);
+    // Cena dniówki w komórce — ta sama co w kalendarzu portalu (`DayTicketCellPrice`); panel bez wyprzedzenia sprzedaży dnia.
+    $dayPrices = $dayMode ? new \App\Services\DayTicketCellPrice($fishery, withHorizon: false) : null;
+    $today = \Carbon\CarbonImmutable::now($fishery->timezoneName())->startOfDay();
     $barClasses = [
         'confirmed' => 'border border-emerald-600 bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100',
         'paid' => 'bg-emerald-700 text-white shadow-sm',
@@ -332,6 +335,9 @@
                                                         {{ __('start :day', ['day' => $offer->startEarlierOn->format('d.m')]) }}
                                                     @endif
                                                 </span>
+                                            @endif
+                                            @if (! $inSelection && ($dayPrice = $dayPrices?->labelOn($row->position, $cell->day, $today)) !== null)
+                                                <span class="text-[9.5px] font-semibold text-emerald-700 group-hover:opacity-0 dark:text-emerald-400" data-cell-day-price>{{ $dayPrice }}</span>
                                             @endif
                                             @if ($startable && ! $inSelection)
                                                 <span class="pointer-events-none absolute inset-0 grid place-items-center text-lg font-semibold text-primary-600 opacity-0 group-hover:opacity-100" aria-hidden="true">+</span>
@@ -663,6 +669,9 @@
                 @endif
                 <span class="flex items-center gap-1"><span class="inline-block h-3 w-5 rounded bg-amber-100 dark:bg-amber-500/20"></span>{{ __('Weekend') }}</span>
                 <span>{{ __('Grey figures — price of a stay starting that night') }}</span>
+                @if ($dayMode)
+                    <span data-day-price-legend><b class="font-semibold text-emerald-700 dark:text-emerald-400">{{ __('day') }}</b> {{ __('Price of a day ticket on this day') }}</span>
+                @endif
                 <span>☎ {{ __('To contact') }}</span>
                 <span>🛒 {{ __('Bought online') }}</span>
                 <span>◀ {{ __('started earlier') }}</span>

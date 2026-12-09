@@ -132,6 +132,9 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
   dnia — gdy jedna doba nie jest sprzedawalna, najkrótszy sprzedawalny pobyt z komórki oferty (R1); doba zajęta — bez
   przycisku. „Zablokuj…" i „Pełny formularz →" (z `kind` w adresie) zostają. Etykiety, nagłówek i wartości szybkiego
   formularza dla trzech typów: `CalendarQuickBook` (argument `kind` akcji `quickBook` — dane od klienta).
+- **Cena dniówki w komórce** („dzień 60 zł" pod szarą ceną doby, `data-cell-day-price`) — ta sama klasa co w portalu,
+  `DayTicketCellPrice`: dzień nieminiony, który `DaySellability` sprzedaje (panel: z zajętością, bez wyprzedzenia), kwota
+  z `DayPricing` dla jednego łowiącego. ⚠️ Nie składaj napisu ceny dnia drugi raz w widoku ani w kolejnym kalendarzu.
 - **Wiersz „Wejściówki" nad siatką** (`ReservationCalendarDayPasses`, liczby z `DayPassCounter::between()`): widoczny przy
   włączonej sprzedaży wejściówek albo gdy w oknie są wejściówki (R3). Klik w liczbę otwiera listę wejściówek dnia
   (akcja `dayPasses`, tylko to łowisko; data nieczytelna = pusta lista). „+ Wejściówka" — wyłącznie przy włączonej

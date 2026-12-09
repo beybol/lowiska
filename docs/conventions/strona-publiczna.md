@@ -290,8 +290,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
     doba od tego dnia albo najkrótszy sprzedawalny pobyt (`StayOffer::shortestOffer()`), z ceną; bez pobytu — informacja,
     że wolna jest tylko dniówka. Przyciski prowadzą do konfiguratorów (§12) tylko, gdy działa zakup online
     (`OnlineSale::dayUrl()` / `stayUrl()`);
-  - **komórka** ma pod ceną doby „dzień N zł" (`data-day-price`) — cena dniówki dla wybranej liczby łowiących, bez ulgi
-    posiadacza, wyłącznie w dniu, który `DaySellability` sprzedaje; doba, której nie da się zacząć, nie ma ceny doby;
+  - **komórka** ma pod ceną doby „dzień N zł" (`data-day-price`, `DayTicketCellPrice` — wspólna z kalendarzem panelu,
+    `dniowki.md` §7) — cena dniówki dla wybranej liczby łowiących, bez ulgi posiadacza, wyłącznie w dniu, który `DaySellability` sprzedaje; doba, której nie da się zacząć, nie ma ceny doby;
   - **dniówka sprzedana to prostokąt na całą komórkę dnia** (`data-day-ticket-bar`, bez ukosów), tylko przy publicznej
     dostępności i bez danych rezerwacji (§9). Doba zajęta WYŁĄCZNIE przez dniówki nie jest paskiem „Zajęte" (stan
     komórki `day_taken`) — to luka bez ceny. ⚠️ Werdykty i kwoty z warstwy dnia (`DaySellability`, `DayPricing`), sloty

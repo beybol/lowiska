@@ -197,3 +197,33 @@ test('a day overlapped by a stay ending that day is not free for a day ticket', 
         ->assertSet('selDay', true)
         ->assertSee('data-selection-day-ticket-refusal', false);
 });
+
+test('the panel cell shows the day ticket price like the portal — only on days selling a day ticket, beyond the horizon too', function () {
+    [$fishery, $position, $owner] = ReservationFixtures::dayFishery(['day_sale_horizon_hours' => 24]);
+    ReservationFixtures::bookDay($fishery, $position, '2026-05-15');
+    $this->actingAs($owner);
+
+    $html = Livewire::test(ManageCalendar::class, ['record' => $fishery->getKey()])->html();
+    // Treść przycisku komórki: od jej `data-cell` do następnej komórki.
+    $cell = function (string $date) use ($html, $position): string {
+        $start = strpos($html, 'data-cell="'.$position->id.'-'.$date.'"');
+        expect($start)->not->toBeFalse();
+
+        return substr($html, $start, (strpos($html, 'data-cell=', $start + 10) ?: strlen($html)) - $start);
+    };
+
+    expect($cell('2026-05-14'))->toContain('data-cell-day-price')
+        // Wyprzedzenie sprzedaży dnia wiąże tylko wędkarzy — panel pokazuje cenę także dalej.
+        ->and($cell('2026-05-20'))->toContain('data-cell-day-price')
+        // Dzień sprzedanej dniówki i dzień miniony — bez ceny dnia.
+        ->and($cell('2026-05-15'))->not->toContain('data-cell-day-price')
+        ->and($cell('2026-05-12'))->not->toContain('data-cell-day-price')
+        ->and($html)->toContain('data-day-price-legend');
+
+    // Łowisko bez dniówek — bez ceny dnia i bez pozycji legendy.
+    $fishery->update(['day_ticket_sale_enabled' => false]);
+
+    expect(Livewire::test(ManageCalendar::class, ['record' => $fishery->getKey()])->html())
+        ->not->toContain('data-cell-day-price')
+        ->not->toContain('data-day-price-legend');
+});
