@@ -33,6 +33,10 @@
             <div class="mt-auto pt-4">
                 @if ($card->state === PermitOfferCard::OWNED)
                     <p class="rounded-md bg-ok-bg px-3 py-2 text-[13.5px] font-semibold text-ok" data-permit-owned>{{ __('You have this permit') }}</p>
+                @elseif ($card->state === PermitOfferCard::OWNED_UNPAID)
+                    {{-- Zadanie 087, R85: drugiego tego rodzaju kupić nie można, a uprawnienia da opłacenie w łowisku. --}}
+                    <p class="rounded-md bg-warn-bg px-3 py-2 text-[13.5px] font-semibold text-warn" data-permit-owned data-permit-unpaid>{{ __('You have this permit — unpaid') }}</p>
+                    <p class="mt-1.5 text-[12.5px] text-muted">{{ __('Pay for it at the fishery to use its benefits.') }}</p>
                 @elseif ($card->state === PermitOfferCard::SOLD_OUT)
                     <p class="rounded-md bg-surface px-3 py-2 text-[13.5px] font-semibold text-muted" data-permit-sold-out>{{ __('Sold out') }}</p>
                 @else

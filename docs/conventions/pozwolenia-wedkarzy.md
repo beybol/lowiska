@@ -9,7 +9,7 @@ i w mailach o pozwoleniach (`PermitRequestMail`, `PermitNoticeMail`).
 Rodzaje pozwoleń (definicja, zakres łowisk, limity rezerwacji) to [`konfiguracja-lowiska.md`](konfiguracja-lowiska.md) §11.
 Wspólny z rezerwacjami mechanizm potwierdzenia — [`rezerwacje.md`](rezerwacje.md) §3 i §5.
 
-Zadania źródłowe: 062, 063, 064, 068, 072, 077. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
+Zadania źródłowe: 062, 063, 064, 068, 072, 077, 087. Decyzje: ADR-033 (posiadacz, dziecko, zamrożenie), ADR-024 (wędkarz jako relacja z łowiskiem),
 ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 
 ---
@@ -29,16 +29,21 @@ ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
   flaga „dla dziecka" — kolumny zakupu; **zakres łowisk — tabela `permit_purchase_fishery`**. Zmiana rodzaju po wpisie
   niczego w zakupie nie zmienia; czytaj z zakupu, nie z `permit`. Rodzaj usunięty miękko zostaje dostępny
   (`permit()` z `withTrashed()`).
-- **Stany (R3):** oczekuje → aktywne; anulowane (bez wpłaty) albo zwrócone (wpłata oddana poza systemem). „Żywe"
+- **Stany (R3):** oczekuje → aktywne; anulowane. Stanu „zwrócone" nie ma (087, R76) — zwrot to wymiar PŁATNOŚCI. „Żywe"
   (`PermitPurchase::live()`, `PermitPurchaseStatus::liveValues()`) = oczekujące i aktywne — jedyny dom tej reguły dla
   limitu, „jednego na osobę", licznika „sprzedane" i ważności tokenu.
+- **Płatność (087) — osobny wymiar:** `permit_purchases.payment_status`, ten sam enum `PaymentStatus` co rezerwacje
+  (etykiety i kolory z enuma). Domyślnie „nieopłacone" (R78); każde pozwolenie ma własną płatność, także dla dziecka
+  (R79). **„Wpłacone" = opłacone albo płatne na miejscu** — jedyny dom: `PaymentStatus::isSettled()` / zakres
+  `PermitPurchase::settled()`, czytany przez uprawnienia (§6), potwierdzenie i anulację. Rezerwacje z tej reguły nie
+  korzystają. Limit sprzedaży i „jedno na osobę" płatności NIE patrzą.
 - ⚠️ **Pozwolenie nie wygasa.** Niepotwierdzone czeka na liście „Pozwolenia wędkarzy" (plakietka sub-nawigacji) i zajmuje
   miejsce w limicie. Okno wygaśnięcia z ustawień łowiska dotyczy wyłącznie rezerwacji.
 - Pozwoleń się nie usuwa — historia w kanale dziennika `reservations` ([`dziennik-zmian.md`](dziennik-zmian.md) §6).
 
 ## 2. Jedna ścieżka zapisu: `PermitSale`
 
-- **Każdy zapis (wpis, potwierdzenie, anulacja, zwrot, „do kontaktu") idzie przez `App\Services\Permits\PermitSale`** —
+- **Każdy zapis (wpis, potwierdzenie, płatność, anulacja, „do kontaktu") idzie przez `App\Services\Permits\PermitSale`** —
   formularz „Dodaj pozwolenie" i akcje modalne wołają serwis, nigdy `Model::create()`/`update()`. Odmowa to
   `PermitSaleOutcome` z `PermitSaleProblem` (komunikat dla operatora), nie wyjątek.
 - ⚠️ **Wpis blokuje wiersz RODZAJU pozwolenia (`lockForUpdate`), a dopiero potem wiersz ORGANIZACJI** (numeracja). Blokada
@@ -56,7 +61,7 @@ ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
      opiekun kupi pozwolenia kilkorgu dzieciom;
   5. **pozwolenie dla dziecka wymaga własnego żywego pozwolenia opiekuna** (nie dla dziecka, kupionego w dowolnym łowisku
      organizacji przez tę samą osobę), którego ZAMROŻONY zakres obejmuje łowisko sprzedaży, a sezon nakłada się na sezon
-     pozwolenia dziecka. Oczekujące się liczy — opiekun
+     pozwolenia dziecka — **bez względu na płatność opiekuna** (087, R86). Oczekujące się liczy — opiekun
      i dziecko dostają często pozwolenia jednym wpisem i jednym kliknięciem potwierdzenia.
 - **Pozycja zamówienia zakupu online przechodzi te same reguły** — `PermitSale::reserve()` (zadanie 074): sprawdza je
   pod blokadą wiersza rodzaju i zwraca migawkę warunków, ale pozwolenia, numeru ani relacji wędkarza NIE tworzy; miejsce
@@ -67,7 +72,7 @@ ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
 - **Pozwolenie z opłaconego zamówienia zapisuje `PermitSale::issue()`** (zadanie 077) — z migawki pozycji, bez ponownego
   sprawdzania reguł (ADR-036): status `Active` **niezależnie od ustawienia łowiska „wymagaj potwierdzenia”**, źródło
   `online`, `confirmation_source = payment`, numer nadawany dopiero teraz (§3), `created_by` = konto kupującego, kopia
-  danych posiadacza z konta (§7). Bez tokenu zarządzania i bez maila z prośbą o potwierdzenie. Woła je wyłącznie
+  danych posiadacza z konta (§7), płatność „opłacone" (087). Bez tokenu zarządzania i bez maila z prośbą o potwierdzenie. Woła je wyłącznie
   realizator pozycji (`Orders\Fulfilment\PermitItemFulfiller`), wewnątrz transakcji realizacji.
 - **„Kto uzasadnia pozwolenie dziecka” ma jeden zapis — `PermitGuardians::justifying()`**: czyta go sprzedaż
   (`assertGuardian()`), kaskada anulacji i podpowiedź strony zakupu (`PermitOffer::guardianPermit()`).
@@ -75,16 +80,22 @@ ADR-031 (zakres łowisk), ADR-034 (osoba wędkarza w organizacji).
   (`PermitPurchase::totalCents()`).
 - **Status nowego pozwolenia ustala ustawienie łowiska** `manual_reservation_confirmation_required` (sekcja „Rezerwacje
   i pozwolenia", [`rezerwacje.md`](rezerwacje.md) §5): włączone → oczekuje, wyłączone → aktywne od razu.
-- **Anulacja i zwrot — wyłącznie przed dniem `valid_from` w strefie łowiska sprzedaży** (`PermitPurchase::beforeValidity()`;
-  sam dzień rozpoczęcia już się nie kwalifikuje). Później pozwolenie jest tylko do odczytu. Wyjątek: pozwolenie już
-  **anulowane** można zawsze oznaczyć jako zwrócone — to zapis rozliczenia (np. po rezygnacji wędkarza), nie zmiana ważności.
-- **Anulacja i zwrot pozwolenia opiekuna anulują kaskadowo zależne pozwolenia dzieci** (`PermitGuardians`): żywe
+- **Wpłata potwierdza (087, R75, R84):** płatność „wpłacona" na pozwoleniu oczekującym — przy wpisie albo późniejszą
+  zmianą — daje stan aktywne ze źródłem `ConfirmationSource::Payment` (jeden zapis: `PermitSale::confirmedByPayment()`).
+- **Ręczna zmiana płatności — `PermitSale::setPaymentStatus()`** (blokada wiersza, dziennik zmian), reguła
+  `PermitPurchase::manualPaymentProblem()`: odmowa dla pozwolenia z zakupu online (`PaidOnline`), nieżywego i dla
+  „do zwrotu" (ustawia je wyłącznie anulacja) — wzór `Reservation::manualPaymentProblem()`.
+- **Anulacja — wyłącznie przed dniem `valid_from` w strefie łowiska sprzedaży** (`PermitPurchase::beforeValidity()`;
+  sam dzień rozpoczęcia już się nie kwalifikuje). Później pozwolenie jest tylko do odczytu. **Anulacja pozwolenia
+  wpłaconego** ustawia stan „anulowane", płatność „do zwrotu" i „Do kontaktu" — sprawę zwrotu zamyka „Oznacz jako
+  załatwione"; zwrot dalej poza systemem. Nieopłacone — „anulowane" bez zmiany płatności (087, R76, R84).
+- **Anulacja pozwolenia opiekuna anuluje kaskadowo zależne pozwolenia dzieci** (`PermitGuardians`): żywe
   pozwolenia „dla dziecka" tej samej osoby, sprzedane w łowisku z zakresu pozwolenia opiekuna, z nakładającym się
-  sezonem — chyba że opiekunowi zostaje inne własne żywe pozwolenie, które je uzasadnia (reguła 5). Dziecko dostaje ten
-  sam status (anulowane albo zwrócone) z adnotacją o pozwoleniu opiekuna — w języku portalu
+  sezonem — chyba że opiekunowi zostaje inne własne żywe pozwolenie, które je uzasadnia (reguła 5). Dziecko jest
+  anulowane według WŁASNEJ płatności (wpłacone → „do zwrotu", R79) z adnotacją o pozwoleniu opiekuna — w języku portalu
   (`PortalRoutes::DEFAULT_LOCALE`), bo to komunikat dla wędkarza, nie dla operatora. Pozwolenie dziecka, którego ważność
   już się zaczęła, zostaje (reguła anulacji niżej). Okno akcji operatora i strona rezygnacji wędkarza (§4) wymieniają
-  pozwolenia dzieci, które pójdą za opiekunem. Oznaczenie już anulowanego pozwolenia jako zwróconego kaskady nie powtarza.
+  pozwolenia dzieci, które pójdą za opiekunem.
   ⚠️ **Sprzedaż pozwolenia dziecka blokuje uzasadniające je pozwolenia opiekuna** (`assertGuardian()`, rosnąco po id),
   a anulacja blokuje opiekuna przed dziećmi — dzięki temu sprzedaż równoległa z anulacją opiekuna albo czeka i widzi
   anulację, albo kończy się wcześniej i kaskada ją obejmuje. Nie zamieniaj tej blokady na zwykłe `exists()`.
@@ -129,8 +140,9 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   rezygnacja tylko przez łowisko) albo **na pozwoleniu są oczekujące lub potwierdzone rezerwacje** (R84 — najpierw trzeba
   je odwołać; zapis rezerwacji blokuje pozwolenia-kandydatów, więc rezerwacja równoległa jest widoczna albo czeka).
   Strona z linku i konto pokazują wtedy wyjaśnienie (`AnglerPermitView::resignBlockedMessage()`) zamiast przycisku,
-  a POST z linku dostaje 409 bez zmian. Po rozpoczęciu ważności zostaje wyłącznie „To nie ja". Rezygnacja = anulowane (`CancellationReason::Angler`) + „Do kontaktu", bo zwrot
-  rozlicza łowisko poza systemem (potem „Zwrot" oznacza je jako zwrócone). Rezygnacja opiekuna anuluje kaskadowo
+  a POST z linku dostaje 409 bez zmian. Po rozpoczęciu ważności zostaje wyłącznie „To nie ja". Rezygnacja = anulacja
+  (`CancellationReason::Angler`, wpłacone → „do zwrotu") i **zawsze** „Do kontaktu" — także z nieopłaconego (087, R83).
+  Rezygnacja opiekuna anuluje kaskadowo
   pozwolenia dzieci (§2) — strona rezygnacji uprzedza o tym listą dzieci (`PermitGuardians::anglerNotice()`).
 - **„To nie ja"** — prośba o powiązanie przestaje działać (token relacji zerowany, `AnglerLinking::withdrawRequest()`),
   token pozwolenia unieważniony, pozwolenie **nie anulowane**, tylko „Do kontaktu".
@@ -142,29 +154,35 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 ## 5. Ekrany operatora
 
 - **„Pozwolenia wędkarzy" (`ManagePermitPurchases`) w grupie „Obsługa" sub-nawigacji zaraz za „Rezerwacjami"** — lista pozwoleń sprzedanych
-  w łowisku (numer, rodzaj z sezonem, posiadacz albo dziecko z opiekunem, status z „Do kontaktu", kwota, łowisko sprzedaży
-  z liczbą łowisk zakresu), filtry statusu, rodzaju i „Źródło”. Tabela deleguje do `PermitPurchaseResource::table()`.
-  Sprzedaż online (078 R71): pod statusem znacznik „🛒 online” z numerem zamówienia (`statusDescription()`).
+  w łowisku (numer, rodzaj z sezonem, posiadacz albo dziecko z opiekunem, status z płatnością i „Do kontaktu", kwota,
+  łowisko sprzedaży z liczbą łowisk zakresu), filtry statusu, płatności, rodzaju i „Źródło”. Tabela deleguje do
+  `PermitPurchaseResource::table()`. Pod statusem (`statusDescription()`): „Płatność: …” (087, jak w rezerwacjach)
+  i znacznik „🛒 online” z numerem zamówienia (078 R71); podpowiedź statusu mówi, że aktywne nieopłacone nie uprawnia.
 - **„Dodaj pozwolenie" to PEŁNA strona** (`CreatePermitPurchase`, `?fishery=`), sekcja wędkarza wspólna z formularzem
-  rezerwacji (`ReservationFormSchema::newAnglerSection()` — podpowiedź istniejącego wędkarza, zadanie 052). Lista rodzajów
+  rezerwacji (`ReservationFormSchema::newAnglerSection()` — podpowiedź istniejącego wędkarza, zadanie 052) i polem
+  „Płatność" (domyślnie „nieopłacone"; wartość od klienta tylko ze statusów ręcznych, 087). Lista rodzajów
   = aktywne rodzaje organizacji łowiska z zakresem obejmującym łowisko; rodzaj i relacja wędkarza od klienta są wyszukiwane
   ponownie w TYM łowisku przy zapisie.
-- **Akcje wiersza to modale** (`PermitPurchaseActions`: potwierdź, anuluj, zwrot, „oznacz jako załatwione") — świadome
+- **Akcje wiersza to modale** (`PermitPurchaseActions`: potwierdź, „Oznacz jako opłacone", „Płatność…", „Anuluj…"
+  — jedna akcja, okno mówi, czy powstanie zwrot — i „oznacz jako załatwione"); akcja zbiorcza „Oznacz jako opłacone"
+  (087). Akcji płatności nie ma przy pozwoleniu z zakupu online ani nieżywym (`manualPaymentProblem()`) — świadome
   odstępstwo na warunkach `ReservationActions`: rekord z zawężonego zapytania, polityka w `visible()` i w `action()`,
   zapis przez `PermitSale`.
-- **„Do kontaktu" (`ManageToContact`) to wspólna kolejka z rezerwacjami** — reguły w [`rezerwacje.md`](rezerwacje.md) §1.
-- Karta wędkarza („Wędkarze") pokazuje pozwolenia osoby obejmujące to łowisko, z łowiskiem sprzedaży (063); lista
+- **„Do kontaktu" (`ManageToContact`) to wspólna kolejka z rezerwacjami** — reguły w [`rezerwacje.md`](rezerwacje.md) §1;
+  wiersz pozwolenia pokazuje płatność („Do zwrotu" po anulacji wpłaconego).
+- Karta wędkarza („Wędkarze") pokazuje pozwolenia osoby obejmujące to łowisko, z łowiskiem sprzedaży (063) i płatnością; lista
   rodzajów ma kolumnę „Sprzedane / limit".
 - Lista „Pozwolenia wędkarzy" łowiska pokazuje wyłącznie pozwolenia SPRZEDANE w tym łowisku (akcje należą do łowiska
   sprzedaży). Status posiadacza w rezerwacji — §6.
-- **Anulacja i zwrot pozwolenia z rezerwacjami zapisanymi na nim** (064, R3): okno akcji wymienia oczekujące
+- **Anulacja pozwolenia z rezerwacjami zapisanymi na nim** (064, R3): okno akcji wymienia oczekujące
   i potwierdzone rezerwacje na pozwoleniu (`PermitPurchase::reservationsNotice()`), a wiersz pozwolenia na „Do kontaktu"
   (rezygnacja linkiem) — tę samą informację. Rezerwacje **zostają** z zamrożonymi warunkami i wskazaniem pozwolenia;
   operator anuluje je sam, jeśli trzeba. Anulacja przez operatora nie koliduje z ADR-027 (anulacja pozwolenia nie jest
   zmianą konfiguracji).
-- ⚠️ **Pozwolenia opłaconego online łowisko nie anuluje ani nie zwraca** (078 R72, R150): `PermitSale::cancel()` odmawia
-  (`PermitSaleProblem::OnlineCancellation`), także gdy anulacja pozwolenia opiekuna pociągnęłaby kaskadą pozwolenie
-  dziecka opłacone online. „Anuluj…” i „Zwrot…” są ukryte, wyjaśnienie w podpowiedzi statusu (`onlineLockedHint()`).
+- ⚠️ **Pozwolenia opłaconego online łowisko nie anuluje i nie zmienia jego płatności** (078 R72, R150; 087):
+  `PermitSale::cancel()` odmawia (`PermitSaleProblem::OnlineCancellation`), także gdy anulacja pozwolenia opiekuna
+  pociągnęłaby kaskadą pozwolenie dziecka opłacone online. „Anuluj…” i akcje płatności są ukryte, wyjaśnienie
+  w podpowiedzi statusu (`onlineLockedHint()`).
   Poza tym anulacja przez operatora nie ma blokad z §4 (rezerwacje na pozwoleniu niczego nie blokują).
 
 ## 6. Pozwolenie w rezerwacji (zadanie 064)
@@ -174,9 +192,17 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   (`organization_angler_id`; relacja bez zakładania — `FisheryAnglerResolver::known()`), stanowisko, pobyt. Wynik
   (`PermitEntitlement`): dobrane pozwolenie, odmowa z wymogu, pozwolenie z wyczerpanym limitem, rodzaje ważne w całym
   pobycie (wymóg usług, 059) i limit pozostały po rezerwacji.
-- **Liczą się wyłącznie pozwolenia `Active`** (oczekujące nie uprawniają, choć zajmują limit sprzedaży), **nie „dla
-  dziecka"** (posiadaczem jest dziecko, a rezerwacja zapisuje się na opiekuna), kupione w dowolnym łowisku organizacji,
-  których ZAMROŻONY zakres obejmuje łowisko stanowiska.
+- **Liczą się wyłącznie pozwolenia `Active` i WPŁACONE** (opłacone albo płatne na miejscu — 087, R77, R80; oczekujące
+  i nieopłacone nie uprawniają, choć zajmują limit sprzedaży), **nie „dla dziecka"** (posiadaczem jest dziecko,
+  a rezerwacja zapisuje się na opiekuna), kupione w dowolnym łowisku organizacji, których ZAMROŻONY zakres obejmuje
+  łowisko stanowiska. Dotyczy wszystkiego: cena posiadacza, wymóg stanowiska, dobór i limity, wymóg usług, ulga dnia.
+  Żaden ekran ani serwis nie sprawdza płatności sam.
+- **Powód „pozwolenie nieopłacone" (087, R82)** — gdy jedynym brakiem jest płatność: aktywne niewpłacone pozwolenie
+  wymaganego rodzaju ważne w pobycie (w dniu) daje odmowę `SaleUnavailabilityReason::PermitUnpaid` zamiast
+  `PermitHoldersOnly`/`PermitNotCoveringStay`; usługa z wymogiem — `ServiceUnavailabilityReason::PermitUnpaid`
+  (`unpaidPermitIds` przez `StayOffer` → `PositionServices`); brak ceny posiadacza — `PermitEntitlement::$unpaid`
+  (formularz rezerwacji panelu pokazuje pozwolenie jako nieopłacone). Pozwolenie kupowane w tym samym zamówieniu
+  ma pierwszeństwo przed tym powodem.
 - **Sezon a pobyt:** doba należy do sezonu, gdy dzień jej rozpoczęcia leży w `valid_from`–`valid_to`.
   - **stanowisko z wymogiem** (058) przyjmuje wyłącznie pozwolenie WYMAGANEGO RODZAJU ważne w CAŁYM pobycie — inaczej
     odmowa `PermitHoldersOnly` (brak rodzaju) albo `PermitNotCoveringStay` (rodzaj jest, sezon nie obejmuje pobytu);
@@ -213,7 +239,8 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
 - **Zamrożone:** `reservations.permit_purchase_id` i `reservation_terms.permit` (id zakupu i rodzaju, nazwa, numer,
   sezon; `SCHEMA_VERSION` 3). Zmiana warunków bez zmiany ceny (`BookingChange::keepsPrice()`) zachowuje pozwolenie,
   status posiadacza i wyjątki `Permit` razem z ceną, którą wyznaczyło — bez ponownego doboru, także gdy pozwolenie
-  anulowano po rezerwacji albo wędkarz kupił pozwolenie później.
+  anulowano albo oznaczono jako nieopłacone po rezerwacji albo wędkarz kupił pozwolenie później. Zmiana terminu,
+  stanowiska lub obsady dobiera pozwolenie od nowa — nieopłacone się nie liczy (087, R81).
 - **Pozwolenie w DNIU (dniówka, wejściówka — zadanie 084)** ustala `PermitEntitlements::forDay()`: te same kandydaty,
   ważne w tym dniu; wymóg stanowiska tylko przy dniówce; spośród pasujących — **najkorzystniejsze dla wędkarza**
   (`MostFavourablePermit`, jedyny dom tej reguły), bez limitów i bez blokady wierszy. Szczegóły:
@@ -252,7 +279,10 @@ Logika: `App\Services\Permits\PermitLinking` (na `AnglerLinking`); strona: `Perm
   organizacji łowiska, obejmujący łowisko, **z ceną**, z sezonem trwającym albo przyszłym (przedsprzedaż); tylko tam,
   gdzie działa zakup online (`OnlineSale::availableIn()` — bez warunku publicznej dostępności,
   [`zakup-online.md`](zakup-online.md) §1). Stany karty: do kupienia, „Masz to pozwolenie” (własne żywe
-  pozwolenie tego rodzaju na nakładający się sezon — osoba wyłącznie z relacji POŁĄCZONEJ z kontem), „Wyprzedane”.
+  pozwolenie tego rodzaju na nakładający się sezon — osoba wyłącznie z relacji POŁĄCZONEJ z kontem), „Masz to
+  pozwolenie — nieopłacone” (żadne z nich nie jest wpłacone, 087 R85 — bez opłacania istniejącego w zamówieniu
+  online), „Wyprzedane”. Konfigurator rezerwacji przy odmowie `PermitUnpaid` nie proponuje pozwoleń do kupienia —
+  pokazuje powód („opłać je w łowisku”).
 - **„Ostatnie sztuki”** — `PermitSalesCount::isLastUnits()`: pozostało najwyżej `LAST_UNITS_THRESHOLD` (5) miejsc, licząc
   żywe pozwolenia i miejsca trzymane przez zakupy w toku (`remainingOf()`); bez liczby na ekranie. Drugiego literału
   progu nie dopisuj.

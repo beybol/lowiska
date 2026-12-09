@@ -57,4 +57,14 @@ final readonly class BookingPermitResult
     {
         return $this->entitlement->heldPermitIds;
     }
+
+    /**
+     * Rodzaje aktywnych, nieopłaconych pozwoleń — tylko powód odmowy usługi „nieopłacone" (zadanie 087, R82).
+     *
+     * @return array<int, int>
+     */
+    public function unpaidPermitIds(): array
+    {
+        return $this->entitlement->unpaidPermitIds;
+    }
 }

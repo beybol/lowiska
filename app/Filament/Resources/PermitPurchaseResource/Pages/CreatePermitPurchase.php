@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\PermitPurchaseResource\Pages;
 
+use App\Enums\PaymentStatus;
 use App\Enums\ReservationSource;
 use App\Filament\Concerns\CreatesInFisheryContext;
 use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
 use App\Filament\Resources\PermitPurchaseResource;
 use App\Filament\Resources\PermitPurchaseResource\PermitHolderData;
+use App\Filament\Resources\PermitPurchaseResource\PermitPurchaseActions;
 use App\Filament\Resources\ReservationResource\ReservationActions;
 use App\Filament\Resources\ReservationResource\ReservationFormSchema;
 use App\Filament\Resources\ReservationResource\ReservationFormSubmission;
@@ -83,6 +85,9 @@ class CreatePermitPurchase extends CreateRecord
                         ->required(fn (Get $get): bool => (bool) self::permit($fishery($get), $get('long_term_permit_id'))?->is_for_child),
                     // Dane dodatkowe posiadacza (zadanie 072, R29) — numer do kopii przy pozwoleniu, nie do konta.
                     ...PermitHolderData::formFields($fishery, fn (?Fishery $resolved, mixed $id): ?LongTermPermit => self::permit($resolved, $id)),
+                    // Płatność (zadanie 087) — domyślnie „nieopłacone" (R78); nieopłacone nie daje uprawnień, wpłata potwierdza.
+                    PermitPurchaseActions::paymentSelect()
+                        ->helperText(__('An unpaid permit gives no rights until it is paid. "Pay on site" counts as paid.')),
                     TextInput::make('number')
                         ->label(__('Permit number'))
                         ->helperText(__('Leave empty to number it automatically (year/next number). Enter the number of a paper permit to keep it.'))
@@ -185,6 +190,7 @@ class CreatePermitPurchase extends CreateRecord
             agreedPriceReason: ! empty($data['agreed']) ? ($data['agreed_reason'] ?? null) : null,
             number: $data['number'] ?? null,
             holderCardNumber: $data['holder_card_number'] ?? null,
+            paymentStatus: self::paymentOf($data['payment_status'] ?? null),
         ));
 
         if (! $outcome->succeeded || $outcome->purchase === null) {
@@ -195,6 +201,14 @@ class CreatePermitPurchase extends CreateRecord
         $this->mailed = (new PermitLinking)->requestConfirmation($outcome->purchase);
 
         return $outcome->purchase;
+    }
+
+    /** Płatność z formularza to dane od klienta — wyłącznie statusy ustawiane ręcznie, inaczej „nieopłacone" (087). */
+    private static function paymentOf(mixed $value): PaymentStatus
+    {
+        return is_string($value) && array_key_exists($value, PaymentStatus::manualOptions())
+            ? PaymentStatus::from($value)
+            : PaymentStatus::Unpaid;
     }
 
     protected function getCreatedNotificationTitle(): ?string

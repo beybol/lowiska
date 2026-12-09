@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\ReservationSource;
 use App\Filament\Resources\FisheryResource\Pages\ManagePermitPurchases;
@@ -12,6 +13,7 @@ use App\Models\FisheryAngler;
 use App\Models\PermitPurchase;
 use App\Services\FisheryAccess;
 use App\Support\RowActions;
+use Filament\Actions\BulkActionGroup;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -86,8 +88,9 @@ class PermitPurchaseResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn (PermitPurchaseStatus $state): string => $state->label())
                     ->color(fn (PermitPurchaseStatus $state): string => $state->color())
-                    // Sprzedaż online (078 R71, R155): znacznik i numer zamówienia; anulacji i zwrotu w demo nie ma (R72).
-                    ->description(fn (PermitPurchase $record): ?string => self::statusDescription($record))
+                    // Pod statusem: płatność (087, jak w rezerwacjach), „Do kontaktu" i znacznik sprzedaży online z numerem
+                    // zamówienia (078 R71, R155); anulacji w demo nie ma (R72).
+                    ->description(fn (PermitPurchase $record): string => self::statusDescription($record))
                     ->tooltip(fn (PermitPurchase $record): ?string => self::onlineLockedHint($record)),
                 TextColumn::make('price_cents')
                     ->label(__('Amount'))
@@ -116,6 +119,10 @@ class PermitPurchaseResource extends Resource
                 SelectFilter::make('status')
                     ->label(__('Status'))
                     ->options(PermitPurchaseStatus::options()),
+                // Płatność pozwolenia (087).
+                SelectFilter::make('payment_status')
+                    ->label(__('Payment'))
+                    ->options(PaymentStatus::options()),
                 SelectFilter::make('long_term_permit_id')
                     ->label(__('Permit type'))
                     ->options(fn (mixed $livewire): array => self::permitTypeOptions(
@@ -127,27 +134,32 @@ class PermitPurchaseResource extends Resource
                     ->options(ReservationSource::options()),
             ])
             ->recordActions([RowActions::menu(PermitPurchaseActions::all())])
+            ->toolbarActions([BulkActionGroup::make(PermitPurchaseActions::bulk())])
             ->emptyStateHeading(__('No angler permits yet'))
             ->emptyStateDescription(__('Enter a permit sold outside the system with "Add permit".'));
     }
 
-    /** Pod statusem: „Do kontaktu" i znacznik sprzedaży online z numerem zamówienia (078 R71, R155). */
-    public static function statusDescription(PermitPurchase $record): ?string
+    /** Pod statusem: płatność (087), „Do kontaktu" i znacznik sprzedaży online z numerem zamówienia (078 R71, R155). */
+    public static function statusDescription(PermitPurchase $record): string
     {
-        $parts = array_filter([
+        return implode(' · ', array_filter([
+            __('Payment').': '.$record->payment_status->label(),
             $record->needsContact() ? __('To contact') : null,
             ReservationResource::onlineMarker($record),
-        ]);
-
-        return $parts === [] ? null : implode(' · ', $parts);
+        ]));
     }
 
-    /** Wyjaśnienie, dlaczego nie ma „Anuluj" i „Zwrot" (078 R72). */
+    /**
+     * Podpowiedź statusu: dlaczego nie ma „Anuluj" i akcji płatności (078 R72, 087) albo że aktywne nieopłacone pozwolenie
+     * nie daje uprawnień (087, R77).
+     */
     public static function onlineLockedHint(PermitPurchase $record): ?string
     {
-        return $record->isOnlinePurchase() && $record->isLive()
-            ? __('Paid online — cancelling and refunding the permit is not available yet.')
-            : null;
+        return match (true) {
+            $record->isOnlinePurchase() && $record->isLive() => __('Paid online — cancelling the permit and changing its payment are not available yet.'),
+            $record->awaitsPayment() => __('Unpaid — the permit gives no rights until it is paid.'),
+            default => null,
+        };
     }
 
     /**

@@ -93,13 +93,13 @@ final readonly class ReservationFormQuote
             // Pozwolenie — ta sama reguła co ścieżka zapisu (`PermitEntitlements`), bez blokad (podgląd).
             $permit = PermitEntitlements::resolve(self::person($fishery, $state, $existing), $position, $startsOn, $nights, $existing?->getKey());
             // Wycena usług przed decyzją o pozwoleniu, jak w zapisie — zależy tylko od rodzajów pozwoleń.
-            $services = (new StayOffer($position, heldPermitIds: $permit->heldPermitIds))
+            $services = (new StayOffer($position, heldPermitIds: $permit->heldPermitIds, unpaidPermitIds: $permit->unpaidPermitIds))
                 ->services($startsOn, $nights, ReservationFormSubmission::services((array) ($state['services'] ?? [])), $existing?->getKey());
             $keepsPermit = $existing !== null
                 && BookingChange::keepsPriceOf($existing, (int) $position->getKey(), $startsOn, $nights, $anglers, $companions, $services);
             $kept = $keepsPermit ? $existing->terms?->permit : null;
             $holding = $keepsPermit ? PermitHolding::of($kept !== null) : $permit->offerHolding();
-            $verdict = (new StayOffer($position, holding: $holding, heldPermitIds: $permit->heldPermitIds))->offer($startsOn, $nights, $anglers, $companions);
+            $verdict = (new StayOffer($position, holding: $holding, heldPermitIds: $permit->heldPermitIds, unpaidPermitIds: $permit->unpaidPermitIds))->offer($startsOn, $nights, $anglers, $companions);
             $breakdown = $verdict->available
                 ? $verdict->breakdown
                 : (new StayPricing($position, null, $holding->isHolder()))->breakdown($startsOn, $nights, $anglers, $companions);
@@ -344,6 +344,14 @@ final readonly class ReservationFormQuote
         }
 
         $used = $this->permit?->usedPermit();
+        $unpaid = $this->permit?->unpaid;
+
+        // Pozwolenie jest, ale nieopłacone (087, R82): bez uprawnień — operator widzi, że brakuje wpłaty, nie pozwolenia.
+        if ($used === null && $unpaid !== null) {
+            return '<div class="text-sm" data-quote-permit-unpaid><strong>'.e(__('Permit')).':</strong> '
+                .e($unpaid->permit_name.' · '.__('No. :number', ['number' => $unpaid->number]))
+                .'<br><span class="opacity-70">'.e(__('Unpaid — the permit gives no rights until it is paid.')).'</span></div>';
+        }
 
         if ($used === null) {
             return '';

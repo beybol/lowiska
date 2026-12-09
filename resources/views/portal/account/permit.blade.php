@@ -26,8 +26,12 @@
         <h2 class="mt-3 font-display text-[26px] font-semibold leading-tight">{{ $permit->permit_name }}</h2>
         <div class="mt-2 flex flex-wrap items-center gap-2">
             @include('portal.account.partials.tag', ['label' => \App\Services\Permits\AnglerPermitView::statusLabel($permit), 'tone' => \App\Services\Permits\AnglerPermitView::statusTone($permit)])
+            <span data-permit-payment="{{ $permit->payment_status->value }}">@include('portal.account.partials.tag', ['label' => __('Payment').': '.$permit->payment_status->label(), 'tone' => \App\Services\Permits\AnglerPermitView::paymentTone($permit)])</span>
             <span class="text-[13px] text-muted">{{ __('No. :number', ['number' => $permit->number]) }}</span>
         </div>
+        @if (($unpaid = \App\Services\Permits\AnglerPermitView::unpaidNotice($permit)) !== null)
+            <p class="mt-3 rounded-md bg-warn-bg px-4 py-3 text-[14.5px] text-warn" role="status" data-permit-unpaid>{{ $unpaid }}</p>
+        @endif
 
         @if ($pending)
             <div class="mt-4 flex flex-wrap gap-3">
@@ -85,7 +89,7 @@
             </div>
 
             <aside class="flex flex-col gap-6">
-                @if (! $permit->is_for_child && $permit->status === \App\Enums\PermitPurchaseStatus::Active && ! \App\Services\Permits\AnglerPermitView::seasonOver($permit))
+                @if (! $permit->is_for_child && $permit->status === \App\Enums\PermitPurchaseStatus::Active && $permit->isSettled() && ! \App\Services\Permits\AnglerPermitView::seasonOver($permit))
                     <div class="rounded-md border border-line bg-white p-5" data-account-permit-limits>
                         <h3 class="font-semibold text-ink">{{ __('Reservation limit') }}</h3>
                         @if ($limits === null)

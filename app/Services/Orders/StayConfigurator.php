@@ -68,6 +68,7 @@ final class StayConfigurator
             includeOccupancy: $fishery->showsOccupancyInPortal(),
             holding: $entitlement->offerHolding(),
             heldPermitIds: $entitlement->heldPermitIds,
+            unpaidPermitIds: $entitlement->unpaidPermitIds,
         );
         $services = self::selectable($offer->services($first, $state->nights), $state->services);
 

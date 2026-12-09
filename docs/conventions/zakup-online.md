@@ -175,7 +175,8 @@ ADR-026 (zamrożenie warunków).
   propozycja z 067; tylko konto z potwierdzonym adresem, adres równy dokładnie) → nowa relacja z danymi konta. Każda
   kończy jako `linked` przez `AnglerLinking::linkFromPurchase()` (osoba w organizacji, udostępnienie danych wymaganych —
   072); oczekujące wpisy operatora NIE potwierdzają się same. Realizator nie tworzy relacji po swojemu.
-- **Pozwolenie z zamówienia zapisuje `PermitSale::issue()`** z migawki pozycji: `Active`, źródło `online`,
+- **Pozwolenie z zamówienia zapisuje `PermitSale::issue()`** z migawki pozycji: `Active`, płatność „opłacone” (zadanie
+  087 — operator jej nie zmienia, `PermitPurchase::manualPaymentProblem()`), źródło `online`,
   `confirmation_source = payment`, numer nadawany w tej chwili (bez dziur po porzuconych koszykach), `created_by` = konto
   kupującego, kopia danych posiadacza z konta; bez maila z prośbą o potwierdzenie i bez tokenu zarządzania
   ([`pozwolenia-wedkarzy.md`](pozwolenia-wedkarzy.md) §2).

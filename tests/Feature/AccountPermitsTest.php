@@ -6,6 +6,7 @@ use App\Enums\AnglerLinkStatus;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
 use App\Enums\HolderPriceMode;
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\PermitSaleProblem;
 use App\Enums\PositionStatus;
@@ -185,7 +186,7 @@ test('a foreign permit id gives 404 on every permit page and action', function (
 test('the limit left comes from the same counting as the reservation write path', function () {
     [$fishery, $position, $type] = shop068(['max_active_reservations' => 2, 'max_nights_per_month' => 5]);
     $user = angler068();
-    $permit = link068(sold068($fishery, $type), $user);
+    $permit = link068(sold068($fishery, $type, ['paymentStatus' => PaymentStatus::Paid]), $user);
     Date::setTestNow(CarbonImmutable::parse('2026-05-02 12:00', 'Europe/Warsaw'));
     $reservation = ReservationFixtures::book($position, '2026-05-13', 2);
     expect($reservation->permit_purchase_id)->toBe($permit->id);
@@ -215,7 +216,7 @@ test('the limit left comes from the same counting as the reservation write path'
 test('a permit without reservation limits shows no bars but "no reservation limit"', function () {
     [$fishery, , $type] = shop068();
     $user = angler068();
-    link068(sold068($fishery, $type), $user);
+    link068(sold068($fishery, $type, ['paymentStatus' => PaymentStatus::Paid]), $user);
 
     $this->actingAs($user)->get(PortalRoutes::accountUrl('permits', 'pl'))
         ->assertOk()
@@ -304,7 +305,7 @@ test('resigning from the account before validity works like the mail link; after
 test('with reservations on the permit the resignation is blocked from the account and from the mail link (R84)', function () {
     [$fishery, $position, $type] = shop068();
     $user = angler068();
-    $permit = link068(sold068($fishery, $type), $user);
+    $permit = link068(sold068($fishery, $type, ['paymentStatus' => PaymentStatus::Paid]), $user);
     (new PermitLinking)->requestConfirmation($permit);
     $url = null;
     Mail::assertSent(PermitNoticeMail::class, function (PermitNoticeMail $mail) use (&$url): bool {
@@ -354,7 +355,7 @@ test('the operator still cancels a permit with reservations on it', function () 
     $permit = sold068($fishery, $type);
     ReservationFixtures::book($position, '2026-05-13', 2);
 
-    $outcome = (new PermitSale)->cancel($permit, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision);
+    $outcome = (new PermitSale)->cancel($permit, CancellationReason::FisheryDecision);
 
     expect($outcome->succeeded)->toBeTrue($outcome->message() ?? '');
 });

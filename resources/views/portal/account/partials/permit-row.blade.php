@@ -21,8 +21,13 @@
                 · {{ trans_choice(':count reservation with the permit|:count reservations with the permit', $reservationsCount, ['count' => $reservationsCount]) }}
             @endif
         </p>
+        @if (($unpaid = \App\Services\Permits\AnglerPermitView::unpaidNotice($permit)) !== null)
+            <p class="mt-1 text-[13px] font-semibold text-warn" data-permit-unpaid>{{ $unpaid }}</p>
+        @endif
     </div>
     @include('portal.account.partials.tag', ['label' => \App\Services\Permits\AnglerPermitView::statusLabel($permit), 'tone' => \App\Services\Permits\AnglerPermitView::statusTone($permit)])
+    {{-- Płatność (087) — osobny wymiar; nieopłacone żywe nie daje uprawnień. --}}
+    <span data-permit-payment="{{ $permit->payment_status->value }}">@include('portal.account.partials.tag', ['label' => __('Payment').': '.$permit->payment_status->label(), 'tone' => \App\Services\Permits\AnglerPermitView::paymentTone($permit)])</span>
     <div class="flex flex-wrap gap-2">
         @if ($pending)
             <form method="POST" action="{{ route(\App\Services\PortalRoutes::accountRouteName('permit', $locale).'.confirm', ['permit' => $permit->getKey()]) }}">

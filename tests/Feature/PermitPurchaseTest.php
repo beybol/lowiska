@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\AnglerLinkStatus;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\PermitSaleProblem;
 use App\Enums\ReservationSource;
@@ -177,7 +178,7 @@ test('the sales limit counts pending and active permits, and a cancelled one fre
         ->and($refused->problem)->toBe(PermitSaleProblem::SalesLimitReached)
         ->and($permit->fresh()->soldLabel())->toBe('2 / 2');
 
-    (new PermitSale)->cancel($pending, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision);
+    (new PermitSale)->cancel($pending, CancellationReason::FisheryDecision);
 
     expect(permitSell($fishery, $permit, ['angler' => new AnglerDetails('Ewa', 'ewa@example.com')])->succeeded)->toBeTrue();
 });
@@ -238,24 +239,29 @@ test('an agreed price needs a reason and replaces the type price', function () {
         ->and($purchase->agreed_price_reason)->toBe('Członek klubu');
 });
 
-test('cancel and refund only before the validity starts; a cancelled permit can still be marked refunded', function () {
+test('cancel only before the validity starts; a paid permit is cancelled for a refund, an unpaid one without (087)', function () {
     [$fishery, $permit] = permitShop();
     $sale = new PermitSale;
     $cancelled = permitSold($fishery, $permit);
-    $refunded = permitSold($fishery, $permit, ['angler' => new AnglerDetails('Anna', 'anna@example.com')]);
+    $refunded = permitSold($fishery, $permit, ['angler' => new AnglerDetails('Anna', 'anna@example.com'), 'paymentStatus' => PaymentStatus::OnSite]);
     $late = permitSold($fishery, $permit, ['angler' => new AnglerDetails('Ewa', 'ewa@example.com')]);
 
-    expect($sale->cancel($cancelled, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->succeeded)->toBeTrue()
-        ->and($sale->cancel($refunded, PermitPurchaseStatus::Refunded, CancellationReason::FisheryDecision)->succeeded)->toBeTrue()
-        ->and($refunded->fresh()->status)->toBe(PermitPurchaseStatus::Refunded);
+    expect($sale->cancel($cancelled, CancellationReason::FisheryDecision)->succeeded)->toBeTrue()
+        ->and($cancelled->fresh()->status)->toBe(PermitPurchaseStatus::Cancelled)
+        ->and($cancelled->fresh()->payment_status)->toBe(PaymentStatus::Unpaid)
+        ->and($cancelled->fresh()->needsContact())->toBeFalse()
+        // „Płatne na miejscu" jak „opłacone" (R84): anulacja daje „do zwrotu" i sprawę na „Do kontaktu".
+        ->and($sale->cancel($refunded, CancellationReason::FisheryDecision)->succeeded)->toBeTrue()
+        ->and($refunded->fresh()->status)->toBe(PermitPurchaseStatus::Cancelled)
+        ->and($refunded->fresh()->payment_status)->toBe(PaymentStatus::Refund)
+        ->and($refunded->fresh()->needsContact())->toBeTrue();
 
     // Dzień rozpoczęcia ważności (strefa łowiska) już się nie kwalifikuje.
     Date::setTestNow(CarbonImmutable::parse('2026-05-01 00:10', 'Europe/Warsaw'));
 
-    expect($sale->cancel($late, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->problem)->toBe(PermitSaleProblem::ValidityStarted)
+    expect($sale->cancel($late, CancellationReason::FisheryDecision)->problem)->toBe(PermitSaleProblem::ValidityStarted)
         ->and($late->fresh()->status)->toBe(PermitPurchaseStatus::Active)
-        ->and($sale->cancel($cancelled, PermitPurchaseStatus::Refunded, CancellationReason::FisheryDecision)->succeeded)->toBeTrue()
-        ->and($cancelled->fresh()->status)->toBe(PermitPurchaseStatus::Refunded);
+        ->and($sale->cancel($cancelled, CancellationReason::FisheryDecision)->problem)->toBe(PermitSaleProblem::NotLive);
 });
 
 test('with confirmation required one click on the shared confirm page confirms pending reservations and permits', function () {
@@ -436,26 +442,26 @@ test('the operator never sees nor changes permits of another organization', func
     $this->get(FisheryResource::getUrl('to-contact', ['record' => $foreignFishery], panel: 'owner'))->assertNotFound();
 });
 
-test('row actions confirm, cancel and refund through the service', function () {
+test('row actions confirm and cancel through the service; one cancel action for paid and unpaid (087)', function () {
     [$fishery, $permit, $owner] = permitShop([], ['manual_reservation_confirmation_required' => true]);
     $pending = permitSold($fishery, $permit);
-    $other = permitSold($fishery, $permit, ['angler' => new AnglerDetails('Anna', 'anna@example.com')]);
+    $other = permitSold($fishery, $permit, ['angler' => new AnglerDetails('Anna', 'anna@example.com'), 'paymentStatus' => PaymentStatus::Paid]);
     $this->actingAs($owner);
 
     Livewire::test(ManagePermitPurchases::class, ['record' => $fishery->getKey()])
         ->callAction(TestAction::make('confirmPermit')->table($pending))
-        ->callAction(TestAction::make('refundPermit')->table($other), data: ['message' => 'Oddano gotówkę']);
+        ->callAction(TestAction::make('cancelPermit')->table($other), data: ['message' => 'Oddano gotówkę']);
 
     expect($pending->fresh()->status)->toBe(PermitPurchaseStatus::Active)
         ->and($pending->fresh()->confirmation_source)->toBe(ConfirmationSource::Operator)
-        ->and($other->fresh()->status)->toBe(PermitPurchaseStatus::Refunded)
+        ->and($other->fresh()->status)->toBe(PermitPurchaseStatus::Cancelled)
+        ->and($other->fresh()->payment_status)->toBe(PaymentStatus::Refund)
         ->and($other->fresh()->cancelled_by)->toBe($owner->id);
 
     Date::setTestNow(CarbonImmutable::parse('2026-06-01 10:00', 'Europe/Warsaw'));
 
     Livewire::test(ManagePermitPurchases::class, ['record' => $fishery->getKey()])
-        ->assertActionHidden(TestAction::make('cancelPermit')->table($pending->fresh()))
-        ->assertActionHidden(TestAction::make('refundPermit')->table($pending->fresh()));
+        ->assertActionHidden(TestAction::make('cancelPermit')->table($pending->fresh()));
 });
 
 test('the to-contact list joins reservations and permits of this fishery only and marks them handled', function () {
@@ -565,7 +571,7 @@ test('moving a fishery to another owner warns about its live permits but is not 
     [$shop, $type] = permitShop();
     permitSold($shop, $type);
     $cancelled = permitSold($shop, $type, ['angler' => new AnglerDetails('Anna Nowak', 'anna@example.com')]);
-    (new PermitSale)->cancel($cancelled, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision);
+    (new PermitSale)->cancel($cancelled, CancellationReason::FisheryDecision);
     [$other] = ReservationFixtures::bookableFishery();
     $admin = test()->createSuperAdmin();
     test()->actingAs($admin);
@@ -599,11 +605,11 @@ test('cancelling the guardian permit cancels the dependent permits for children,
 
     // Komunikat dla wędkarza w języku portalu, nie w języku sesji operatora.
     app()->setLocale('en');
-    $outcome = (new PermitSale)->cancel($own, PermitPurchaseStatus::Refunded, CancellationReason::FisheryDecision);
+    $outcome = (new PermitSale)->cancel($own, CancellationReason::FisheryDecision);
     app()->setLocale('pl');
 
     expect($outcome->succeeded)->toBeTrue()
-        ->and($ola->fresh()->status)->toBe(PermitPurchaseStatus::Refunded)
+        ->and($ola->fresh()->status)->toBe(PermitPurchaseStatus::Cancelled)
         ->and($ola->fresh()->cancel_message)->toBe('Anulowane razem z pozwoleniem opiekuna '.$own->number.'.');
 
     // Drugie własne pozwolenie opiekuna (inny rodzaj, ten sam sezon) uzasadnia pozwolenie dziecka — kaskady nie ma.
@@ -617,7 +623,7 @@ test('cancelling the guardian permit cancels the dependent permits for children,
 
     expect(PermitGuardians::notice($again))->toBeNull();
 
-    (new PermitSale)->cancel($again, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision);
+    (new PermitSale)->cancel($again, CancellationReason::FisheryDecision);
 
     expect($piotr->fresh()->status)->toBe(PermitPurchaseStatus::Active);
 });
@@ -651,10 +657,10 @@ test('the resign page warns the guardian that the permits of their children are 
 test('a permit that is no longer live can be neither confirmed nor cancelled again', function () {
     [$fishery, $permit] = permitShop([], ['manual_reservation_confirmation_required' => true]);
     $purchase = permitSold($fishery, $permit);
-    expect((new PermitSale)->cancel($purchase, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
+    expect((new PermitSale)->cancel($purchase, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
 
     expect((new PermitSale)->confirm($purchase, ConfirmationSource::Link)->problem)->toBe(PermitSaleProblem::NotLive)
-        ->and((new PermitSale)->cancel($purchase, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->problem)->toBe(PermitSaleProblem::NotLive)
+        ->and((new PermitSale)->cancel($purchase, CancellationReason::FisheryDecision)->problem)->toBe(PermitSaleProblem::NotLive)
         ->and($purchase->fresh()->status)->toBe(PermitPurchaseStatus::Cancelled);
 });
 
@@ -669,7 +675,7 @@ test('the manage link of a permit cancelled by the fishery says the link has exp
         return true;
     });
 
-    (new PermitSale)->cancel($purchase, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision);
+    (new PermitSale)->cancel($purchase, CancellationReason::FisheryDecision);
 
     $this->get($url)->assertStatus(410)->assertSee(__('This link has expired'));
     $this->post($url, ['action' => 'resign'])->assertStatus(410);

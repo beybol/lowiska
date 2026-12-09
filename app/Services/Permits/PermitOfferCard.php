@@ -16,6 +16,12 @@ final readonly class PermitOfferCard
     /** Zalogowany wędkarz ma już żywe pozwolenie tego rodzaju — jedno na osobę (062). */
     public const OWNED = 'owned';
 
+    /**
+     * Wędkarz ma żywe pozwolenie tego rodzaju, ale żadne nie jest opłacone (zadanie 087, R85) — drugiego kupić nie może
+     * („jedno na osobę"), a uprawnienia da dopiero opłacenie w łowisku. Bez opłacania istniejącego w zamówieniu online.
+     */
+    public const OWNED_UNPAID = 'owned_unpaid';
+
     /** Limit sprzedaży wyczerpany — razem z miejscami trzymanymi przez zakupy w toku (R134). */
     public const SOLD_OUT = 'sold_out';
 
@@ -34,6 +40,12 @@ final readonly class PermitOfferCard
     public function canBuy(): bool
     {
         return $this->state === self::AVAILABLE;
+    }
+
+    /** „Masz to pozwolenie" — opłacone albo nie (087). */
+    public function isOwned(): bool
+    {
+        return in_array($this->state, [self::OWNED, self::OWNED_UNPAID], true);
     }
 
     public function priceLabel(): string

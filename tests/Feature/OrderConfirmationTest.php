@@ -8,6 +8,7 @@ use App\Enums\CancellationReason;
 use App\Enums\ConfigurationChangeKind;
 use App\Enums\DocumentType;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\PermitSaleProblem;
 use App\Enums\ReservationSource;
@@ -401,27 +402,29 @@ test('the fishery can not cancel or move a reservation paid online, only change 
         ->assertActionVisible('fullEditReservation');
 });
 
-test('the fishery can not cancel or refund a permit paid online', function () {
+test('the fishery can not cancel a permit paid online nor change its payment, and the permit is paid (087)', function () {
     [$fishery, , $owner] = shop078();
     $permit = OrderFixtures::permit($fishery);
     paid078(OrderFixtures::angler(), $fishery, null, [$permit]);
     $online = PermitPurchase::query()->sole();
 
-    foreach ([PermitPurchaseStatus::Cancelled, PermitPurchaseStatus::Refunded] as $to) {
-        $outcome = (new PermitSale)->cancel($online, $to, CancellationReason::FisheryDecision, $owner);
+    $outcome = (new PermitSale)->cancel($online, CancellationReason::FisheryDecision, $owner);
 
-        expect($outcome->succeeded)->toBeFalse()
-            ->and($outcome->problem)->toBe(PermitSaleProblem::OnlineCancellation);
-    }
-
-    expect($online->fresh()->status)->toBe(PermitPurchaseStatus::Active);
+    expect($outcome->succeeded)->toBeFalse()
+        ->and($outcome->problem)->toBe(PermitSaleProblem::OnlineCancellation)
+        ->and($online->fresh()->status)->toBe(PermitPurchaseStatus::Active)
+        // Realizacja opłaconego zamówienia ustawia płatność; ręcznie się jej nie zmienia (087).
+        ->and($online->fresh()->payment_status)->toBe(PaymentStatus::Paid)
+        ->and((new PermitSale)->setPaymentStatus($online, PaymentStatus::Unpaid)->problem)->toBe(PermitSaleProblem::PaidOnline)
+        ->and($online->fresh()->payment_status)->toBe(PaymentStatus::Paid);
 
     Filament::setCurrentPanel('owner');
     $this->actingAs($owner);
 
     Livewire::test(ManagePermitPurchases::class, ['record' => $fishery->getKey()])
         ->assertActionHidden(TestAction::make('cancelPermit')->table($online))
-        ->assertActionHidden(TestAction::make('refundPermit')->table($online));
+        ->assertActionHidden(TestAction::make('permitPayment')->table($online))
+        ->assertActionHidden(TestAction::make('markPermitPaid')->table($online));
 });
 
 test('a guardian permit can not be cancelled or resigned while a child permit paid online depends on it', function () {
@@ -444,12 +447,10 @@ test('a guardian permit can not be cancelled or resigned while a child permit pa
     expect($childPermit->isOnlinePurchase())->toBeTrue()
         ->and($guardian->fresh()->isOnlinePurchase())->toBeFalse();
 
-    foreach ([PermitPurchaseStatus::Cancelled, PermitPurchaseStatus::Refunded] as $to) {
-        $outcome = (new PermitSale)->cancel($guardian->fresh(), $to, CancellationReason::FisheryDecision, $owner);
+    $outcome = (new PermitSale)->cancel($guardian->fresh(), CancellationReason::FisheryDecision, $owner);
 
-        expect($outcome->succeeded)->toBeFalse()
-            ->and($outcome->problem)->toBe(PermitSaleProblem::OnlineCancellation);
-    }
+    expect($outcome->succeeded)->toBeFalse()
+        ->and($outcome->problem)->toBe(PermitSaleProblem::OnlineCancellation);
 
     $resignation = (new PermitSale)->resignByAngler($guardian->fresh());
 

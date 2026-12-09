@@ -5,6 +5,7 @@ namespace App\Services\Permits;
 use App\Enums\AnglerDataField;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\PermitSaleProblem;
 use App\Enums\ReservationSource;
@@ -24,7 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * JEDYNA ścieżka zapisu pozwoleń wędkarzy (zadanie 062, ADR-033): wpis, potwierdzenie, anulacja i zwrot,
+ * JEDYNA ścieżka zapisu pozwoleń wędkarzy (zadanie 062, ADR-033): wpis, potwierdzenie, płatność (087), anulacja,
  * „Do kontaktu". Reguły: `docs/conventions/pozwolenia-wedkarzy.md`.
  *
  * Wpis: transakcja → blokada wiersza RODZAJU pozwolenia (`lockForUpdate`) → reguły (aktywny rodzaj obejmujący
@@ -76,38 +77,49 @@ final class PermitSale
     }
 
     /**
-     * Anulacja (`Cancelled`, bez wpłaty) albo zwrot (`Refunded`, wpłata oddana poza systemem) — wyłącznie przed
-     * dniem rozpoczęcia ważności (062, R3). Wyjątek: pozwolenie już anulowane (np. rezygnacja wędkarza) można
-     * w każdej chwili oznaczyć jako zwrócone — to zapis rozliczenia, nie zmiana ważności.
+     * Ręczna zmiana płatności pozwolenia (zadanie 087) — wzór `ReservationBooking::setPaymentStatus()`: blokada wiersza,
+     * reguła `PermitPurchase::manualPaymentProblem()` pod blokadą (zakup online, pozwolenie nieżywe, „do zwrotu”), zapis
+     * w dzienniku zmian (kolumna wypełnialna). Wpłata („opłacone” albo „płatne na miejscu”) potwierdza pozwolenie
+     * oczekujące — źródło `Payment` (R75, R84).
+     */
+    public function setPaymentStatus(PermitPurchase $purchase, PaymentStatus $status): PermitSaleOutcome
+    {
+        return $this->attempt(function () use ($purchase, $status): PermitPurchase {
+            $locked = $this->locked($purchase);
+            $problem = $locked->manualPaymentProblem($status);
+
+            if ($problem !== null) {
+                throw new PermitSaleRefused($problem);
+            }
+
+            $locked->update(['payment_status' => $status, ...self::confirmedByPayment($locked->status, $status)]);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Anulacja pozwolenia — wyłącznie przed dniem rozpoczęcia ważności (062, R3). Stan „anulowane”; pozwolenie wpłacone
+     * (opłacone albo płatne na miejscu) dostaje płatność „do zwrotu” i trafia na „Do kontaktu”, gdzie sprawę zwrotu
+     * zamyka „Oznacz jako załatwione” (087, R76, R84). Nieopłacone — bez zmiany płatności.
      */
     public function cancel(
         PermitPurchase $purchase,
-        PermitPurchaseStatus $to,
         CancellationReason $reason,
         ?User $actor = null,
         ?string $message = null,
         bool $needsContact = false,
     ): PermitSaleOutcome {
-        if (! in_array($to, [PermitPurchaseStatus::Cancelled, PermitPurchaseStatus::Refunded], true)) {
-            throw new \InvalidArgumentException('A permit can only be cancelled or refunded.');
-        }
-
-        return $this->attempt(function () use ($purchase, $to, $reason, $actor, $message, $needsContact): PermitPurchase {
+        return $this->attempt(function () use ($purchase, $reason, $actor, $message, $needsContact): PermitPurchase {
             $locked = $this->locked($purchase);
 
-            // Pozwolenia opłaconego online łowisko w wersji demonstracyjnej nie anuluje ani nie zwraca (078 R72, R150).
+            // Pozwolenia opłaconego online łowisko w wersji demonstracyjnej nie anuluje (078 R72, R150).
             if ($locked->isOnlinePurchase()) {
                 throw new PermitSaleRefused(PermitSaleProblem::OnlineCancellation);
             }
 
-            if ($to === PermitPurchaseStatus::Refunded && $locked->status === PermitPurchaseStatus::Cancelled) {
-                $locked->update(['status' => PermitPurchaseStatus::Refunded]);
-
-                return $locked;
-            }
-
             $this->assertWithdrawable($locked);
-            $this->withdrawWithChildren($locked, $to, $reason, $actor, $message, $needsContact);
+            $this->withdrawWithChildren($locked, $reason, $actor, $message, $needsContact);
 
             return $locked;
         });
@@ -129,14 +141,18 @@ final class PermitSale
                 throw new PermitSaleRefused($problem);
             }
 
-            $this->withdrawWithChildren($locked, PermitPurchaseStatus::Cancelled, CancellationReason::Angler, null, $message, true);
+            // Rezygnacja zawsze trafia na „Do kontaktu” — także z nieopłaconego pozwolenia (087, R83).
+            $this->withdrawWithChildren($locked, CancellationReason::Angler, null, $message, true);
 
             return $locked;
         });
     }
 
-    /** Anulacja albo zwrot zablokowanego pozwolenia razem z zależnymi pozwoleniami dzieci (`PermitGuardians`). */
-    private function withdrawWithChildren(PermitPurchase $locked, PermitPurchaseStatus $to, CancellationReason $reason, ?User $actor, ?string $message, bool $needsContact): void
+    /**
+     * Anulacja zablokowanego pozwolenia razem z zależnymi pozwoleniami dzieci (`PermitGuardians`) — każde według WŁASNEJ
+     * płatności (087, R79): wpłacone dostaje „do zwrotu”.
+     */
+    private function withdrawWithChildren(PermitPurchase $locked, CancellationReason $reason, ?User $actor, ?string $message, bool $needsContact): void
     {
         $now = CarbonImmutable::now();
         // Zależne pozwolenia dzieci ustalone PRZED zmianą opiekuna — po niej opiekun nie jest już żywy.
@@ -148,14 +164,14 @@ final class PermitSale
             throw new PermitSaleRefused(PermitSaleProblem::OnlineCancellation);
         }
 
-        $this->withdraw($locked, $to, $reason, $actor, filled($message) ? $message : null, $needsContact, $now);
+        $this->withdraw($locked, $reason, $actor, filled($message) ? $message : null, $needsContact, $now);
 
         // Anulacja kaskadowa (przegląd 058–064): dzieci tracą wymagane pozwolenie opiekuna. Komunikat jest dla
         // wędkarza, więc w języku portalu (jak maile, `PortalRoutes::DEFAULT_LOCALE`), nie w języku sesji operatora.
         $childMessage = __('Cancelled together with the guardian permit :number.', ['number' => $locked->number], PortalRoutes::DEFAULT_LOCALE);
 
         foreach ($children as $child) {
-            $this->withdraw($child, $to, $reason, $actor, $childMessage, $needsContact, $now);
+            $this->withdraw($child, $reason, $actor, $childMessage, $needsContact, $now);
         }
     }
 
@@ -213,6 +229,9 @@ final class PermitSale
 
         [$number, $year, $sequence] = $this->number($fishery, (int) $permit->valid_from->format('Y'), $request->number);
         $pending = (bool) $fishery->manual_reservation_confirmation_required;
+        $payment = $request->paymentStatus;
+        // Wpłata przy wpisie potwierdza pozwolenie od razu — ta sama reguła co późniejsza zmiana płatności (087, R75).
+        $confirmed = $pending ? self::confirmedByPayment(PermitPurchaseStatus::Pending, $payment) : [];
 
         $purchase = PermitPurchase::query()->create([
             'organization_id' => $fishery->organization_id,
@@ -233,8 +252,10 @@ final class PermitSale
             'number_year' => $year,
             'number_sequence' => $sequence,
             'status' => $pending ? PermitPurchaseStatus::Pending : PermitPurchaseStatus::Active,
+            'payment_status' => $payment,
             'source' => $request->source,
             'created_by' => $request->actor?->getKey(),
+            ...$confirmed,
             ...$this->holderCopy($fishery, (bool) $permit->is_for_child, $angler, $request->holderCardNumber),
         ]);
 
@@ -350,6 +371,8 @@ final class PermitSale
             'number_year' => $year,
             'number_sequence' => $sequence,
             'status' => PermitPurchaseStatus::Active,
+            // Pozwolenie powstaje wyłącznie z OPŁACONEGO zamówienia (087) — operator płatności nie zmienia.
+            'payment_status' => PaymentStatus::Paid,
             'source' => ReservationSource::Online,
             'created_by' => $buyer?->getKey(),
             'confirmed_at' => CarbonImmutable::now(),
@@ -559,6 +582,19 @@ final class PermitSale
         return [$number, $year, $sequence];
     }
 
+    /**
+     * Potwierdzenie wpłatą (087, R75, R84): pozwolenie oczekujące z płatnością „wpłaconą” staje się aktywne, źródło
+     * `Payment`. Jedyny zapis tej reguły dla wpisu i dla zmiany płatności.
+     *
+     * @return array<string, mixed>
+     */
+    private static function confirmedByPayment(PermitPurchaseStatus $current, PaymentStatus $payment): array
+    {
+        return $current === PermitPurchaseStatus::Pending && $payment->isSettled()
+            ? ['status' => PermitPurchaseStatus::Active, 'confirmed_at' => CarbonImmutable::now(), 'confirmation_source' => ConfirmationSource::Payment]
+            : [];
+    }
+
     public static function formatNumber(int $year, int $sequence): string
     {
         return sprintf('%d/%04d', $year, $sequence);
@@ -569,10 +605,15 @@ final class PermitSale
         return PermitPurchase::query()->with('fishery')->whereKey($purchase->getKey())->lockForUpdate()->firstOrFail();
     }
 
-    private function withdraw(PermitPurchase $purchase, PermitPurchaseStatus $to, CancellationReason $reason, ?User $actor, ?string $message, bool $needsContact, CarbonImmutable $now): void
+    private function withdraw(PermitPurchase $purchase, CancellationReason $reason, ?User $actor, ?string $message, bool $needsContact, CarbonImmutable $now): void
     {
+        // Wpłata do oddania (087, R76, R84): „do zwrotu” i „Do kontaktu” — zwrot rozlicza łowisko poza systemem (D7).
+        $refund = $purchase->isSettled();
+        $needsContact = $needsContact || $refund;
+
         $purchase->update([
-            'status' => $to,
+            'status' => PermitPurchaseStatus::Cancelled,
+            'payment_status' => $refund ? PaymentStatus::Refund : $purchase->payment_status,
             'cancelled_at' => $now,
             'cancelled_by' => $actor?->getKey(),
             'cancel_reason' => $reason,

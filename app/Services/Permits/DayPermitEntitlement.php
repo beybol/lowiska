@@ -15,7 +15,9 @@ use App\Models\PermitPurchase;
  * - `permit` — pozwolenie posiadane o największej uldze w cenie dnia (084-R6), zapisywane w rezerwacji jako użyte;
  * - `future` — rodzaj kupowany w tym samym zamówieniu (076), gdy żadne posiadane nie zostało dobrane;
  * - `refusal` — wyłącznie przy dniówce na stanowisku z wymogiem, gdy wędkarz nie ma wymaganego rodzaju ważnego w tym dniu.
- *   Limitów rodzaju dni nie zużywają (084-R9), więc odmowy z limitu tu nie ma.
+ *   Limitów rodzaju dni nie zużywają (084-R9), więc odmowy z limitu tu nie ma. Wymagany rodzaj jest, ale nieopłacony —
+ *   odmowa `PermitUnpaid` (zadanie 087, R82);
+ * - `unpaid` — aktywne, niewpłacone pozwolenie, które dałoby ulgę albo spełniło wymóg, gdyby było opłacone (R82).
  */
 final readonly class DayPermitEntitlement
 {
@@ -23,6 +25,7 @@ final readonly class DayPermitEntitlement
         public ?PermitPurchase $permit = null,
         public ?LongTermPermit $future = null,
         public ?SaleUnavailabilityReason $refusal = null,
+        public ?PermitPurchase $unpaid = null,
     ) {}
 
     /** Rodzaj pozwolenia, z którego idzie ulga — posiadany albo kupowany w tym samym zamówieniu. */

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\BookingProblem;
 use App\Enums\CancellationReason;
 use App\Enums\HolderPriceMode;
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\PositionStatus;
 use App\Enums\ReservationSource;
@@ -86,7 +87,7 @@ function holderKind(Fishery $fishery, array $attributes = []): LongTermPermit
     ], $attributes))->fresh();
 }
 
-/** Pozwolenie Jana Kowalskiego (jan@example.com) — wpis operatora, od razu aktywne. */
+/** Pozwolenie Jana Kowalskiego (jan@example.com) — wpis operatora, od razu aktywne i opłacone (uprawnia, 087). */
 function holderPermit(Fishery $fishery, LongTermPermit $kind, string $email = 'jan@example.com'): PermitPurchase
 {
     $outcome = (new PermitSale)->sell(new PermitSaleRequest(
@@ -94,6 +95,7 @@ function holderPermit(Fishery $fishery, LongTermPermit $kind, string $email = 'j
         permit: $kind,
         angler: new AnglerDetails('Jan Kowalski', $email, '+48500100200'),
         source: ReservationSource::Operator,
+        paymentStatus: PaymentStatus::Paid,
     ));
     expect($outcome->succeeded)->toBeTrue($outcome->message() ?? '');
 
@@ -296,7 +298,7 @@ test('changing only the agreed price keeps the frozen permit and price, even aft
     $permit = holderPermit($fishery, $kind);
     $position = requireHolderPermit($position, $kind);
     $reservation = ReservationFixtures::book($position, '2026-05-13');
-    expect((new PermitSale)->cancel($permit, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
+    expect((new PermitSale)->cancel($permit, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
     $lastLog = (int) Activity::query()->max('id');
 
     $changed = (new ReservationBooking)->rebook($reservation, ReservationFixtures::request($position, '2026-05-13', 1, [
@@ -321,7 +323,7 @@ test('the edit form keeps the frozen permit like the write path when the change 
     $permit = holderPermit($fishery, $kind);
     $position = requireHolderPermit($position, $kind);
     $reservation = ReservationFixtures::book($position, '2026-05-13');
-    expect((new PermitSale)->cancel($permit, PermitPurchaseStatus::Cancelled, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
+    expect((new PermitSale)->cancel($permit, CancellationReason::FisheryDecision)->succeeded)->toBeTrue();
     $state = ['position_id' => $position->id, 'starts_on' => '2026-05-13', 'nights' => 1, 'anglers' => 1, 'companions' => 0, 'services' => []];
 
     // Ta sama reguła co zapis (`BookingChange::keepsPriceOf()`): bez zmiany stanowiska, terminu, składu i usług.
@@ -417,7 +419,7 @@ test('cancelling a permit keeps the reservations on it and warns about them (R3)
 
     expect($permit->fresh()->reservationsNotice())->toContain($position->name);
 
-    $outcome = (new PermitSale)->cancel($permit, PermitPurchaseStatus::Cancelled, CancellationReason::Angler, needsContact: true);
+    $outcome = (new PermitSale)->cancel($permit, CancellationReason::Angler, needsContact: true);
     $reservation->refresh();
 
     expect($outcome->succeeded)->toBeTrue($outcome->message() ?? '')

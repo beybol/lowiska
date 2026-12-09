@@ -51,7 +51,7 @@ final class PermitOffer
             $cards[] = new PermitOfferCard(
                 permit: $type,
                 state: match (true) {
-                    in_array((int) $type->getKey(), $owned, true) => PermitOfferCard::OWNED,
+                    isset($owned[(int) $type->getKey()]) => $owned[(int) $type->getKey()] ? PermitOfferCard::OWNED : PermitOfferCard::OWNED_UNPAID,
                     $left === 0 => PermitOfferCard::SOLD_OUT,
                     default => PermitOfferCard::AVAILABLE,
                 },
@@ -142,8 +142,10 @@ final class PermitOffer
      * daje wyłącznie relacja połączona z kontem (`OrderPlacement::relationOf()`), nigdy sam adres e-mail. Pozwoleń dla
      * dzieci ta reguła nie dotyczy — opiekun kupuje je kilkorgu dzieciom.
      *
+     * Wartość: czy któreś z tych pozwoleń jest WPŁACONE (087, R85) — `false` to karta „Masz to pozwolenie — nieopłacone".
+     *
      * @param  Collection<int, LongTermPermit>  $types
-     * @return list<int>
+     * @return array<int, bool>
      */
     private static function ownedBy(?User $user, Fishery $fishery, Collection $types): array
     {
@@ -158,16 +160,16 @@ final class PermitOffer
             ->ofPerson((int) $person)
             ->whereNull('child_name_normalized')
             ->whereIn('long_term_permit_id', $types->modelKeys())
-            ->get(['long_term_permit_id', 'valid_from', 'valid_to']);
+            ->get(['long_term_permit_id', 'valid_from', 'valid_to', 'payment_status']);
         $owned = [];
 
         foreach ($types as $type) {
-            $overlaps = $held->contains(fn (PermitPurchase $purchase): bool => (int) $purchase->long_term_permit_id === (int) $type->getKey()
+            $overlapping = $held->filter(fn (PermitPurchase $purchase): bool => (int) $purchase->long_term_permit_id === (int) $type->getKey()
                 && $purchase->valid_from->toDateString() <= $type->valid_to->toDateString()
                 && $purchase->valid_to->toDateString() >= $type->valid_from->toDateString());
 
-            if ($overlaps && ! $type->is_for_child) {
-                $owned[] = (int) $type->getKey();
+            if ($overlapping->isNotEmpty() && ! $type->is_for_child) {
+                $owned[(int) $type->getKey()] = $overlapping->contains(fn (PermitPurchase $purchase): bool => $purchase->isSettled());
             }
         }
 

@@ -67,10 +67,28 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
   zakupu.
 - W kalendarzu panelu łowiska komórka pokazywała pod ceną doby także cenę dniówki („dzień 60 zł”) — w dniach, w których
   dniówkę można sprzedać, tak samo jak w kalendarzu na stronie łowiska.
+- Status płatności pozwolenia wędkarza (nieopłacone, opłacone, płatne na miejscu, do zwrotu): pole „Płatność” przy
+  wpisie pozwolenia, płatność pod statusem na liście „Pozwolenia wędkarzy” z filtrem, akcje „Płatność…” i „Oznacz jako
+  opłacone” (także zbiorczo), płatność na karcie wędkarza i w „Moich pozwoleniach”. Opłacenie pozwolenia czekającego
+  na potwierdzenie potwierdzało je. Pozwolenie kupione online było opłacone i jego płatności nie dało się zmienić.
+- Osobny komunikat „Pozwolenie nie jest opłacone — opłać je w łowisku, żeby korzystać z uprawnień” przy stanowiskach
+  i usługach dla posiadaczy, w formularzu rezerwacji i w zakupie online; karta pozwolenia na stronie łowiska mówiła
+  „Masz to pozwolenie — nieopłacone”, a „Moje pozwolenia” — „Nie daje uprawnień do czasu opłacenia w łowisku”.
+
+### Zmienione
+- Pozwolenie wędkarza dawało uprawnienia (cenę posiadacza, stanowiska i usługi dla posiadaczy, ulgę w dniówkach
+  i wejściówkach) dopiero po opłaceniu — „płatne na miejscu” liczyło się jak opłacone. Pozwolenia wpisane wcześniej
+  przez łowisko stały się nieopłacone. Zmiana terminu, stanowiska albo obsady rezerwacji dobierała pozwolenie od nowa,
+  a rezerwacje już zapisane zachowywały swoje warunki.
+- Akcje „Anuluj…” i „Zwrot…” pozwolenia połączyły się w jedno „Anuluj…”: anulacja opłaconego pozwolenia oznaczała
+  płatność „Do zwrotu” i dodawała pozwolenie do listy „Do kontaktu”. Rezygnacja wędkarza zawsze trafiała na tę listę.
 
 ### Poprawione
 - Zapis „Cennika” ze stawką albo dopłatą bez kwoty kończył się błędem serwera — pole kwoty stało się wymagane,
   a formularz pokazywał komunikat przy nim.
+
+### Usunięte
+- Stan pozwolenia „Zwrócone” — dotychczasowe zwrócone pozwolenia stały się anulowanymi z płatnością „Do zwrotu”.
 
 ## [0.0.5] - 2026-12-08
 

@@ -118,3 +118,16 @@ Zakup nadal wskazuje relację łowiska sprzedaży. Za „osobę” uznaje się j
   Decyzja autora z przeglądu (07.12.2026): wymóg pozwolenia opiekuna obowiązuje przez cały czas życia pozwolenia
   dziecka, nie tylko przy wpisie.
 - Kaskada respektuje regułę anulacji: pozwolenie dziecka, którego ważność już się zaczęła, zostaje.
+
+## Aktualizacja (2026-12-09) — płatność pozwolenia i uprawnienia tylko z wpłaconego (zadanie 087)
+
+- Płatność jest osobnym wymiarem pozwolenia (`permit_purchases.payment_status`, ten sam słownik `PaymentStatus` co
+  rezerwacje), domyślnie „nieopłacone”; pozwolenie dla dziecka ma własną płatność (R78, R79).
+- Definicja posiadacza zmienia się: status posiadacza i wszystko, co z niego wynika (cena posiadacza, wymóg stanowiska,
+  dobór i limity, wymóg usług, ulga w dniówkach), dają wyłącznie pozwolenia `Active` i „wpłacone” — opłacone albo
+  płatne na miejscu (R77, R80, R84). Reguła ma jeden dom: `PermitEntitlements`.
+- Wpłata potwierdza pozwolenie oczekujące (źródło `Payment`, R75). Stan „zwrócone” znika — anulacja pozwolenia
+  wpłaconego daje „anulowane” z płatnością „do zwrotu” i „Do kontaktu” (R76).
+- Limit sprzedaży, „jedno na osobę” i wymóg pozwolenia opiekuna przy pozwoleniu dla dziecka płatności nie patrzą (R86).
+- Rezerwacje już zapisane zachowują zamrożone pozwolenie (ADR-026); zmiana terminu, stanowiska lub obsady dobiera
+  pozwolenie od nowa (R81). Wariant decyzji A, bez nowego ADR-u (R87).

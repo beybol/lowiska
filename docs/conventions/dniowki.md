@@ -72,9 +72,11 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
 
 ## 4. Pozwolenie w dniu
 
-- **Co pozwolenia dają w dniu, ustala `PermitEntitlements::forDay()`** — kandydaci jak dla doby (aktywne, nie „dla
-  dziecka", obejmujące łowisko), ważne w tym dniu. Dniówka na stanowisku z wymogiem przyjmuje wyłącznie wymagane rodzaje
-  (odmowa `PermitHoldersOnly`, wyjątek operatora z powodem → rezerwacja bez pozwolenia i bez ulgi). Wejściówka — bez
+- **Co pozwolenia dają w dniu, ustala `PermitEntitlements::forDay()`** — kandydaci jak dla doby (aktywne i WPŁACONE —
+  opłacone albo płatne na miejscu, zadanie 087; nie „dla dziecka", obejmujące łowisko), ważne w tym dniu. Nieopłacone
+  pozwolenie nie daje ulgi. Dniówka na stanowisku z wymogiem przyjmuje wyłącznie wymagane rodzaje (odmowa
+  `PermitHoldersOnly`, a gdy wymagany rodzaj jest, tylko nieopłacony — `PermitUnpaid`; wyjątek operatora z powodem →
+  rezerwacja bez pozwolenia i bez ulgi). Wejściówka — bez
   wymogu (084-R7). Rodzaj kupowany w tym samym zamówieniu wchodzi, gdy żadne posiadane nie pasuje.
 - **Spośród pasujących — NAJKORZYSTNIEJSZE dla wędkarza, wybierane WYŁĄCZNIE przez `MostFavourablePermit`** (084-R6):
   największa ulga wg `DayHolderEffect::benefit()` (porządek niezależny od kwot), przy równych — wcześniejszy koniec

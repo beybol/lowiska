@@ -2,6 +2,7 @@
 
 namespace App\Services\Permits;
 
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\SaleUnavailabilityReason;
 use App\Models\LongTermPermit;
@@ -9,6 +10,7 @@ use App\Models\PermitPurchase;
 use App\Models\Position;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,8 +20,10 @@ use Illuminate\Support\Collection;
  * Wejściem jest OSOBA wędkarza w organizacji (`organization_angler_id`, ADR-034) — liczą się pozwolenia kupione
  * w każdym łowisku organizacji, których zamrożony zakres obejmuje łowisko stanowiska. Reguły:
  *
- * - **tylko pozwolenia `Active`** (R4) i nie „dla dziecka" — posiadaczem pozwolenia dziecka jest dziecko, nie opiekun,
- *   na którego zapisuje się rezerwacja;
+ * - **tylko pozwolenia `Active` i WPŁACONE** (R4; opłacone albo płatne na miejscu — zadanie 087, R77, R80) i nie „dla
+ *   dziecka" — posiadaczem pozwolenia dziecka jest dziecko, nie opiekun, na którego zapisuje się rezerwacja. Aktywne
+ *   nieopłacone niczego nie daje, ale wynik je wskazuje (`unpaid`, `unpaidPermitIds`), żeby odmowę „pozwolenie
+ *   nieopłacone" odróżnić od braku pozwolenia (R82);
  * - **sezon a pobyt (R1):** doba należy do sezonu, gdy dzień jej rozpoczęcia leży w `valid_from`–`valid_to`.
  *   Stanowisko z wymogiem przyjmuje wyłącznie pozwolenie wymaganego rodzaju ważne w CAŁYM pobycie; stanowisku bez
  *   wymogu wystarczy jedna doba w sezonie, a cena posiadacza obejmuje cały pobyt;
@@ -80,6 +84,14 @@ final class PermitEntitlements
         ]));
         $required = $position->requiredPermits()->pluck('long_term_permits.id')->map(fn ($id): int => (int) $id)->all();
         $limits = new PermitLimits(PermitLimits::nightsPerMonth($from, $nights), $excludingReservationId, CarbonImmutable::instance($now ?? now()), $excludingOrdersOfUserId);
+        // Aktywne, ale niewpłacone (087, R82): nie uprawniają — tylko odróżniają „nieopłacone" od braku pozwolenia.
+        $unpaid = self::candidates($personId, (int) $position->fishery_id, $from, $nights, settled: false);
+        $unpaidWhole = $unpaid->filter(fn (PermitPurchase $purchase): bool => $purchase->valid_from->toDateString() <= $from
+            && $purchase->valid_to->toDateString() >= $to);
+        $unpaidIds = array_values(array_unique(array_diff(
+            $unpaidWhole->map(fn (PermitPurchase $purchase): int => (int) $purchase->long_term_permit_id)->all(),
+            $held,
+        )));
 
         // Stanowisko bez wymogu: pozwolenie z wolnym limitem daje cenę posiadacza, bez niego — cena bez zniżki.
         if ($required === []) {
@@ -91,6 +103,8 @@ final class PermitEntitlements
                 heldPermitIds: $held,
                 remaining: $future === null ? $limits->remaining($chosen) : $limits->remainingOfNew($future),
                 future: $future,
+                unpaid: $chosen === null && $future === null && $candidates->isEmpty() ? $unpaid->first() : null,
+                unpaidPermitIds: $unpaidIds,
             );
         }
 
@@ -98,13 +112,18 @@ final class PermitEntitlements
 
         if ($matching->isEmpty()) {
             $partial = $candidates->contains(fn (PermitPurchase $purchase): bool => in_array((int) $purchase->long_term_permit_id, $required, true));
-            $refusal = $partial ? SaleUnavailabilityReason::PermitNotCoveringStay : SaleUnavailabilityReason::PermitHoldersOnly;
+            $unpaidRequired = $unpaidWhole->first(fn (PermitPurchase $purchase): bool => in_array((int) $purchase->long_term_permit_id, $required, true));
+            $refusal = match (true) {
+                $unpaidRequired !== null => SaleUnavailabilityReason::PermitUnpaid,
+                $partial => SaleUnavailabilityReason::PermitNotCoveringStay,
+                default => SaleUnavailabilityReason::PermitHoldersOnly,
+            };
 
             return self::fromPurchased(
                 array_values(array_filter($boughtWhole, fn (LongTermPermit $kind): bool => in_array((int) $kind->getKey(), $required, true))),
                 $limits,
                 $held,
-            ) ?? new PermitEntitlement(refusal: $refusal, heldPermitIds: $held);
+            ) ?? new PermitEntitlement(refusal: $refusal, heldPermitIds: $held, unpaid: $unpaidRequired, unpaidPermitIds: $unpaidIds);
         }
 
         // ⚠️ Posiadacz z wyczerpanym limitem dostaje odmowę także wtedy, gdy dokłada do zamówienia inny rodzaj —
@@ -112,16 +131,17 @@ final class PermitEntitlements
         $chosen = $limits->firstFree($matching);
 
         return $chosen === null
-            ? new PermitEntitlement(refusal: SaleUnavailabilityReason::PermitLimitReached, exhausted: $matching->first(), heldPermitIds: $held)
-            : new PermitEntitlement(permit: $chosen, heldPermitIds: $held, remaining: $limits->remaining($chosen));
+            ? new PermitEntitlement(refusal: SaleUnavailabilityReason::PermitLimitReached, exhausted: $matching->first(), heldPermitIds: $held, unpaidPermitIds: $unpaidIds)
+            : new PermitEntitlement(permit: $chosen, heldPermitIds: $held, remaining: $limits->remaining($chosen), unpaidPermitIds: $unpaidIds);
     }
 
     /**
      * Co pozwolenia dają w JEDNYM DNIU — dniówka albo wejściówka (zadanie 084, 084-R6, R7).
      *
-     * - kandydaci: te same co dla doby (`candidates()` — aktywne, nie „dla dziecka", obejmujące łowisko), ważne w tym dniu
-     *   (dzień rozpoczęcia doby = data dnia, ta sama reguła sezonu);
-     * - dniówka na stanowisku z wymogiem (058, ustalenie 24): wyłącznie wymagane rodzaje; brak — odmowa `PermitHoldersOnly`;
+     * - kandydaci: te same co dla doby (`candidates()` — aktywne i wpłacone, nie „dla dziecka", obejmujące łowisko), ważne
+     *   w tym dniu (dzień rozpoczęcia doby = data dnia, ta sama reguła sezonu);
+     * - dniówka na stanowisku z wymogiem (058, ustalenie 24): wyłącznie wymagane rodzaje; brak — odmowa `PermitHoldersOnly`,
+     *   a gdy wymagany rodzaj jest, tylko nieopłacony — `PermitUnpaid` (087, R82);
      * - wejściówka (`$position === null`) — bez wymogu stanowiska (R7);
      * - spośród pasujących — NAJKORZYSTNIEJSZE dla wędkarza (`MostFavourablePermit`, R6), nie „pierwsze z wolnym limitem":
      *   dni nie zużywają limitów rodzaju (R9), więc wybór niczego wędkarzowi nie zabiera;
@@ -138,18 +158,27 @@ final class PermitEntitlements
         $bought = self::purchased($purchasing, $day, $day);
         $required = $position === null ? [] : $position->requiredPermits()->pluck('long_term_permits.id')->map(fn ($id): int => (int) $id)->all();
 
+        $unpaid = self::candidates($personId, $fisheryId, $day, 1, settled: false);
+
         if ($required !== []) {
             $candidates = $candidates->filter(fn (PermitPurchase $purchase): bool => in_array((int) $purchase->long_term_permit_id, $required, true));
             $bought = array_filter($bought, fn (LongTermPermit $kind): bool => in_array((int) $kind->getKey(), $required, true));
+            $unpaid = $unpaid->filter(fn (PermitPurchase $purchase): bool => in_array((int) $purchase->long_term_permit_id, $required, true));
         }
 
         $permit = MostFavourablePermit::forDay($candidates);
         $future = $permit === null ? MostFavourablePermit::kindForDay($bought) : null;
+        $missing = $permit === null && $future === null;
 
         return new DayPermitEntitlement(
             permit: $permit,
             future: $future,
-            refusal: $required !== [] && $permit === null && $future === null ? SaleUnavailabilityReason::PermitHoldersOnly : null,
+            refusal: match (true) {
+                $required === [] || ! $missing => null,
+                $unpaid->isNotEmpty() => SaleUnavailabilityReason::PermitUnpaid,
+                default => SaleUnavailabilityReason::PermitHoldersOnly,
+            },
+            unpaid: $missing && $candidates->isEmpty() ? $unpaid->first() : null,
         );
     }
 
@@ -200,10 +229,11 @@ final class PermitEntitlements
 
     /**
      * Aktywne pozwolenia osoby obejmujące łowisko, z sezonem nachodzącym na pobyt — od najwcześniejszego końca.
+     * `$settled` — wpłacone (uprawniają, 087 R77) albo, przy `false`, aktywne niewpłacone (powód „nieopłacone", R82).
      *
      * @return Collection<int, PermitPurchase>
      */
-    private static function candidates(?int $personId, int $fisheryId, CarbonInterface|string $first, int $nights): Collection
+    private static function candidates(?int $personId, int $fisheryId, CarbonInterface|string $first, int $nights, bool $settled = true): Collection
     {
         if ($personId === null || $nights < 1) {
             return collect();
@@ -214,6 +244,11 @@ final class PermitEntitlements
         return PermitPurchase::query()
             ->with('permit')
             ->where('status', PermitPurchaseStatus::Active->value)
+            ->when(
+                $settled,
+                fn (Builder $query) => $query->settled(),
+                fn (Builder $query) => $query->whereNotIn('payment_status', PaymentStatus::settledValues()),
+            )
             ->where('is_for_child', false)
             ->overlapping($from, $to)
             ->ofPerson($personId)

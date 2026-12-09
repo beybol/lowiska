@@ -51,10 +51,13 @@ final class PositionServices
     /**
      * @param  array<int, int>  $heldPermitIds  rodzaje pozwoleń posiadanych przez pytającego (zadanie 059, R1). Pusto =
      *                                          brak; zapis i formularz rezerwacji podają je z `PermitEntitlements` (064).
+     * @param  array<int, int>  $unpaidPermitIds  rodzaje pozwoleń pytającego aktywnych, ale nieopłaconych (zadanie 087,
+     *                                            R82) — wymogu nie spełniają, rozróżniają tylko powód „nieopłacone"
      */
     public function __construct(
         private readonly Fishery $fishery,
         private readonly array $heldPermitIds = [],
+        private readonly array $unpaidPermitIds = [],
     ) {}
 
     /**
@@ -200,12 +203,13 @@ final class PositionServices
             return [];
         }
 
-        $held = array_intersect(
-            $required->map(fn ($permit): int => (int) $permit->getKey())->all(),
-            $this->heldPermitIds,
-        );
+        $requiredIds = $required->map(fn ($permit): int => (int) $permit->getKey())->all();
 
-        return $held === [] ? [PositionServiceProblem::permitRequired($required->pluck('name')->all())] : [];
+        return match (true) {
+            array_intersect($requiredIds, $this->heldPermitIds) !== [] => [],
+            array_intersect($requiredIds, $this->unpaidPermitIds) !== [] => [PositionServiceProblem::permitUnpaid($required->pluck('name')->all())],
+            default => [PositionServiceProblem::permitRequired($required->pluck('name')->all())],
+        };
     }
 
     /**

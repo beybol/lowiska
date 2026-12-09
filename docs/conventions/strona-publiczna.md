@@ -468,8 +468,11 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   `verified`; id propozycji szuka wyłącznie `AnglerLinkProposals::find()` — spoza zakresu konta **404**. GET pokazuje
   formularz / potwierdzenie, zapis tylko POST. Po zapisie powrót do „Moich rezerwacji” z komunikatem.
 - **„Moje pozwolenia" (zadanie 068)** — własne pozwolenia i kupione dla dzieci (posiadaczem w bazie jest opiekun,
-  ADR-033), w grupach: aktywne (karty z limitem), czekające na potwierdzenie, dla dzieci, historia (anulowane, zwrócone,
-  po sezonie — „Wygasło") — `AnglerPermitView`. Nazwa, sezon, cena i zakres łowisk — z danych zamrożonych w zakupie.
+  ADR-033), w grupach: aktywne (karty z limitem), czekające na potwierdzenie, dla dzieci, historia (anulowane, po
+  sezonie — „Wygasło") — `AnglerPermitView`. Nazwa, sezon, cena i zakres łowisk — z danych zamrożonych w zakupie.
+  **Płatność (087)** — etykieta przy statusie (lista i szczegóły); pozwolenie żywe, ale nie „wpłacone”, pokazuje
+  „Nie daje uprawnień do czasu opłacenia w łowisku” (`AnglerPermitView::unpaidNotice()`) i **nie pokazuje pasków limitów**
+  (`limits()` zwraca `null`, karta nie mówi wtedy „bez limitu rezerwacji”).
   ⚠️ **Pozostały limit liczy wyłącznie `PermitLimits::standing()`** — to samo liczenie co zapis rezerwacji (miesiąc
   w strefie łowiska sprzedaży); rodzaj bez limitów — bez pasków, „bez limitu rezerwacji"; pozwolenie dla dziecka limitów
   nie pokazuje (nie uprawnia do rezerwacji). Rezerwacje w ramach pozwolenia — tylko z „Moich rezerwacji".

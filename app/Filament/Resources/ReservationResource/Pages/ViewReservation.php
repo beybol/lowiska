@@ -80,7 +80,8 @@ class ViewReservation extends ViewRecord
                             ->formatStateUsing(fn ($state, Reservation $record): string => ReservationResource::statusLabel($record))
                             ->color(fn ($state): string => ReservationResource::statusColor($state)),
                         TextEntry::make('payment_status')->label(__('Payment'))->badge()
-                            ->formatStateUsing(fn ($state): string => $state->label()),
+                            ->formatStateUsing(fn ($state): string => $state->label())
+                            ->color(fn ($state): string => $state->color()),
                         TextEntry::make('position_name')->label(__('Position'))
                             ->state(fn (Reservation $record): ?string => $record->terms?->position_snapshot['name'] ?? $record->position?->name),
                         TextEntry::make('stay')->label(__('Stay'))

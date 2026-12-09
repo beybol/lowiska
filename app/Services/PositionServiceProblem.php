@@ -16,7 +16,7 @@ final readonly class PositionServiceProblem
 {
     /**
      * @param  ?PositionAttribute  $attribute  cecha — przy powodach cech; `null` przy wymogu pozwolenia
-     * @param  array<int, string>  $permitNames  nazwy wymaganych pozwoleń — wyłącznie przy `PermitRequired`
+     * @param  array<int, string>  $permitNames  nazwy wymaganych pozwoleń — wyłącznie przy `PermitRequired` i `PermitUnpaid`
      */
     private function __construct(
         public ?PositionAttribute $attribute,
@@ -33,6 +33,16 @@ final readonly class PositionServiceProblem
     public static function permitRequired(array $permitNames): self
     {
         return new self(null, ServiceUnavailabilityReason::PermitRequired, null, array_values($permitNames));
+    }
+
+    /**
+     * Usługa wymaga pozwolenia, które pytający ma, ale nieopłacone (zadanie 087, R82).
+     *
+     * @param  array<int, string>  $permitNames
+     */
+    public static function permitUnpaid(array $permitNames): self
+    {
+        return new self(null, ServiceUnavailabilityReason::PermitUnpaid, null, array_values($permitNames));
     }
 
     public static function notSpecified(PositionAttribute $attribute): self
@@ -62,6 +72,9 @@ final readonly class PositionServiceProblem
             ]),
             ServiceUnavailabilityReason::AttributeSuspended => $this->suspensionDescription(),
             ServiceUnavailabilityReason::PermitRequired => __('requires a permit: :permits', [
+                'permits' => implode(', ', $this->permitNames),
+            ]),
+            ServiceUnavailabilityReason::PermitUnpaid => __('requires a paid permit: :permits — pay for it at the fishery', [
                 'permits' => implode(', ', $this->permitNames),
             ]),
         };

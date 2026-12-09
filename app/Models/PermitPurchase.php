@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\UtcDateTime;
 use App\Enums\CancellationReason;
 use App\Enums\ConfirmationSource;
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\PermitSaleProblem;
 use App\Enums\ReservationSource;
@@ -63,6 +64,8 @@ class PermitPurchase extends Model
         'number_year',
         'number_sequence',
         'status',
+        // Płatność pozwolenia (zadanie 087) — osobny wymiar, ten sam słownik co rezerwacje; zapis wyłącznie przez `PermitSale`.
+        'payment_status',
         'source',
         'created_by',
         'confirmed_at',
@@ -81,6 +84,7 @@ class PermitPurchase extends Model
 
     protected $casts = [
         'status' => PermitPurchaseStatus::class,
+        'payment_status' => PaymentStatus::class,
         'source' => ReservationSource::class,
         'confirmation_source' => ConfirmationSource::class,
         'cancel_reason' => CancellationReason::class,
@@ -217,6 +221,16 @@ class PermitPurchase extends Model
         ]);
     }
 
+    /**
+     * Pozwolenia „wpłacone” — opłacone albo płatne na miejscu (zadanie 087, R80). Uprawnienia daje wyłącznie pozwolenie
+     * aktywne i wpłacone (`PermitEntitlements`); limit sprzedaży i „jedno na osobę” płatności NIE patrzą.
+     */
+    #[Scope]
+    protected function settled(Builder $query): void
+    {
+        $query->whereIn($this->qualifyColumn('payment_status'), PaymentStatus::settledValues());
+    }
+
     /** Pozwolenia zajmujące miejsce w limicie: oczekujące i aktywne. */
     #[Scope]
     protected function live(Builder $query): void
@@ -265,6 +279,35 @@ class PermitPurchase extends Model
     public function isOnlinePurchase(): bool
     {
         return $this->source === ReservationSource::Online;
+    }
+
+    /** Wpłacone — opłacone albo płatne na miejscu (087, R80, R84). */
+    public function isSettled(): bool
+    {
+        return $this->payment_status->isSettled();
+    }
+
+    /**
+     * Pozwolenie aktywne, ale niewpłacone — istnieje, a uprawnień nie daje do czasu opłacenia w łowisku (087, R77).
+     */
+    public function awaitsPayment(): bool
+    {
+        return $this->status === PermitPurchaseStatus::Active && ! $this->isSettled();
+    }
+
+    /**
+     * Dlaczego łowisko nie może ręcznie ustawić płatności `$status` — `null`, gdy może. Jedna reguła dla
+     * `PermitSale::setPaymentStatus()` i widoczności akcji (wzór `Reservation::manualPaymentProblem()`): pozwolenie
+     * z zakupu online opłaciło zamówienie, pozwolenie nieżywe ma płatność rozliczoną anulacją, a „do zwrotu” ustawia
+     * wyłącznie anulacja.
+     */
+    public function manualPaymentProblem(PaymentStatus $status): ?PermitSaleProblem
+    {
+        return match (true) {
+            $this->isOnlinePurchase() => PermitSaleProblem::PaidOnline,
+            ! $this->isLive(), $status === PaymentStatus::Refund => PermitSaleProblem::NotLive,
+            default => null,
+        };
     }
 
     public function needsContact(): bool

@@ -53,7 +53,11 @@
 
         @if (! $card->canBuy())
             <p class="mt-5 rounded-md bg-warn-bg px-4 py-3 text-[14.5px] text-warn" role="status" data-permit-unavailable>
-                {{ $card->state === \App\Services\Permits\PermitOfferCard::OWNED ? __('You have this permit') : __('Sold out') }}
+                {{ match ($card->state) {
+                    \App\Services\Permits\PermitOfferCard::OWNED => __('You have this permit'),
+                    \App\Services\Permits\PermitOfferCard::OWNED_UNPAID => __('You have this permit — unpaid').' '.__('Pay for it at the fishery to use its benefits.'),
+                    default => __('Sold out'),
+                } }}
             </p>
             <a href="{{ $offerUrl }}" class="mt-5 inline-block rounded-md border border-line bg-white px-5 py-2.5 font-semibold text-ink">{{ __('Back to the permits') }}</a>
         @else

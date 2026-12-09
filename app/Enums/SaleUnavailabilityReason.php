@@ -129,6 +129,13 @@ enum SaleUnavailabilityReason: string
     case PermitLimitReached = 'permit_limit_reached';
 
     /**
+     * Wędkarz ma wymagany rodzaj pozwolenia ważny w pobycie (albo w dniu), ale pozwolenie nie jest opłacone — jedynym
+     * brakiem jest płatność (zadanie 087, R82). Osobny powód, nie `PermitHoldersOnly`: wędkarz i operator wiedzą, że
+     * pozwolenie jest, a brakuje wpłaty. Nieopłacone pozwolenie nie daje uprawnień (R77).
+     */
+    case PermitUnpaid = 'permit_unpaid';
+
+    /**
      * Łowisko nie sprzedaje tego produktu dnia — przełącznik „Sprzedawaj dniówki" / „Sprzedawaj wejściówki" wyłączony
      * (zadanie 084). Odmowy dnia zgłasza warstwa oferty dnia (`DaySellability`), nie warstwa doby.
      */
@@ -175,6 +182,7 @@ enum SaleUnavailabilityReason: string
             self::PermitHoldersOnly => __('This position is for long-term permit holders only'),
             self::PermitNotCoveringStay => __('The permit of the angler does not cover the whole stay'),
             self::PermitLimitReached => __('The permit of the angler has reached its reservation limit'),
+            self::PermitUnpaid => __('The permit is not paid — pay for it at the fishery to use its benefits'),
             self::DaySaleDisabled => __('This fishery does not sell this kind of day reservation'),
             self::DaySaleHoursNotConfigured => __('The fishery has no day hours defined'),
             self::DayTicketNotOnPosition => __('Day tickets are not sold at this position'),

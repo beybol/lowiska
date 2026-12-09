@@ -71,6 +71,8 @@ final class StayOffer
      *                                  niesprawdzany (zapis rezerwacji rozstrzyga go sam, zadanie 064)
      * @param  array<int, int>  $heldPermitIds  rodzaje pozwoleń pytającego ważnych w całym pobycie — dla wymogu
      *                                          pozwolenia usług (059); ustala je `PermitEntitlements` (zadanie 064)
+     * @param  array<int, int>  $unpaidPermitIds  rodzaje aktywnych, nieopłaconych pozwoleń pytającego — tylko powód
+     *                                            odmowy usługi „nieopłacone" (zadanie 087, R82)
      */
     public function __construct(
         private readonly Position $position,
@@ -80,6 +82,7 @@ final class StayOffer
         // Kto pyta — w sensie pozwolenia (zadanie 060). `Unverified` = dzisiejsze kanały bez posiadacza.
         private readonly PermitHolding $holding = PermitHolding::Unverified,
         private readonly array $heldPermitIds = [],
+        private readonly array $unpaidPermitIds = [],
     ) {}
 
     /**
@@ -229,7 +232,7 @@ final class StayOffer
 
     private function servicePricing(): StayServicePricing
     {
-        return $this->servicePricing ??= new StayServicePricing($this->position, $this->heldPermitIds, $this->includeOccupancy);
+        return $this->servicePricing ??= new StayServicePricing($this->position, $this->heldPermitIds, $this->includeOccupancy, $this->unpaidPermitIds);
     }
 
     private function sellability(): StaySellability

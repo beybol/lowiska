@@ -197,7 +197,8 @@ class ManageToContact extends Page implements HasTable
                     'subject' => $purchase->permit_name.' · '.__('No. :number', ['number' => $purchase->number]),
                     // Rezygnacja z pozwolenia z rezerwacjami na nim — rezerwacje zostają, operator decyduje (064, R3).
                     'detail' => collect([$purchase->is_for_child ? $purchase->child_name : null, $purchase->seasonLabel(), $purchase->reservationsNotice()])->filter()->implode(' · '),
-                    'status' => $purchase->status->label(),
+                    // Płatność (087) — „Do zwrotu" po anulacji wpłaconego pozwolenia: zwrot rozlicza łowisko poza systemem.
+                    'status' => $purchase->status->label().' · '.__('Payment').': '.$purchase->payment_status->label(),
                     'url' => FisheryNavigation::fisherySectionUrl(PermitPurchaseResource::class, ManagePermitPurchases::class, $fishery->getKey()),
                 ]));
             }

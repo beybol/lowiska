@@ -2,6 +2,7 @@
 
 namespace App\Services\Permits;
 
+use App\Enums\PaymentStatus;
 use App\Enums\PermitPurchaseStatus;
 use App\Enums\PermitSaleProblem;
 use App\Models\Fishery;
@@ -21,7 +22,7 @@ final class AnglerPermitView
 {
     /**
      * Grupy listy (makieta 068, ekran 1): aktywne (sezon trwa albo przed nami), czekające na potwierdzenie, pozwolenia
-     * dla dzieci (żywe, sezon się nie skończył) i historia (anulowane, zwrócone, po sezonie).
+     * dla dzieci (żywe, sezon się nie skończył) i historia (anulowane, po sezonie).
      *
      * @param  Collection<int, PermitPurchase>  $permits
      * @return array{active: Collection<int, PermitPurchase>, pending: Collection<int, PermitPurchase>, children: Collection<int, PermitPurchase>, history: Collection<int, PermitPurchase>}
@@ -66,30 +67,50 @@ final class AnglerPermitView
             PermitPurchaseStatus::Pending => __('Awaiting your confirmation'),
             PermitPurchaseStatus::Active => self::seasonOver($permit, $now) ? __('Season over') : __('Valid'),
             PermitPurchaseStatus::Cancelled => __('Permit cancelled'),
-            PermitPurchaseStatus::Refunded => $permit->status->label(),
         };
     }
 
-    public static function statusTone(PermitPurchase $permit, ?CarbonImmutable $now = null): string
+    /** Ton etykiety płatności (087): wpłacone — ok, nieopłacone — ostrzeżenie, „do zwrotu" — wyciszone. */
+    public static function paymentTone(PermitPurchase $permit): string
     {
         return match (true) {
-            $permit->status === PermitPurchaseStatus::Pending => 'warn',
-            $permit->status === PermitPurchaseStatus::Active => self::seasonOver($permit, $now) ? 'muted' : 'ok',
-            $permit->status === PermitPurchaseStatus::Cancelled => 'err',
+            $permit->isSettled() => 'ok',
+            $permit->payment_status === PaymentStatus::Unpaid => 'warn',
             default => 'muted',
         };
     }
 
     /**
-     * Stan limitów dziś (R18) — tylko dla aktywnego pozwolenia wędkarza w trwającym albo przyszłym sezonie (pozwolenie
-     * dla dziecka nie uprawnia do rezerwacji, `pozwolenia-wedkarzy.md` §6). `null` = limity nie dotyczą albo rodzaj
-     * ich nie ma — karta mówi wtedy „bez limitu rezerwacji".
+     * Pozwolenie żywe, ale niewpłacone — nie daje uprawnień do czasu opłacenia w łowisku (087, R77). `null` — wpłacone
+     * albo nieżywe (anulowane nie obiecuje niczego).
+     */
+    public static function unpaidNotice(PermitPurchase $permit): ?string
+    {
+        return $permit->isLive() && ! $permit->isSettled()
+            ? __('It gives no rights until it is paid at the fishery.')
+            : null;
+    }
+
+    public static function statusTone(PermitPurchase $permit, ?CarbonImmutable $now = null): string
+    {
+        return match ($permit->status) {
+            PermitPurchaseStatus::Pending => 'warn',
+            PermitPurchaseStatus::Active => self::seasonOver($permit, $now) ? 'muted' : 'ok',
+            PermitPurchaseStatus::Cancelled => 'err',
+        };
+    }
+
+    /**
+     * Stan limitów dziś (R18) — tylko dla aktywnego i WPŁACONEGO pozwolenia wędkarza w trwającym albo przyszłym sezonie
+     * (pozwolenie dla dziecka nie uprawnia do rezerwacji, `pozwolenia-wedkarzy.md` §6; nieopłacone — też nie, 087).
+     * `null` = limity nie dotyczą albo rodzaj ich nie ma — karta mówi wtedy „bez limitu rezerwacji", chyba że pozwolenie
+     * czeka na opłatę (`unpaidNotice()`), wtedy karta pokazuje tylko tę informację.
      *
      * @return array{active: array{used: int, max: int, left: int}|null, nights: array{month: string, used: int, max: int, left: int}|null}|null
      */
     public static function limits(PermitPurchase $permit, ?CarbonImmutable $now = null): ?array
     {
-        if ($permit->is_for_child || $permit->status !== PermitPurchaseStatus::Active || self::seasonOver($permit, $now)) {
+        if ($permit->is_for_child || $permit->status !== PermitPurchaseStatus::Active || ! $permit->isSettled() || self::seasonOver($permit, $now)) {
             return null;
         }
 

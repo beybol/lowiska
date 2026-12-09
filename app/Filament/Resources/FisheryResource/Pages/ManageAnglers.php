@@ -393,7 +393,9 @@ class ManageAnglers extends ManageRelatedRecords
                             TextEntry::make('status')->label(__('Status'))
                                 ->badge()
                                 ->formatStateUsing(fn ($state): string => $state->label())
-                                ->color(fn ($state): string => $state->color()),
+                                ->color(fn ($state): string => $state->color())
+                                // Płatność pozwolenia (087) — nieopłacone nie daje uprawnień.
+                                ->helperText(fn (PermitPurchase $record): string => __('Payment').': '.$record->payment_status->label()),
                             // Kopia zamrożona przy pozwoleniu (zadanie 072) — widzi ją każde łowisko zakresu (R33).
                             TextEntry::make('holder_card_number')->label(__('Fishing card number'))
                                 ->placeholder('—')

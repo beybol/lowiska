@@ -25,6 +25,7 @@ final class StayServicePricing
 
     /**
      * @param  array<int, int>  $heldPermitIds  rodzaje pozwoleń pytającego (zadanie 064) — wymóg pozwolenia usług (059)
+     * @param  array<int, int>  $unpaidPermitIds
      * @param  bool  $includeOccupancy  `false` wyłącznie dla publicznego widoku bez zajętości (zadanie 046) —
      *                                  ten sam tryb, w którym `StayOffer` pyta o stanowisko
      */
@@ -32,6 +33,8 @@ final class StayServicePricing
         private readonly Position $position,
         private readonly array $heldPermitIds = [],
         private readonly bool $includeOccupancy = true,
+        // Rodzaje aktywnych, nieopłaconych pozwoleń pytającego — wyłącznie powód odmowy usługi (087, R82).
+        private readonly array $unpaidPermitIds = [],
     ) {
         if ($position->fishery === null) {
             throw new InvalidArgumentException(
@@ -127,7 +130,7 @@ final class StayServicePricing
 
     private function services(): PositionServices
     {
-        return $this->services ??= new PositionServices($this->position->fishery, $this->heldPermitIds);
+        return $this->services ??= new PositionServices($this->position->fishery, $this->heldPermitIds, $this->unpaidPermitIds);
     }
 
     /**

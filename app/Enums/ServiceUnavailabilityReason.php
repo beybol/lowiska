@@ -24,4 +24,10 @@ enum ServiceUnavailabilityReason: string
      * `PermitEntitlements`, zadanie 064). Bez znanego wędkarza — dla każdego; operator dobiera ją wyjątkiem z powodem (ADR-026).
      */
     case PermitRequired = 'permit_required';
+
+    /**
+     * Pytający ma wymagane pozwolenie ważne w całym pobycie, ale nieopłacone — jedynym brakiem jest płatność (zadanie
+     * 087, R82). Nieopłacone pozwolenie nie spełnia wymogu (R77).
+     */
+    case PermitUnpaid = 'permit_unpaid';
 }

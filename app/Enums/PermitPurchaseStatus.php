@@ -7,15 +7,15 @@ namespace App\Enums;
  *
  * - `Pending` — czeka na potwierdzenie wędkarza; NIE wygasa (decyzja autora 06.12.2026) i zajmuje miejsce w limicie;
  * - `Active` — ważne w swoim sezonie;
- * - `Cancelled` — anulowane bez wpłaty (albo rezygnacja wędkarza — zwrot rozlicza operator poza systemem);
- * - `Refunded` — była wpłata, oddana poza systemem.
+ * - `Cancelled` — anulowane; czy była wpłata do oddania, mówi płatność pozwolenia („do zwrotu”, zadanie 087, R76).
+ *
+ * ⚠️ Stanu „zwrócone” nie ma (087, R76 wariant b): zwrot to wymiar PŁATNOŚCI, nie stanu pozwolenia.
  */
 enum PermitPurchaseStatus: string
 {
     case Pending = 'pending';
     case Active = 'active';
     case Cancelled = 'cancelled';
-    case Refunded = 'refunded';
 
     public function label(): string
     {
@@ -23,7 +23,6 @@ enum PermitPurchaseStatus: string
             self::Pending => __('Awaiting confirmation'),
             self::Active => __('Active'),
             self::Cancelled => __('Cancelled'),
-            self::Refunded => __('Refunded'),
         };
     }
 
@@ -33,7 +32,6 @@ enum PermitPurchaseStatus: string
             self::Pending => 'warning',
             self::Active => 'success',
             self::Cancelled => 'danger',
-            self::Refunded => 'gray',
         };
     }
 

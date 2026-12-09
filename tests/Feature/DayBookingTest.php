@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\BookingProblem;
 use App\Enums\CancellationReason;
 use App\Enums\DayHolderEffect;
+use App\Enums\PaymentStatus;
 use App\Enums\ReservationKind;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
@@ -68,7 +69,7 @@ function dayBookingKind(Fishery $fishery, DayHolderEffect $effect, array $attrib
     ], $attributes))->fresh();
 }
 
-/** Pozwolenie Jana Kowalskiego (jan@example.com) — wpis operatora, od razu aktywne. */
+/** Pozwolenie Jana Kowalskiego (jan@example.com) — wpis operatora, od razu aktywne i opłacone (uprawnia, 087). */
 function dayBookingPermit(Fishery $fishery, LongTermPermit $kind): PermitPurchase
 {
     $outcome = (new PermitSale)->sell(new PermitSaleRequest(
@@ -76,6 +77,7 @@ function dayBookingPermit(Fishery $fishery, LongTermPermit $kind): PermitPurchas
         permit: $kind,
         angler: new AnglerDetails('Jan Kowalski', 'jan@example.com', '+48500100200'),
         source: ReservationSource::Operator,
+        paymentStatus: PaymentStatus::Paid,
     ));
     expect($outcome->succeeded)->toBeTrue($outcome->message() ?? '');
 

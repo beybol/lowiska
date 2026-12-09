@@ -522,14 +522,14 @@ final class ReservationBooking
         // zamrożoną — wtedy pozwolenie idzie razem z ceną, bez ponownego doboru (`BookingChange::keepsPrice()`).
         $exceptions = new BookingExceptions($existing?->terms->exceptions ?? []);
         $entitlement = $this->entitlement($request, $stay, $existing, $purchasedPermits);
-        $quote = (new StayOffer($position, heldPermitIds: $entitlement->heldPermitIds))->services($first, $request->nights, $request->services, $existing?->getKey());
+        $quote = (new StayOffer($position, heldPermitIds: $entitlement->heldPermitIds, unpaidPermitIds: $entitlement->unpaidPermitIds))->services($first, $request->nights, $request->services, $existing?->getKey());
         $keepsPrice = $change?->keepsPrice($request, $stay, $quote) ?? false;
         $permit = $change !== null && $keepsPrice
             ? BookingPermitResult::kept($entitlement, $change->reservation, $exceptions->keptPermit())
             : $this->unlessRefused((new BookingPermit($exceptions))->check($entitlement, $request));
 
         // 5–6. Oferta: sprzedawalność, potem cena — z wyjątkami operatora; cena uzgodniona.
-        $offer = new StayOffer($position, holding: $permit->holding(), heldPermitIds: $permit->heldPermitIds());
+        $offer = new StayOffer($position, holding: $permit->holding(), heldPermitIds: $permit->heldPermitIds(), unpaidPermitIds: $permit->unpaidPermitIds());
         $pricing = $this->unlessRefused((new BookingPricing($position, $exceptions, $existing?->terms?->agreed_total_cents, $permit->holding()->isHolder()))
             ->resolve($request, $first, $offer->offer($first, $request->nights, $request->anglers, $request->companions)));
 
