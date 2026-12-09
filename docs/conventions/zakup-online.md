@@ -24,13 +24,18 @@ ADR-026 (zamrożenie warunków).
 
 - **Zamówienie (`Order`) = jedno łowisko sprzedaży, jedno konto, pozycje (`OrderItem`) opłacane i realizowane razem**:
   najwyżej jedna rezerwacja i dowolnie wiele pozwoleń. Kwoty w groszach, waluta jak w `reservation_terms`.
+  Rezerwacja to pobyt ALBO dzień — dniówka lub wejściówka (zadanie 086); `OrderRequest` odrzuca żądanie z obojgiem.
 - **Zamówienie wskazuje KONTO (`user_id`), nie relację wędkarza z łowiskiem.** Relacja (`FisheryAngler`), rezerwacja
   i pozwolenie powstają dopiero przy realizacji — do opłacenia łowisko nie wie, kto kupuje. Pozycja po realizacji
   niesie `reservation_id` albo `permit_purchase_id`; tędy panele pokazują numer i stan zamówienia
   (`Reservation::orderItem()`, `PermitPurchase::orderItem()`, `OrderResource::referenceOf()`), z eager-loadem.
 - **Pozycja niesie zamrożoną migawkę** (`OrderItem::$snapshot`, wersja `OrderItem::SNAPSHOT_VERSION`): dla rezerwacji —
   warunki w kształcie `reservation_terms` (`terms`), sloty (`slots`) i skład; dla pozwolenia — to, co zwraca
-  `PermitSale::reserve()` (nazwa, okres, cena, zakres łowisk, dziecko). **Realizacja pisze z migawki — bez ponownej
+  `PermitSale::reserve()` (nazwa, okres, cena, zakres łowisk, dziecko). Pozycja DNIA (wersja 2, zadanie 086) to ta sama
+  pozycja rezerwacji z kluczem `snapshot.day` (`kind`, `date`): `first_night_on` = dzień, `nights` = 1, przedział
+  pozycji = godziny dnia, `terms` z `ReservationTermsSnapshot::buildDay()`, `slots` — jeden slot dniówki albo pusta lista
+  wejściówki. Typ czyta się przez `OrderItem::dayKind()`; pozycja bez klucza `day` jest pobytem (wersja 1 też).
+  **Realizacja pisze z migawki — bez ponownej
   wyceny i bez ponownego sprawdzania reguł sprzedaży** (ADR-026, aktualizacja).
 - **Stany** (`OrderStatus`): `awaiting_payment` → `paid` | `expired` | `abandoned` | `failed`. Stany końcowe się nie
   zmieniają; wyjątek: spóźniona płatność zamówienia `expired`/`abandoned` (§4).
@@ -53,6 +58,11 @@ ADR-026 (zamrożenie warunków).
 - **Zamówienie powstaje razem z blokadą zasobów, w jednej transakcji** — `OrderPlacement::place(OrderRequest)`:
   stanowisko na doby pobytu, egzemplarze usług z limitem i miejsce w limicie sprzedaży pozwoleń, na
   `config('orders.hold_minutes')` minut.
+- **Dzień w zamówieniu — `Orders\OrderDayItem::hold()`** (zadanie 086) przez `ReservationBooking::holdDay()` (te same
+  reguły sprzedaży dnia co wpis operatora, kanał `Online`, bez wyjątków i bez usług): dniówka blokuje stanowisko JEDNYM
+  slotem dnia (`SlotType::DayTicket`, `StayHold::placeDay()`), wejściówka nie blokuje niczego (bez limitu, wyłączenie
+  etapu). `OrderPlacement` blokuje stanowisko dniówki tak samo jak stanowisko pobytu (`OrderRequest::position()`).
+  ⚠️ Dni nie liczą się do limitów rezerwacji pozwolenia — `PermitLimits` pomija pozycje z `snapshot.day` (084-R9).
 - **Limit nowych zamówień — `OrderPlacementLimit`** (R264): najwyżej `orders.limits.per_account_per_hour` (10) nowych
   zamówień na konto i `orders.limits.per_ip_per_hour` (30) na adres IP klienta (`OrderRequest::$ipAddress`, podaje go
   kontroler portalu) w oknie godzinowym. Liczy się wyłącznie zamówienie, które powstało; ponad limitem odmowa
@@ -118,6 +128,9 @@ ADR-026 (zamrożenie warunków).
     wierszy blokady już nie ma (`extend()` zwraca 0), to ta sama odmowa `HoldExpired`;
     zapisuje też wersje dokumentów zaakceptowane na podsumowaniu (`orders.documents`, §7);
   - `expire()` — `expired` i usunięcie wierszy blokady; idempotentne.
+- **Dzień po terminie blokady** (zadanie 086): `StayHold::retake()` dla dniówki odtwarza slot dnia z migawki pod blokadą
+  stanowiska i sprawdza zajętość okna dnia (`PositionAvailability::occupancyReason()`); wejściówka nie ma czego
+  odtwarzać.
 - **Wygasza `reservations:expire`** (ta sama komenda i ten sam harmonogram co niepotwierdzone rezerwacje, bez nowego
   Joba) — to sprzątanie i zmiana stanu dla dziennika; zajętość zwolnił już czas.
 - **Operator nie rezerwuje terminu trzymanego przez zakup online i nie ma na to wyjątku** (R53): odmowa
@@ -152,6 +165,10 @@ ADR-026 (zamrożenie warunków).
   posiadacza z migawki albo zakup zrealizowany z pozycji pozwolenia TEGO zamówienia o rodzaju `future_permit_id` —
   dlatego pozwolenia realizują się przed rezerwacją). Brak takiego zakupu to `OrderItemRefused`. Metoda nie przyjmuje
   żadnych parametrów wyjątków ani ceny. Bez maila z prośbą o potwierdzenie.
+- **Dzień realizuje ten sam `ReservationItemFulfiller` i ta sama `ReservationBooking::fulfil()`** (zadanie 086): typ
+  rezerwacji i godziny z migawki; wejściówka nie ma stanowiska (pozycja dniówki bez stanowiska i wejściówka ze
+  stanowiskiem to `OrderItemRefused`). Licznik wejściówek (`DayPassCounter`) czyta wyłącznie rezerwacje, więc wejściówka
+  w zamówieniu liczy się dopiero po zapłacie (R7).
 - **Relację wędkarza z łowiskiem daje wyłącznie `Fulfilment\PurchaseRelation::for(Order)`** — wspólna dla realizatorów
   obu rodzajów pozycji; ustawia też `orders.fishery_angler_id`. Kolejność: relacja zapisana już na zamówieniu → relacja
   konta w łowisku sprzedaży (niepołączona łączy się ponownie) → relacja BEZ konta na adres konta (także odrzucona
@@ -246,6 +263,9 @@ ADR-026 (zamrożenie warunków).
   `OrderSummaryController::show()`, widok `portal/order/summary.blade.php`. Pozycje i zasady zwrotu układa
   `OrderSummary` WYŁĄCZNIE z zamrożonych migawek pozycji (pozycja rezerwacji — przez `AnglerReservationView::priceLines()` na
   warunkach z `snapshot.terms`); niczego nie wycenia. Nowy rodzaj pozycji to nowa gałąź w `OrderSummary`, nie nowy ekran.
+  Pozycja dnia ma tytuł „Dniówka · stanowisko" albo „Wejściówka", rozbicie z `StayPriceExplanation::ofDay()` i zasady
+  zwrotu dni (`RefundPolicy::lines(…, day: true)` — brak progów brzmi „bez zwrotu", [`cennik.md`](cennik.md) §8).
+  Powrót „Zmień wybór" prowadzi do konfiguratora tego, co było w zamówieniu — `OrderSummary::configuratorUrl()`.
 - ⚠️ **Warunki przejścia do płatności mają jeden dom — `OrderCheckout`** i sprawdza je SERWER w `pay()`: telefon
   w koncie, dane dodatkowe wymagane przez łowisko sprzedaży (`AnglerDataSharing::missingForPurchase()`), akceptacja
   wymaganych dokumentów łowiska i Fisherya, których bieżącej wersji konto nie zaakceptowało
@@ -320,6 +340,15 @@ ADR-026 (zamrożenie warunków).
   i „Sprawdź termin ponownie" dla zamówienia z rezerwacją wracają do konfiguratora ze stanem odtworzonym z pozycji
   (`OrderSummary::configuratorState()`). Adresy: [`strona-publiczna.md`](strona-publiczna.md) §12.
 
+- **Konfigurator dnia — osobna para `Orders\DayConfigurator` / `DayConfiguration`** ze stanem `DayPurchaseState`
+  (zadanie 086, 086-R5), ekran `DayPurchaseController` + `Livewire\Portal\DayPurchase` na tych samych zasadach co
+  pobyt (GET niczego nie zapisuje, POST „Dalej" liczy od nowa i ze stanem innym niż znormalizowany wraca z komunikatem —
+  `PurchaseNotices`, wspólne z pobytem). Sprzedawalność i cena z `DayOffer` (tryb zajętości jak w portalu), uprawnienia
+  z `PermitEntitlements::forDay()`; lista pozwoleń do kupienia tylko przy dniówce na stanowisku dla posiadaczy. Termin
+  to jedno pole daty, obsada przycięta do stanowiska; do zamówienia idą wyłącznie `dayRequest()` i `permitRequests()`.
+  Dniówka nie ma usług dodatkowych (ścieżka zapisu dnia ich nie zna). ⚠️ Nie dokładaj gałęzi dnia do `StayConfigurator`
+  ani `StayPurchase` — wspólne bloki ekranu to widoki `portal.order.partials.*`.
+
 ## 9. Potwierdzenie zakupu (zadanie 078)
 
 - **Treść potwierdzenia ma jeden dom — `Orders\OrderConfirmation`** (ekran potwierdzenia, mail do wędkarza, mail do
@@ -332,6 +361,7 @@ ADR-026 (zamrożenie warunków).
   ⚠️ **Z ZAPISANEGO przedziału pozycji (`starts_at` / `ends_at`), nigdy z bieżących godzin doby łowiska** — po zmianie
   ustawień łowiska kupiony pobyt ma zostać przy swoich godzinach (ADR-026). Zwykły test tego nie złapie; pilnuje
   `OrderConfirmationTest`, który przestawia dobę po zakupie. Reguła opisu: [`dostepnosc.md`](dostepnosc.md) §1.
+  Pozycję dnia opisuje ten sam `ofOrderItem()` jako dzień z godzinami i typem („śr 13.05.2026 od 5:00 do 22:00 · Dniówka"), bez dób.
 - **Maile wysyła wyłącznie słuchacz `Orders\OrderPaidMails`** zdarzenia `OrderPaid`, rejestrowany jawnie w
   `AppServiceProvider` (poza `app/Listeners`, żeby wykrywanie słuchaczy nie zarejestrowało go drugi raz). Wychodzą
   **raz** — z przejścia zamówienia na `paid` (R151); powtórzone powiadomienie i powrót klienta ich nie wywołują, więc

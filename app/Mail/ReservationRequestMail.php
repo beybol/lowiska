@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Reservation;
+use App\Services\RefundPolicy;
 
 /**
  * Rezerwacja założona przez łowisko — prośba o potwierdzenie (makieta G.1, ADR-024 pkt 8): dane
@@ -51,10 +52,8 @@ class ReservationRequestMail extends PortalMailable
 
         return [
             'details' => ReservationMailDetails::rows($this->reservation),
-            'refundLines' => array_map(
-                fn (array $tier): string => __(':percent% when cancelled at least :days days before', $tier),
-                $tiers,
-            ),
+            // Doba bez progów — bez wiersza zasad (jak dotąd); dzień bez progów — „bez zwrotu" (zadanie 086).
+            'refundLines' => $tiers === [] && ! $this->reservation->isDay() ? [] : RefundPolicy::lines($tiers, $this->reservation->isDay()),
         ];
     }
 }

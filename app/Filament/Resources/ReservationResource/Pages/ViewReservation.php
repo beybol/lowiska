@@ -11,6 +11,7 @@ use App\Models\Reservation;
 use App\Models\ReservationTerms;
 use App\Services\AmountFormatter;
 use App\Services\FisheryNavigation;
+use App\Services\RefundPolicy;
 use Carbon\CarbonImmutable;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -180,15 +181,8 @@ class ViewReservation extends ViewRecord
 
     private static function refundSummary(?ReservationTerms $terms): string
     {
-        $tiers = $terms->refund_policy ?? [];
-
-        if ($tiers === []) {
-            return __('Refund policy not set');
-        }
-
-        return collect($tiers)
-            ->map(fn (array $tier): string => __(':percent% when cancelled at least :days days before', $tier))
-            ->implode('; ');
+        // Brzmienie ma jeden dom; dzień bez progów to „bez zwrotu" (zadanie 086).
+        return implode('; ', RefundPolicy::lines($terms->refund_policy ?? [], isset($terms->day)));
     }
 
     /**

@@ -75,6 +75,11 @@ Zadania źródłowe: 041, 042, 043, 044, 045, 047, 048, 049, 063, 067. Decyzje: 
   „Moje rezerwacje", maile); termin dnia opisuje `Reservation::stayLabel()` / `StayDescription` („pt 11.12.2026 od 5:00
   do 22:00 · Dniówka"). Zapis, oferta i licznik wejściówek (`DayPassCounter`) — [`dniowki.md`](dniowki.md).
   ⚠️ Zmiana warunków dniówki i wejściówki nie ma jeszcze ścieżki: `rebook()` odrzuca rezerwację dnia (`BookingChange`).
+- **Dzień kupiony online (zadanie 086):** blokada pozycji dniówki w kalendarzu operatora to prostokąt dnia
+  (`ReservationCalendarHold::$day`, etykieta „dd.mm · Dniówka", nie pokrywa dób); wejściówka w zamówieniu nie ma paska.
+  „Moje rezerwacje" i szczegóły rezerwacji pokazują typ i godziny dnia (`data-account-day`), wejściówka — bez stanowiska;
+  zasady zwrotu w szczegółach, mailach i podglądzie operatora brzmią z `RefundPolicy::lines()` (dzień bez progów —
+  „bez zwrotu", [`cennik.md`](cennik.md) §8).
 - **Zamrożone warunki w wersji schematu 2** (`ReservationTerms::SCHEMA_VERSION`, zadanie 060): rozbicie ceny niesie
   opłatę rezerwacyjną i zniżkę posiadacza pozwolenia — per doba (`reservation_fee_cents`, `holder_discount_cents`)
   i dla pobytu (plus `holder_price_mode`, `null` = wycena bez pozwolenia). Rezerwacje w wersji 1 tych kluczy nie mają

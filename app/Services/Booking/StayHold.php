@@ -13,6 +13,7 @@ use App\Models\ReservationSlot;
 use App\Services\DaySaleWindow;
 use App\Services\FishingDay;
 use App\Services\Orders\Fulfilment\OrderItemRefused;
+use App\Services\PositionAvailability;
 use App\Services\ServiceStock;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -166,6 +167,10 @@ final class StayHold
      */
     public static function retake(OrderItem $item, CarbonInterface $until): bool
     {
+        if ($item->isDay()) {
+            return self::retakeDay($item, $until);
+        }
+
         $position = Position::query()->whereKey($item->position_id)->lockForUpdate()->first();
         $stay = $position === null ? null : self::stayOf($item, $position);
 
@@ -185,6 +190,39 @@ final class StayHold
         }
 
         self::place($item, $stay, $quantities, $until);
+
+        return true;
+    }
+
+    /**
+     * Ponowne założenie blokady pozycji DNIA (zadanie 086) — dniówka odzyskuje slot dnia z migawki, jeśli stanowisko
+     * jest nadal wolne w godzinach dnia; wejściówka nie trzyma zasobów, więc nie ma czego odzyskiwać.
+     */
+    private static function retakeDay(OrderItem $item, CarbonInterface $until): bool
+    {
+        if ($item->position_id === null) {
+            return true;
+        }
+
+        $position = Position::query()->whereKey($item->position_id)->lockForUpdate()->first();
+        $slot = $item->snapshot['slots'][0] ?? null;
+
+        if ($position === null || $slot === null || $position->fishery === null) {
+            return false;
+        }
+
+        $timezone = $position->fishery->timezoneName();
+        $startsAt = CarbonImmutable::parse($slot['starts_at'])->setTimezone($timezone);
+        $window = new DaySaleWindow($startsAt->startOfDay(), $startsAt, CarbonImmutable::parse($slot['ends_at'])->setTimezone($timezone));
+
+        ReservationSlot::query()->where('order_item_id', $item->getKey())->delete();
+        self::purgeExpired([(int) $position->getKey()]);
+
+        if ((new PositionAvailability($position))->occupancyReason($window) !== null) {
+            return false;
+        }
+
+        self::placeDay($item, $position, $window, $until);
 
         return true;
     }

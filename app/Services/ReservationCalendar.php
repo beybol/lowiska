@@ -263,6 +263,13 @@ final class ReservationCalendar
 
         foreach ($items as $item) {
             $start = (int) $first->diffInDays(CarbonImmutable::parse((string) $item->first_night_on?->toDateString(), $first->timezone), false);
+
+            if ($item->isDay()) {
+                $bars[] = new ReservationCalendarHold($item, $start, 1, false, false, $this->fishery->timezoneName(), true);
+
+                continue;
+            }
+
             $departure = $start + (int) $item->nights;
             $column = max(0, $start);
 

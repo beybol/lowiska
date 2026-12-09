@@ -52,6 +52,19 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - Operator i administrator wpisywali dniówki i wejściówki bez ograniczenia wyprzedzeniem sprzedaży dnia — bez
   komunikatu i bez podawania powodu; wyprzedzenie obowiązywało wyłącznie wędkarzy.
 - Dniówce i wejściówce operator mógł zmienić tylko uwagi wewnętrzne; pełna edycja terminu była dla nich niedostępna.
+- Dniówki w kalendarzu na stronie łowiska: pierwsze kliknięcie zaznaczało cały dzień, a okienko proponowało „Kup
+  dniówkę” i „Zarezerwuj dobę”, każde z ceną; niedostępna dniówka miała wyłączony przycisk z powodem. Komórka pokazywała
+  obok ceny doby cenę dnia („dzień 60 zł”), sprzedana dniówka była prostokątem na cały dzień (bez danych wędkarza),
+  a kliknięcie w kolejny dzień przechodziło w zwykłe zaznaczanie pobytu.
+- Przycisk „Kup wejściówkę” nad kalendarzem strony łowiska (na telefonie — nad listą stanowisk) z małym kalendarzem dni,
+  w których wejściówki są w sprzedaży, polami osób i ceną; w nagłówku dni pokazywała się liczba osób na wejściówkach.
+- Zakup dniówki i wejściówki online: strona wyboru dnia, liczby osób i pozwolenia z ceną na żywo, podsumowanie,
+  płatność i rezerwacja w „Moich rezerwacjach” z typem i godzinami dnia. Dniówka w trakcie zakupu blokowała
+  stanowisko na godziny dnia; wejściówka nie gwarantowała miejsca, o czym strona mówiła wprost, i trafiała do liczby
+  wejściówek dopiero po zapłacie.
+- Osobna polityka zwrotu dla dniówek i wejściówek na ekranie „Polityka zwrotu” — progi w dniach przed dniem; bez
+  progów dniówka i wejściówka nie podlegały zwrotowi, co wędkarz widział przed zapłatą. Progi zamrażały się w chwili
+  zakupu.
 
 ## [0.0.5] - 2026-12-08
 

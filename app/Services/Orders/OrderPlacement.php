@@ -37,7 +37,8 @@ use Illuminate\Database\Eloquent\Collection;
  * `config('orders.hold_minutes')` minut, w jednej transakcji `WriteTransaction::run()`.
  *
  * Reguły sprzedaży sprawdzają ścieżki zapisu, nie ta klasa: pobyt — `ReservationBooking::hold()` (kroki 1–7, kanał
- * `Online`: bez wyjątków operatora i bez ceny uzgodnionej), pozwolenie — `PermitSale::reserve()`. Odmowa którejkolwiek
+ * `Online`: bez wyjątków operatora i bez ceny uzgodnionej), dzień — `ReservationBooking::holdDay()` przez
+ * `OrderDayItem` (zadanie 086), pozwolenie — `PermitSale::reserve()`. Odmowa którejkolwiek
  * pozycji wycofuje całość, także porzucenie poprzedniego zamówienia. Pozwolenie własne kupowane razem z pobytem
  * liczy się dla niego jak posiadane (zadanie 076, R145) — pobyt dostaje rodzaje z żądania, regułę niesie `PermitEntitlements`.
  *
@@ -84,12 +85,14 @@ final class OrderPlacement
             return OrderProblem::OnlineSaleUnavailable;
         }
 
-        if ($request->stay === null && $request->permits === []) {
+        if ($request->isEmpty()) {
             return OrderProblem::Empty;
         }
 
         // Rodzaj pozwolenia spoza łowiska odrzuca `PermitSale` (zakres rodzaju czytany pod blokadą wiersza).
-        return $request->stay !== null && (int) $request->stay->position->fishery_id !== (int) $request->fishery->getKey()
+        $position = $request->position();
+
+        return $position !== null && (int) $position->fishery_id !== (int) $request->fishery->getKey()
             ? OrderProblem::ForeignItem
             : null;
     }
@@ -102,7 +105,7 @@ final class OrderPlacement
         $until = $now->addMinutes((int) config('orders.hold_minutes'));
 
         // Stanowisko nowego pobytu blokowane razem ze stanowiskami zamykanych zamówień, PRZED zwolnieniem ich slotów.
-        $this->lifecycle->closePendingOf($user, $now, $request->stay === null ? [] : [(int) $request->stay->position->getKey()]);
+        $this->lifecycle->closePendingOf($user, $now, array_filter([(int) $request->position()?->getKey()]));
 
         $order = Order::query()->create([
             'number' => OrderNumber::unique($now),
@@ -120,6 +123,12 @@ final class OrderPlacement
 
         if ($request->stay !== null) {
             $total += $this->holdStay($order, $request->stay, $user, $relation, $until, self::ownKinds($request->permits, $kinds))->amount_cents;
+        }
+
+        if ($request->day !== null) {
+            $total += (new OrderDayItem($this->booking))
+                ->hold($order, $request->fishery, $request->day, $user, $relation, $until, self::ownKinds($request->permits, $kinds))
+                ->amount_cents;
         }
 
         $total += $this->holdPermits($order, $request->fishery, $request->permits, $relation);
@@ -141,8 +150,8 @@ final class OrderPlacement
      */
     private function lockResources(OrderRequest $request, ?FisheryAngler $relation): Collection
     {
-        if ($request->stay !== null) {
-            Position::query()->whereKey($request->stay->position->getKey())->lockForUpdate()->first();
+        if ($request->position() !== null) {
+            Position::query()->whereKey($request->position()->getKey())->lockForUpdate()->first();
         }
 
         $ids = array_values(array_unique(array_map(fn (OrderPermitRequest $permit): int => (int) $permit->permit->getKey(), $request->permits)));

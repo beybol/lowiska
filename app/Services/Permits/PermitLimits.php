@@ -198,6 +198,8 @@ final class PermitLimits
     {
         return OrderItem::query()
             ->where('kind', OrderItemKind::Reservation->value)
+            // Dniówki i wejściówki nie liczą się do limitów pozwolenia — jak ich rezerwacje (zadanie 086).
+            ->whereNull('snapshot->day')
             ->where('snapshot->permit_purchase_id', (int) $purchase->getKey())
             ->whereIn('order_id', Order::query()
                 ->holding($this->now)

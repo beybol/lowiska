@@ -41,6 +41,15 @@ final class OnlineSale
     }
 
     /**
+     * Adres konfiguratora dniówki albo wejściówki (zadanie 086) — przyciski „Kup dniówkę" i „Kup wejściówkę";
+     * `null`, gdy w łowisku nie działa zakup online. ⚠️ Jak `stayUrl()` — niczego tu nie pytaj w bazie.
+     */
+    public static function dayUrl(Fishery $fishery, DayPurchaseState $state, ?string $locale = null): ?string
+    {
+        return self::availableIn($fishery) ? PortalRoutes::dayPurchaseUrl($fishery, $state, $locale) : null;
+    }
+
+    /**
      * Łowisko stron zakupu w portalu (zakup pozwolenia — 077, konfigurator rezerwacji — 076) po slugu z adresu:
      * opublikowane i z działającym zakupem online; każde inne — `null` (strona odpowiada 404).
      */

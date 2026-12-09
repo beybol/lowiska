@@ -7,7 +7,7 @@
 
 @php
     $terms = $reservation->terms;
-    $positionName = $terms?->position_snapshot['name'] ?? $reservation->position?->name;
+    $positionName = $terms?->position_snapshot['name'] ?? $reservation->position?->name ?? $reservation->kind->label();
     // Przyjazd i wyjazd z godzinami — z ZAPISANEGO przedziału rezerwacji, nie z bieżących godzin doby (zadanie 080, R281).
     $stay = \App\Services\StayDescription::ofReservation($reservation);
     $payment = \App\Services\AnglerReservationView::paymentLabel($reservation);
@@ -46,11 +46,16 @@
         <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div class="flex flex-col gap-6">
                 <div class="rounded-md border border-line bg-white p-5">
-                    <h3 class="font-semibold text-ink">{{ __('Stay') }}</h3>
+                    {{-- Dniówka i wejściówka (zadanie 086): typ i godziny dnia zamiast przyjazdu, wyjazdu i dób. --}}
+                    <h3 class="font-semibold text-ink">{{ $reservation->isDay() ? $reservation->kind->label() : __('Stay') }}</h3>
                     <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[14.5px]">
-                        <dt class="text-muted">{{ __('Arrival') }}</dt><dd data-account-arrival>{{ $stay?->arrivalLabel() }}</dd>
-                        <dt class="text-muted">{{ __('Departure') }}</dt><dd data-account-departure>{{ $stay?->departureLabel() }}</dd>
-                        <dt class="text-muted">{{ __('Nights') }}</dt><dd>{{ $reservation->nights }}</dd>
+                        @if ($reservation->isDay())
+                            <dt class="text-muted">{{ __('Day') }}</dt><dd data-account-day>{{ $stay?->range() }}</dd>
+                        @else
+                            <dt class="text-muted">{{ __('Arrival') }}</dt><dd data-account-arrival>{{ $stay?->arrivalLabel() }}</dd>
+                            <dt class="text-muted">{{ __('Departure') }}</dt><dd data-account-departure>{{ $stay?->departureLabel() }}</dd>
+                            <dt class="text-muted">{{ __('Nights') }}</dt><dd>{{ $reservation->nights }}</dd>
+                        @endif
                         @if ($terms)
                             <dt class="text-muted">{{ __('People') }}</dt>
                             <dd>
@@ -60,8 +65,10 @@
                                 @endif
                             </dd>
                         @endif
-                        <dt class="text-muted">{{ __('Position') }}</dt>
-                        <dd>{{ collect([$positionName, ...$features])->filter()->implode(' · ') }}</dd>
+                        @if ($reservation->kind->hasPosition())
+                            <dt class="text-muted">{{ __('Position') }}</dt>
+                            <dd>{{ collect([$positionName, ...$features])->filter()->implode(' · ') }}</dd>
+                        @endif
                         @if (isset($terms->permit['name']))
                             <dt class="text-muted">{{ __('Permit') }}</dt>
                             <dd>{{ $terms->permit['name'] }} · {{ __('No. :number', ['number' => $terms->permit['number'] ?? '—']) }}</dd>
@@ -97,16 +104,12 @@
                 <div class="rounded-md border border-line bg-white p-5">
                     <h3 class="font-semibold text-ink">{{ __('Refund policy') }}</h3>
                     <p class="text-[13.5px] text-muted">{{ __('As worded on the day of the reservation (:date).', ['date' => $reservation->local(\Carbon\CarbonImmutable::instance($reservation->created_at))?->format('d.m.Y')]) }}</p>
-                    @php($tiers = $terms->refund_policy ?? [])
-                    @if ($tiers === [])
-                        <p class="mt-2 text-[14.5px]">{{ __('Refund policy not set') }}</p>
-                    @else
-                        <ul class="mt-2 flex flex-col gap-1 text-[14.5px]">
-                            @foreach ($tiers as $tier)
-                                <li>{{ __(':percent% when cancelled at least :days days before', $tier) }}</li>
-                            @endforeach
-                        </ul>
-                    @endif
+                    {{-- Brzmienie z `RefundPolicy::lines()` — dzień bez progów to „bez zwrotu" (zadanie 086). --}}
+                    <ul class="mt-2 flex flex-col gap-1 text-[14.5px]">
+                        @foreach (\App\Services\RefundPolicy::lines($terms->refund_policy ?? [], $reservation->isDay()) as $refundLine)
+                            <li>{{ $refundLine }}</li>
+                        @endforeach
+                    </ul>
 
                     @if (\App\Services\AnglerReservationView::canResign($reservation))
                         @php($refund = \App\Services\AnglerReservationView::refundPreview($reservation))

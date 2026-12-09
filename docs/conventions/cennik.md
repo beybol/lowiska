@@ -446,6 +446,12 @@ Zadanie źródłowe: 021. Ekran: [`panel-wlasciciela.md`](panel-wlasciciela.md) 
   kwoty i podział prowizji powstają z płatnościami (D1, D7).
 - ⚠️ **Polityka dotyczy wyłącznie odwołania przez wędkarza.** Odwołanie przez łowisko (blokada na
   sprzedany termin, G8) to **zawsze pełny zwrot** i nie przechodzi przez progi.
+- **Dniówki i wejściówki mają osobny zestaw progów** (zadanie 086, 086-R4, R7): `RefundPolicy::forDays()` czyta
+  `fisheries.day_sale_refund_policy`, a `RefundPolicy::frozen(…, day: true)` — progi zamrożone w warunkach dnia
+  (`ReservationTermsSnapshot::buildDay()`, także w migawce pozycji zamówienia). Ten sam mechanizm progów, z dwiema
+  różnicami: „N dni przed" liczy się do daty DNIA, a odwołać można przed początkiem godzin dnia
+  (`FishingDayCalendar::daySaleWindowOn()`); ⚠️ **brak progów to jawne „bez zwrotu" (0%), nie „polityka nieustawiona"**.
+  Brzmienie progów dla wędkarza i operatora ma jeden dom — `RefundPolicy::lines($tiers, $day)`; nie składaj go w widoku.
 - **Zapis:** liczby całkowite (dni 0–365, procent 0–100), bez duplikatów dni, procent **nie rośnie**
   w miarę zbliżania się pobytu (`RefundTiersAreValid`). Portal nie narzuca widełek — „0% zawsze" jest
   poprawne, a panel tylko ostrzega (D2).

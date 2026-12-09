@@ -98,12 +98,12 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
   `confirm()`, `cancel()` działają na każdym typie).
 - **Zamrożone warunki dnia — `ReservationTermsSnapshot::buildDay()`** (`SCHEMA_VERSION` 4): blok `day` (typ, data, chwile
   początku i końca), rozbicie ceny dnia (`dayBreakdown()`: linie osób, opłata, wpływ pozwolenia, ulga, suma — bez `nights`),
-  bez usług; wejściówka bez `position_snapshot`. Polityka zwrotu dnia: pusta (= bez zwrotu przy rezygnacji wędkarza) do
-  czasu polityki dni z 086.
+  bez usług; wejściówka bez `position_snapshot`. Polityka zwrotu dnia: progi dni łowiska zamrożone w `refund_policy`
+  (`RefundPolicy::forDays()`; brak progów = bez zwrotu — [`cennik.md`](cennik.md) §8).
 - ⚠️ **Zmiany warunków dnia jeszcze nie ma:** `BookingChange` (ścieżka `rebook()`) odrzuca rezerwację dnia wyjątkiem —
   przeliczyłaby ją jako doby. Usług dodatkowych dnia ścieżka zapisu nie przyjmuje.
 - **Realizacja zamówienia (`fulfil()`) bierze typ z zamrożonych warunków pozycji** (`ReservationKind::ofTerms()`);
-  migawkę pozycji dnia definiuje 086.
+  migawkę pozycji dnia (`OrderItem::SNAPSHOT_VERSION` 2, `snapshot.day`) opisuje [`zakup-online.md`](zakup-online.md) §1.
 
 ## 6. Licznik wejściówek
 
@@ -125,8 +125,8 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
   (`occupied`/`morningOccupied`): połowa zajęta przez dniówkę sąsiedniego dnia nie mówi nic o dniu bieżącym.
 - **Reguła kliku w trybie dnia** (`StayRangeSelection::click(..., dayMode:, dayFree:)`, 085-R9): w łowisku sprzedającym
   dniówki pierwszy klik zaznacza cały dzień (`$day`), gdy wolna jest doba ALBO sam dzień; klik w późniejszy dzień
-  przechodzi w połówki — tylko od dnia z wolną dobą (inaczej zaczyna od nowa). Portal przekazuje tryb dnia wyłączony
-  do zadania 086. Panel: `ManageCalendar::$selDay`.
+  przechodzi w połówki — tylko od dnia z wolną dobą (inaczej zaczyna od nowa). Portal włącza ten sam tryb
+  (zadanie 086, [`strona-publiczna.md`](strona-publiczna.md) §6). Panel: `ManageCalendar::$selDay`.
 - **Popover zaznaczonego dnia** składa `CalendarSelectionPanel` (nie `ManageCalendar`): „+ Dniówka…" z godzinami dnia,
   ceną za łowiącego i odmową (`DayFormQuote`; zajętość — twarda, bez przycisku) oraz „+ Doba…" od godziny doby tego
   dnia — gdy jedna doba nie jest sprzedawalna, najkrótszy sprzedawalny pobyt z komórki oferty (R1); doba zajęta — bez
@@ -145,3 +145,14 @@ Uzasadnienia: [ADR-039](../adr/ADR-039-dniowka-i-wejsciowka-w-modelu-rezerwacji.
   wewnętrzne (`ReservationActions::noteOnly()`), „Pełna edycja" jest ukryta, a `EditReservation` odpowiada 404.
 - **Lista rezerwacji** ma kolumnę „Typ" (plakietka) i filtr typu; wejściówka pokazuje „—" w kolumnie stanowiska.
   **Maile** — te same szablony: wiersz „Typ" na górze szczegółów i „Termin" z godzinami dnia (`ReservationMailDetails`).
+
+## 8. Portal i zakup online (zadanie 086)
+
+- **Kalendarz portalu** — tryb dnia, okno „Kup dniówkę" / „Zarezerwuj dobę", cena dnia w komórce, prostokąt dniówki
+  i okno „Kup wejściówkę": [`strona-publiczna.md`](strona-publiczna.md) §6. Pytania o dzień idą przez `DaySellability`
+  i `DayOffer` (tryb zajętości jak siatka: `includeOccupancy` = publiczna dostępność); nowe klasy portalu
+  (`PortalDayTickets`, `PortalDayPanel`, `DayPassDays`) niczego nie liczą same.
+- **Zakup online dnia** — konfigurator `DayConfigurator`, pozycja zamówienia dnia, blokada slotu dniówki, realizacja:
+  [`zakup-online.md`](zakup-online.md) §1–§4, §8. Kanał wędkarza: wyprzedzenie obowiązuje, wyjątków nie ma.
+- **Wejściówka kupiona online liczy się w `DayPassCounter` dopiero po zapłacie** (§6) — zamówienie w toku niczego
+  nie blokuje i nie jest liczone.

@@ -24,6 +24,11 @@ use Carbon\CarbonInterface;
  * ⚠️ Procent liczy się od całej zapłaconej kwoty, ze wszystkimi usługami — samo liczenie kwoty
  * powstaje z płatnościami (D1, D7). Konfiguracja jest bieżąca; zamrożenie w chwili zakupu robi
  * snapshot transakcji (G1, Z1).
+ *
+ * **Dniówka i wejściówka (zadanie 086, 086-R4, R7) mają OSOBNE progi** (`fisheries.day_sale_refund_policy`), te same
+ * reguły z dwiema różnicami: „N dni przed" liczy się do DATY dnia, a odwołać można przed POCZĄTKIEM dnia łowiska
+ * (`FishingDayCalendar::daySaleWindowOn()`); brak progów to **bez zwrotu** (0%), nie „polityka nieustawiona" —
+ * łowisko ustawia ją świadomie. Brzmienie progów dla wędkarza i panelu ma jeden dom: `lines()`.
  */
 final class RefundPolicy
 {
@@ -31,21 +36,53 @@ final class RefundPolicy
      * @param  array<int, mixed>|null  $frozenTiers  progi zamrożone w warunkach rezerwacji
      *                                               (`reservation_terms.refund_policy`, ADR-026 pkt 5);
      *                                               `null` = bieżąca polityka łowiska
+     * @param  bool  $day  polityka dniówek i wejściówek (zadanie 086)
      */
     public function __construct(
         private readonly Fishery $fishery,
         private readonly ?array $frozenTiers = null,
+        private readonly bool $day = false,
     ) {}
+
+    /** Bieżąca polityka zwrotu dniówek i wejściówek łowiska (zadanie 086). */
+    public static function forDays(Fishery $fishery): self
+    {
+        return new self($fishery, null, true);
+    }
 
     /**
      * Polityka z chwili umowy — zwrot i anulacja liczą się wyłącznie z warunków rezerwacji,
      * nigdy z bieżącej konfiguracji (ADR-026 pkt 5). Reguły progów zostają tutaj, w jednym domu.
      *
      * @param  array<int, mixed>|null  $tiers
+     * @param  bool  $day  warunki dniówki albo wejściówki (zadanie 086)
      */
-    public static function frozen(Fishery $fishery, ?array $tiers): self
+    public static function frozen(Fishery $fishery, ?array $tiers, bool $day = false): self
     {
-        return new self($fishery, $tiers ?? []);
+        return new self($fishery, $tiers ?? [], $day);
+    }
+
+    /**
+     * Brzmienie progów dla wędkarza i panelu — podsumowanie zakupu, potwierdzenie, mail, „Moje rezerwacje",
+     * szczegóły rezerwacji. Puste progi doby to „polityka nieustawiona", puste progi dnia — „bez zwrotu" (086-R7).
+     *
+     * @param  array<int, mixed>|null  $tiers  progi zamrożone (`reservation_terms.refund_policy`)
+     * @return list<string>
+     */
+    public static function lines(?array $tiers, bool $day = false): array
+    {
+        $normalized = self::normalize($tiers);
+
+        if ($normalized === []) {
+            return [$day ? __('No refund after a day ticket or day pass is cancelled') : __('Refund policy not set')];
+        }
+
+        return array_values(array_map(
+            fn (array $tier): string => __($day
+                ? ':percent% when cancelled at least :days days before the day'
+                : ':percent% when cancelled at least :days days before', $tier),
+            $normalized,
+        ));
     }
 
     /**
@@ -55,7 +92,7 @@ final class RefundPolicy
      */
     public function tiers(): array
     {
-        return self::normalize($this->frozenTiers ?? $this->fishery->refund_policy);
+        return self::normalize($this->frozenTiers ?? ($this->day ? $this->fishery->day_sale_refund_policy : $this->fishery->refund_policy));
     }
 
     public function isSet(): bool
@@ -69,7 +106,7 @@ final class RefundPolicy
      */
     public function refundsNothing(): bool
     {
-        return self::refundsNothingIn($this->fishery->refund_policy);
+        return self::refundsNothingIn($this->day ? $this->fishery->day_sale_refund_policy : $this->fishery->refund_policy);
     }
 
     /**
@@ -88,7 +125,7 @@ final class RefundPolicy
         $stayStartsOn = CarbonImmutable::parse($firstNight, $timezone)->startOfDay();
         $cancelled = CarbonImmutable::instance($cancelledAt)->setTimezone($timezone);
 
-        if ($cancelled >= $this->firstNightStartsAt($stayStartsOn)) {
+        if ($cancelled >= $this->startsAt($stayStartsOn)) {
             return RefundDecision::stayStarted();
         }
 
@@ -98,8 +135,9 @@ final class RefundPolicy
             ->diffInDays(CarbonImmutable::parse($stayStartsOn->toDateString(), 'UTC'), false);
         $tiers = $this->tiers();
 
+        // Dzień bez progów to świadome „bez zwrotu" (086-R7); doba bez progów — „polityka nieustawiona".
         if ($tiers === []) {
-            return RefundDecision::policyNotSet($daysBefore);
+            return $this->day ? RefundDecision::refund(0, $daysBefore) : RefundDecision::policyNotSet($daysBefore);
         }
 
         foreach ($tiers as $tier) {
@@ -138,13 +176,19 @@ final class RefundPolicy
     }
 
     /**
-     * Chwila rozpoczęcia pierwszej doby — z `FishingDayCalendar`; bez godzin doby północ dnia
-     * rozpoczęcia (łowisko bez godzin doby i tak nic nie sprzedaje).
+     * Chwila, po której odwołania już nie ma — początek pierwszej doby albo, dla dnia, początek dnia łowiska;
+     * z `FishingDayCalendar`. Bez godzin — północ dnia rozpoczęcia (łowisko bez godzin i tak nic nie sprzedaje).
      */
-    private function firstNightStartsAt(CarbonImmutable $stayStartsOn): CarbonImmutable
+    private function startsAt(CarbonImmutable $startsOn): CarbonImmutable
     {
-        $night = (new FishingDayCalendar($this->fishery))->dayStartingOn($stayStartsOn);
+        $calendar = new FishingDayCalendar($this->fishery);
 
-        return $night instanceof FishingDay ? $night->startsAt : $stayStartsOn;
+        if ($this->day) {
+            return $calendar->daySaleWindowOn($startsOn)->startsAt ?? $startsOn;
+        }
+
+        $night = $calendar->dayStartingOn($startsOn);
+
+        return $night instanceof FishingDay ? $night->startsAt : $startsOn;
     }
 }

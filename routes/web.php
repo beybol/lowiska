@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ReservationKind;
 use App\Http\Controllers\AnglerPhotoController;
 use App\Http\Controllers\MailPreviewController;
 use App\Http\Controllers\Portal\AccountDetailsController;
@@ -7,6 +8,7 @@ use App\Http\Controllers\Portal\AccountLinkController;
 use App\Http\Controllers\Portal\AccountPermitController;
 use App\Http\Controllers\Portal\AccountProfileController;
 use App\Http\Controllers\Portal\AccountReservationController;
+use App\Http\Controllers\Portal\DayPurchaseController;
 use App\Http\Controllers\Portal\FisheryRegistrationController;
 use App\Http\Controllers\Portal\OrderPaymentController;
 use App\Http\Controllers\Portal\OrderSummaryController;
@@ -293,6 +295,33 @@ Route::middleware(SetPortalLocale::class)->group(function () {
             ->middleware(['two_factor', 'throttle:30,1'])
             ->name($name.'.sign-in')
             ->defaults('locale', $locale);
+    }
+
+    // Konfigurator dnia — dniówka i wejściówka (zadanie 086): ten sam podział co konfigurator rezerwacji, typ niesie
+    // trasa (`defaults['kind']`). Także PRZED regionem i stroną łowiska.
+    foreach (PortalRoutes::DAY_PURCHASE_PAGE as $kind => $slugs) {
+        foreach ($slugs as $locale => $slug) {
+            $name = PortalRoutes::dayPurchaseRouteName(ReservationKind::from($kind), $locale);
+
+            Route::get("{$locale}/{$slug}", [DayPurchaseController::class, 'show'])
+                ->where('fishery', '[a-z0-9-]+')
+                ->middleware(['two_factor', PortalRoutes::NO_STORE])
+                ->name($name)
+                ->defaults('locale', $locale)
+                ->defaults('kind', $kind);
+            Route::post("{$locale}/{$slug}", [DayPurchaseController::class, 'store'])
+                ->where('fishery', '[a-z0-9-]+')
+                ->middleware(['auth', 'two_factor', 'verified', 'throttle:30,1'])
+                ->name($name.'.store')
+                ->defaults('locale', $locale)
+                ->defaults('kind', $kind);
+            Route::get("{$locale}/{$slug}/".PortalRoutes::PERMIT_PURCHASE_SIGN_IN[$locale], [DayPurchaseController::class, 'signIn'])
+                ->where('fishery', '[a-z0-9-]+')
+                ->middleware(['two_factor', 'throttle:30,1'])
+                ->name($name.'.sign-in')
+                ->defaults('locale', $locale)
+                ->defaults('kind', $kind);
+        }
     }
 
     Route::prefix('{locale}')

@@ -8,6 +8,7 @@ use App\Enums\HolderPriceMode;
 use App\Enums\ParticipantRole;
 use App\Enums\PaymentStatus;
 use App\Enums\PriceRuleKind;
+use App\Enums\ReservationKind;
 use App\Enums\ReservationStatus;
 use App\Enums\TermsExceptionKind;
 use App\Models\Document;
@@ -142,6 +143,10 @@ final class AnglerReservationView
      */
     public static function priceLines(ReservationTerms $terms): array
     {
+        if (is_array($terms->day ?? null)) {
+            return self::dayPriceLines($terms);
+        }
+
         $nights = [];
 
         $holderMode = HolderPriceMode::tryFrom((string) ($terms->price_breakdown['holder_price_mode'] ?? ''));
@@ -166,6 +171,35 @@ final class AnglerReservationView
         return [
             'nights' => $nights,
             'services' => $services,
+            'total_cents' => (int) $terms->total_cents,
+            'agreed' => $terms->agreed_total_cents !== null,
+        ];
+    }
+
+    /**
+     * Cena DNIA w tym samym kształcie (zadanie 086): jedna pozycja z nazwą typu i składnikami z
+     * `StayPriceExplanation::ofDay()` — tymi samymi co w panelu zaznaczenia i w formularzu operatora.
+     *
+     * @return array{nights: list<array{label: string, total_cents: int, lines: list<array{label: string, amount_cents: int}>}>, services: list<array{label: string, amount_cents: int}>, total_cents: int, agreed: bool}
+     */
+    private static function dayPriceLines(ReservationTerms $terms): array
+    {
+        $breakdown = DayPriceBreakdown::fromSnapshot($terms->price_breakdown);
+        $lines = [];
+
+        if ($breakdown !== null) {
+            foreach (StayPriceExplanation::ofDay($breakdown, $terms->permit['name'] ?? null)->stayLines as $line) {
+                $lines[] = ['label' => $line['label'], 'amount_cents' => $line['cents']];
+            }
+        }
+
+        return [
+            'nights' => [[
+                'label' => (string) ReservationKind::tryFrom((string) ($terms->day['kind'] ?? ''))?->label(),
+                'total_cents' => (int) ($terms->stay_total_cents ?? $terms->total_cents),
+                'lines' => $lines,
+            ]],
+            'services' => [],
             'total_cents' => (int) $terms->total_cents,
             'agreed' => $terms->agreed_total_cents !== null,
         ];

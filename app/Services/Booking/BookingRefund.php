@@ -47,7 +47,8 @@ final readonly class BookingRefund
             return 100;
         }
 
-        $decision = RefundPolicy::frozen($reservation->fishery, $reservation->terms?->refund_policy)
+        // Dniówka i wejściówka — progi dnia, od początku dnia łowiska (zadanie 086).
+        $decision = RefundPolicy::frozen($reservation->fishery, $reservation->terms?->refund_policy, $reservation->isDay())
             ->forCancellation($reservation->first_night_on, $now);
 
         return $decision->percent ?? 0;

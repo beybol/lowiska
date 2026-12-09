@@ -113,11 +113,11 @@ class OrderSummaryController extends Controller
             return $this->toStatus($found)->with('order_notice', $outcome->message());
         }
 
-        $state = OrderSummary::configuratorState($found);
+        $configuratorUrl = OrderSummary::configuratorUrl($found);
 
-        // Zamówienie z rezerwacją wraca do konfiguratora z zachowanym wyborem (zadanie 076).
-        if ($found->fishery !== null && $state !== null) {
-            return redirect()->to(PortalRoutes::stayPurchaseUrl($found->fishery, $state));
+        // Zamówienie z rezerwacją wraca do konfiguratora z zachowanym wyborem (zadanie 076; dzień — 086).
+        if ($configuratorUrl !== null) {
+            return redirect()->to($configuratorUrl);
         }
 
         $fisheryUrl = $found->fishery === null ? null : PortalRoutes::fisheryUrl($found->fishery);

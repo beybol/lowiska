@@ -25,6 +25,13 @@
     $selection = $calendar->selection();
     $selected = $selection->current();
     $panel = $selection->panel();
+    // Zaznaczony dzień w łowisku z dniówkami (zadanie 086) — okno „Kup dniówkę" / „Zarezerwuj dobę".
+    $dayPanel = $selection->dayPanel();
+    $shownPanel = $panel ?? $dayPanel;
+    // Wejściówki (zadanie 086): przycisk nad kalendarzem i liczba osób na dzień — liczba tylko przy publicznej dostępności.
+    $sellsDayPasses = (bool) $calendar->fishery()->day_pass_sale_enabled;
+    $dayPasses = $sellsDayPasses && $calendar->showsOccupancy() ? \App\Services\DayPassCounter::between($calendar->fishery(), $days[0], $days[6]) : null;
+    $dayMode = $calendar->dayTickets()->enabled();
     $viewedPosition = $selection->positionId();
     $anchorColumn = $selection->anchorColumn();
     $clearUrl = $calendar->url(\App\Services\PortalCalendar::NO_SELECTION);
@@ -53,7 +60,7 @@
     };
 @endphp
 <section id="{{ \App\Services\PortalRoutes::CALENDAR_ANCHOR[app()->getLocale()] }}" data-calendar
-         class="group/cal scroll-mt-4 {{ $panel !== null ? 'max-lg:pb-56' : '' }}"
+         class="group/cal scroll-mt-4 {{ $shownPanel !== null ? 'max-lg:pb-56' : '' }}"
          @include('portal.partials.calendar-link-guard')>
     {{-- Nagłówek: tytuł po lewej; „Łowiących" i nawigacja tygodnia po prawej — na telefonie zawijają się pod tytuł. --}}
     <div class="flex flex-wrap items-end justify-between gap-3">
@@ -66,6 +73,11 @@
             @endif
         </div>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            @if ($sellsDayPasses)
+                <div class="hidden lg:block">
+                    <livewire:portal.day-pass-picker :fishery-id="$calendar->fishery()->getKey()" :anglers="$calendar->anglers()" :key="'day-pass-desktop'" />
+                </div>
+            @endif
             <div class="flex items-center gap-2">
                 <span class="text-[12px] text-muted">{{ __('Anglers') }}</span>
                 <span class="inline-flex rounded-sm border border-line bg-white p-0.5" role="group" aria-label="{{ __('Anglers') }}">
@@ -150,6 +162,9 @@
                             <th class="sticky top-0 z-20 border-b border-l border-line border-l-line2 px-2 py-1.5 text-center whitespace-nowrap {{ $isWeekend($day) ? 'bg-a100 text-a800' : 'bg-surface text-ink' }} {{ $loop->last ? 'rounded-tr-md' : '' }}">
                                 <span class="block text-[10.5px] font-semibold tracking-[.06em] uppercase {{ $isWeekend($day) ? 'text-a800' : 'text-faint' }}">{{ $day->locale(app()->getLocale())->isoFormat('dd') }}</span>
                                 <span class="block text-[13px] font-bold">{{ $day->format('d.m') }}</span>
+                                @if ($dayPasses !== null)
+                                    <span class="block text-[10.5px] font-semibold text-b700" data-day-passes="{{ $day->toDateString() }}">{{ __('day passes: :count', ['count' => $dayPasses[$day->toDateString()] ?? 0]) }}</span>
+                                @endif
                             </th>
                         @endforeach
                     </tr>
@@ -185,7 +200,7 @@
                         @php
                             $positionId = (int) $row['position']->id;
                             $selectionBar = $selection->bar($positionId);
-                            $ownsPanel = $panel !== null && $selected->positionId === $positionId;
+                            $ownsPanel = $shownPanel !== null && $selected->positionId === $positionId;
                         @endphp
                         <tr wire:key="row-{{ $positionId }}">
                             <th scope="row" class="relative border-r border-b border-line border-b-line2 bg-white px-3 py-2 text-left align-top font-normal">
@@ -193,7 +208,7 @@
                                 {{-- Zaznaczenie poza widocznym tygodniem: dymek zaczepia się o etykietę wiersza (R285). --}}
                                 @if ($ownsPanel && $anchorColumn === null)
                                     <div class="absolute top-full left-2 z-40 mt-1 w-80 rounded-md border border-line bg-white p-3 text-left shadow-3" role="dialog" aria-label="{{ __('Selected stay') }}" data-selection-panel>
-                                        @include('portal.partials.calendar-selection', ['panel' => $panel, 'clearUrl' => $clearUrl])
+                                        @include($dayPanel !== null ? 'portal.partials.calendar-day-selection' : 'portal.partials.calendar-selection', ['panel' => $panel, 'dayPanel' => $dayPanel, 'clearUrl' => $clearUrl])
                                     </div>
                                 @endif
                             </th>
@@ -228,7 +243,8 @@
                                                       ])
                                                       style="z-index:5;{{ $shape['style'] }}"
                                                       title="{{ $blocked ? $bar['title'] : __('Booked') }}"
-                                                      @if ($blocked) data-blocked @else data-occupied @endif>
+                                                      @if ($blocked) data-blocked @else data-occupied @endif
+                                                      @if ($bar['day'] ?? false) data-day-ticket-bar @endif>
                                                     @if ($bar['span'] > 1)<span class="block min-w-0 truncate" style="{{ $shape['top'] }}">{{ $blocked ? $bar['text'] : __('Booked') }}</span>@endif
                                                 </span>
                                             @endif
@@ -247,7 +263,7 @@
                                         @endif
                                         @if ($ownsPanel && $anchorColumn === $index)
                                             <div class="absolute top-full z-40 mt-1 w-80 rounded-md border border-line bg-white p-3 text-left shadow-3 {{ $index <= 3 ? 'left-0' : 'right-0' }}" role="dialog" aria-label="{{ __('Selected stay') }}" data-selection-panel>
-                                                @include('portal.partials.calendar-selection', ['panel' => $panel, 'clearUrl' => $clearUrl])
+                                                @include($dayPanel !== null ? 'portal.partials.calendar-day-selection' : 'portal.partials.calendar-selection', ['panel' => $panel, 'dayPanel' => $dayPanel, 'clearUrl' => $clearUrl])
                                             </div>
                                         @endif
                                     </td>
@@ -280,6 +296,16 @@
             @foreach ($packages as $band)
                 <p class="mt-1 text-[11.5px] font-semibold text-b700">{{ $band['label'] }}</p>
             @endforeach
+
+            {{-- Wejściówki na telefonie (R9): pasek nad listą stanowisk doby — przycisk i liczba osób w wybranej dobie. --}}
+            @if ($sellsDayPasses)
+                <div class="mt-2 flex items-center justify-between gap-3 rounded-md border border-line bg-surface px-3 py-2" data-day-pass-bar>
+                    <livewire:portal.day-pass-picker :fishery-id="$calendar->fishery()->getKey()" :anglers="$calendar->anglers()" :key="'day-pass-phone'" />
+                    @if ($dayPasses !== null)
+                        <span class="text-[12px] font-semibold text-b700" data-day-passes-phone>{{ __('day passes: :count', ['count' => $dayPasses[$days[$selectedIndex]->toDateString()] ?? 0]) }}</span>
+                    @endif
+                </div>
+            @endif
 
             <ul class="mt-2 divide-y divide-line2 overflow-hidden rounded-md border border-line bg-white shadow-1">
                 {{-- Nagłówek listy (`.mgh` makiety) — dla której doby są ceny. --}}
@@ -328,16 +354,19 @@
         </div>
 
         {{-- Panel zaznaczenia na telefonie — pas przyklejony do dołu (nad pasem „Zadzwoń"); treść ta sama co w dymku. --}}
-        @if ($panel !== null)
+        @if ($shownPanel !== null)
             <div class="fixed inset-x-0 bottom-0 z-40 max-h-[70vh] overflow-y-auto border-t border-line bg-white px-4 py-3 shadow-3 lg:hidden" role="dialog" aria-label="{{ __('Selected stay') }}" data-selection-panel>
-                @include('portal.partials.calendar-selection', ['panel' => $panel, 'clearUrl' => $clearUrl])
+                @include($dayPanel !== null ? 'portal.partials.calendar-day-selection' : 'portal.partials.calendar-selection', ['panel' => $panel, 'dayPanel' => $dayPanel, 'clearUrl' => $clearUrl])
             </div>
         @endif
 
         {{-- Legenda (U7) — wyłącznie pozycje, które występują w widocznym tygodniu. --}}
         <div class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted">
             <span><i class="mr-1 inline-block size-3 rounded-sm border border-line bg-white align-[-2px]"></i>{{ __('Price of a stay from this night') }}</span>
-            <span><i class="mr-1 inline-block size-3 rounded-sm bg-b500/30 align-[-2px]"></i>{{ __('Your stay — click the arrival day, then the departure day') }}</span>
+            <span><i class="mr-1 inline-block size-3 rounded-sm bg-b500/30 align-[-2px]"></i>{{ $dayMode ? __('Your choice — click a day for a day ticket, then another day for a stay') : __('Your stay — click the arrival day, then the departure day') }}</span>
+            @if ($dayMode)
+                <span><b class="mr-1 font-semibold text-ok">{{ __('day') }}</b>{{ __('Price of a day ticket on this day') }}</span>
+            @endif
             @if ($hasBundle)
                 <span><i class="mr-1 inline-block size-3 rounded-sm bg-b50 align-[-2px]"></i>{{ __('Inside a bundle — start earlier') }}</span>
             @endif

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DayHolderEffect;
+use App\Enums\ParticipantRole;
 use App\Enums\ReservationKind;
 
 /**
@@ -26,6 +27,42 @@ final readonly class DayPriceBreakdown
         public ?DayHolderEffect $holderEffect = null,
         public int $holderDiscountInCents = 0,
     ) {}
+
+    /**
+     * Wycena odtworzona z zamrożonego rozbicia (`reservation_terms.price_breakdown` dnia,
+     * `ReservationTermsSnapshot::dayBreakdown()`) — do opisu ceny dla wędkarza (zadanie 086). `null`, gdy rozbicia nie ma
+     * (cena uzgodniona bez stawki) albo nie jest rozbiciem dnia.
+     *
+     * @param  array<string, mixed>|null  $snapshot
+     */
+    public static function fromSnapshot(?array $snapshot): ?self
+    {
+        $kind = ReservationKind::tryFrom((string) ($snapshot['kind'] ?? ''));
+
+        if ($kind === null) {
+            return null;
+        }
+
+        $lines = [];
+
+        foreach ((array) ($snapshot['lines'] ?? []) as $line) {
+            $lines[(string) ($line['role'] ?? '')] = $line;
+        }
+
+        $angler = $lines[ParticipantRole::Angler->value] ?? [];
+        $companion = $lines[ParticipantRole::Companion->value] ?? [];
+
+        return new self(
+            $kind,
+            (int) ($angler['people'] ?? 1),
+            (int) ($companion['people'] ?? 0),
+            isset($angler['amount_per_person_cents']) ? (int) $angler['amount_per_person_cents'] : null,
+            (int) ($companion['amount_per_person_cents'] ?? 0),
+            (int) ($snapshot['reservation_fee_cents'] ?? 0),
+            DayHolderEffect::tryFrom((string) ($snapshot['holder_effect'] ?? '')),
+            (int) ($snapshot['holder_discount_cents'] ?? 0),
+        );
+    }
 
     public function isPriced(): bool
     {

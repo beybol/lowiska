@@ -233,7 +233,8 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
     przy KAŻDYM żądaniu z zakresu widoczności (`PortalFisheries::published()`); wycofane z publikacji między
     żądaniami kończy się 404. Publiczne są wyłącznie akcje użytkownika, a ich argumenty to dane od klienta.
 - **Stan w adresie, nazwy parametrów zależne od języka** — jeden dom: `PortalRoutes::CALENDAR_PARAMS`
-  (PL `tydzien`/`lowiacych`/`grupa`/`cecha`/`doba`/`st`/`od`/`doby`, EN `week`/`anglers`/`group`/`feature`/`night`/`pos`/`from`/`nights`).
+  (PL `tydzien`/`lowiacych`/`grupa`/`cecha`/`doba`/`st`/`od`/`doby`/`dniowka`, EN `week`/`anglers`/`group`/`feature`/`night`/`pos`/`from`/`nights`/`day-ticket`).
+  Okno „Kup wejściówkę" NIE ma parametrów w adresie kalendarza — jego wybór niesie adres strony zakupu (§12).
   Wartości grup i cech to slugi z nazw (`slug-cechy:slug-opcji` dla wyboru); nieznane i błędne
   wartości spadają do domyślnych — także tydzień spoza okna, do którego prowadzą linki (przed bieżącym
   tygodniem albo po końcu ostatniego okresu sprzedaży). Canonical i `hreflang` — bez parametrów (`PortalRoutes::alternates()`);
@@ -279,6 +280,30 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   `dostepnosc.md` §1), rozbicie ceny CAŁEGO zakresu z `StayPriceExplanation` (`cennik.md` §5) albo odmowa ze słownika
   powodów, usługi obowiązkowe pod sumą i „Rezerwuj" (`data-calendar-book`) do konfiguratora z dokładnie tym zakresem —
   tylko gdy `OnlineSale::stayUrl()` zwraca adres. `PortalCalendar` i panel tylko formatują kwoty dla wędkarza.
+- **Dniówki w siatce — `PortalDayTickets`** (zadanie 086; logika dnia poza `PortalCalendar`, który jest ponad progiem
+  złożoności — nie dokładaj mu gałęzi). W łowisku z dniówkami (`day_ticket_sale_enabled`):
+  - **pierwszy klik zaznacza cały DZIEŃ** (`StayRangeSelection` w trybie dnia, stan `st` + `od` + `dniowka=1`, bez
+    `doby`) — także dzień, w którym wolna jest tylko dniówka. Klik w inny dzień wiersza przechodzi w pobyt w połówkach
+    (jak §6 wyżej), klik w ten sam dzień zdejmuje zaznaczenie. Bez sprzedaży dniówek flaga w adresie jest ignorowana;
+  - **okno dnia — `PortalDayPanel`** (`calendar-day-selection`, dymek i pas na telefonie jak panel pobytu): „Kup dniówkę"
+    z ceną (`DayOffer`, tryb zajętości siatki) albo wyłączona z powodem ze słownika odmów, i „Zarezerwuj dobę" — jedna
+    doba od tego dnia albo najkrótszy sprzedawalny pobyt (`StayOffer::shortestOffer()`), z ceną; bez pobytu — informacja,
+    że wolna jest tylko dniówka. Przyciski prowadzą do konfiguratorów (§12) tylko, gdy działa zakup online
+    (`OnlineSale::dayUrl()` / `stayUrl()`);
+  - **komórka** ma pod ceną doby „dzień N zł" (`data-day-price`) — cena dniówki dla wybranej liczby łowiących, bez ulgi
+    posiadacza, wyłącznie w dniu, który `DaySellability` sprzedaje; doba, której nie da się zacząć, nie ma ceny doby;
+  - **dniówka sprzedana to prostokąt na całą komórkę dnia** (`data-day-ticket-bar`, bez ukosów), tylko przy publicznej
+    dostępności i bez danych rezerwacji (§9). Doba zajęta WYŁĄCZNIE przez dniówki nie jest paskiem „Zajęte" (stan
+    komórki `day_taken`) — to luka bez ceny. ⚠️ Werdykty i kwoty z warstwy dnia (`DaySellability`, `DayPricing`), sloty
+    z relacji wczytanej przez siatkę — komórka nie pyta bazy.
+- **Wejściówki nad siatką** (zadanie 086, łowisko z `day_pass_sale_enabled`): przycisk „Kup wejściówkę" to OSOBNY mały
+  komponent `Livewire\Portal\DayPassPicker` — mały kalendarz czterech tygodni od dziś z dniami w sprzedaży
+  (`DayPassDays`: okres sprzedaży, wyprzedzenie, dziś po godzinie granicznej wyłączone), dwa pola osób, cena na żywo
+  i przejście do strony zakupu wejściówki; bez skryptu przycisk jest linkiem do strony zakupu. Dzień spoza listy
+  `DayPassDays` komponent ignoruje, łowisko pobiera po zablokowanym id z łowisk opublikowanych (bez sprzedaży
+  wejściówek — 404). W nagłówku dni liczba osób na wejściówkach (`DayPassCounter`, tylko opłacone — `zakup-online.md`
+  §4) — wyłącznie przy publicznej dostępności. Na telefonie przycisk i liczba wybranej doby stoją w pasku nad listą
+  stanowisk.
 - **Telefon:** pasek dób i lista stanowisk dla doby (`doba`); dotknięcie stanowiska to pierwszy klik i otwiera kartę
   z **wierszem tygodnia tego stanowiska** — ten sam widok częściowy (`calendar-week-row`) i ta sama reguła kliku co
   siatka i konfigurator rezerwacji (§12). ⚠️ Nie pisz dla telefonu drugiej implementacji zaznaczania.
@@ -518,6 +543,16 @@ Specyfikacja: [portal-v3](../project/mockups/portal-v3/README.md).
   „Zmień termin" wraca do kalendarza z tygodniem pierwszej doby, stanowiskiem, liczbą łowiących i zaznaczeniem —
   bez osób towarzyszących, usług i pozwolenia (wybór z kalendarza to nowy zakup); adres składa `PortalCalendar::url()`,
   więc wartości domyślne do niego nie trafiają. Reguły ekranu:
+  [`zakup-online.md`](zakup-online.md) §8.
+- **Konfigurator dniówki i wejściówki — `PortalRoutes::DAY_PURCHASE_PAGE`** (zadanie 086; `/pl/dniowka/{slug}`,
+  `/pl/wejsciowka/{slug}`, `/en/day-ticket/{slug}`, `/en/day-pass/{slug}`; parametry w `DAY_PURCHASE_PARAMS` — `st`/`pos`,
+  `dzien`/`day`, `lowiacych`/`anglers`, `towarzyszacych`/`companions`, `pozwolenie`/`permit`; stan w
+  `Orders\DayPurchaseState`, `dayPurchaseUrl()`, trasy `portal.day-purchase.{typ}.{język}`). Typ dnia niesie trasa
+  (`defaults('kind')`), nigdy adres ani formularz. Te same zasady co konfigurator rezerwacji: GET publiczny bez cache,
+  POST tworzy zamówienie (`auth`, `verified`, `two_factor`), `…/zaloguj` z rozpoznanego stanu, łowisko bez zakupu online
+  → 404. Ekran to komponent `Livewire\Portal\DayPurchase`; wejściówka nie ma stanowiska i mówi stałym tekstem, że nie
+  gwarantuje miejsca. Bloki wspólne z konfiguratorem rezerwacji (pozwolenie, cena, logowanie i „Dalej") to widoki
+  częściowe `portal.order.partials.*` — ⚠️ nie kopiuj ich do kolejnego konfiguratora. Reguły ekranu:
   [`zakup-online.md`](zakup-online.md) §8.
 - **Wspólne podsumowanie** — jeden widok dla każdego składu zamówienia; co pokazuje i co sprawdza serwer:
   [`zakup-online.md`](zakup-online.md) §7. Termin blokady bez skryptu: godzina w strefie łowiska i `meta refresh`.

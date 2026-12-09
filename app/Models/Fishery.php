@@ -63,6 +63,8 @@ class Fishery extends Model implements HasMedia
         'weekend_days',
         'sale_horizon_days',
         'refund_policy',
+        // Polityka zwrotu dniówek i wejściówek (zadanie 086) — pusta = bez zwrotu (086-R7).
+        'day_sale_refund_policy',
         // Opłata rezerwacyjna i cena posiadacza pozwolenia — sekcje ekranu „Cennik" (zadanie 060, ADR-032).
         'reservation_fee',
         'holder_price_mode',
@@ -117,6 +119,8 @@ class Fishery extends Model implements HasMedia
         // Progi zwrotu `{days, percent}` — kolumna JSON wzorem `weekend_days` (zadanie 021).
         // Pusta = „polityka nieustawiona"; czyta je `RefundPolicy`.
         'refund_policy' => 'array',
+        // Progi zwrotu dnia — ten sam kształt; brak progów = bez zwrotu, nie „nieustawiona" (086-R7).
+        'day_sale_refund_policy' => 'array',
         // ⚠️ Trzy flagi z trzecim stanem: `null` = „nie podano", nie „nie" (zadanie 021).
         // Formularz dostaje je jako 1/0 — `EditFishery::mutateFormDataBeforeFill()`.
         'fishing_license_required' => 'boolean',

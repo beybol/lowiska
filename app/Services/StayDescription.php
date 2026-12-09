@@ -99,8 +99,14 @@ final readonly class StayDescription
     {
         $arrival = $order->local($item->starts_at);
         $departure = $order->local($item->ends_at);
+        $day = $item->dayKind();
 
-        return $arrival === null || $departure === null ? null : self::between($arrival, $departure, (int) $item->nights);
+        if ($arrival === null || $departure === null) {
+            return null;
+        }
+
+        // Dzień w zamówieniu (zadanie 086) — godziny dnia z zapisanego przedziału pozycji.
+        return $day === null ? self::between($arrival, $departure, (int) $item->nights) : self::dayBetween($arrival, $departure, $day);
     }
 
     /** „śr 9.12.2026 od 13:00" */

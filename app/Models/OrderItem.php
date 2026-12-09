@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\UtcDateTime;
 use App\Enums\OrderItemKind;
+use App\Enums\ReservationKind;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,8 +29,11 @@ class OrderItem extends Model
 {
     use LogsActivity;
 
-    /** Wersja kształtu `snapshot` — zmiana kształtu podnosi wersję (jak `ReservationTerms::SCHEMA_VERSION`). */
-    public const SNAPSHOT_VERSION = 1;
+    /**
+     * Wersja kształtu `snapshot` — zmiana kształtu podnosi wersję (jak `ReservationTerms::SCHEMA_VERSION`).
+     * 2 — pozycja dnia (zadanie 086): klucz `day` (typ i data) i `terms.day`; pobyt i pozwolenie bez zmian.
+     */
+    public const SNAPSHOT_VERSION = 2;
 
     protected $fillable = [
         'order_id',
@@ -127,12 +131,24 @@ class OrderItem extends Model
     }
 
     /** Krótki opis pozycji dla list i dziennika: nazwa stanowiska albo rodzaju pozwolenia z migawki. */
+    /** Typ dnia pozycji rezerwacji — dniówka albo wejściówka (zadanie 086); `null` dla pobytu i pozwolenia. */
+    public function dayKind(): ?ReservationKind
+    {
+        return ReservationKind::tryFrom((string) ($this->snapshot['day']['kind'] ?? ''));
+    }
+
+    public function isDay(): bool
+    {
+        return $this->dayKind() !== null;
+    }
+
     public function title(): string
     {
         $snapshot = $this->snapshot ?? [];
 
         return (string) ($this->kind === OrderItemKind::Reservation
-            ? ($snapshot['terms']['position_snapshot']['name'] ?? $this->kind->label())
+            // Wejściówka nie ma stanowiska — nazwą pozycji jest typ (zadanie 086).
+            ? ($snapshot['terms']['position_snapshot']['name'] ?? $this->dayKind()?->label() ?? $this->kind->label())
             : ($snapshot['permit_name'] ?? $this->kind->label()));
     }
 }

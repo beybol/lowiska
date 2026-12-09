@@ -25,6 +25,9 @@ use Filament\Schemas\Schema;
  * ⚠️ Progi to kolumna JSON na łowisku, bieżąca i bez wersji — tak jak cennik. Ekran niczego nie
  * liczy: znaczenie progów (daty w strefie łowiska, granica domknięta, 0% bliżej niż najbliższy)
  * ma jeden dom w `RefundPolicy`.
+ *
+ * Drugi zestaw progów — dniówki i wejściówki (zadanie 086, 086-R4, R7): widoczny, gdy łowisko sprzedaje dni albo ma
+ * już ustawione progi dnia. Brak progów dnia to świadome „bez zwrotu", nie „polityka nieustawiona".
  */
 class ManageRefundPolicy extends EditRecord
 {
@@ -76,30 +79,50 @@ class ManageRefundPolicy extends EditRecord
                 ->visible(fn (Get $get): bool => RefundPolicy::refundsNothingIn($get('refund_policy'))),
             Section::make(__('Refund tiers'))
                 ->description(__('How much of the whole paid amount — with all additional services — the angler gets back when cancelling at least N days before the first night. Cancelling closer than the nearest tier refunds nothing; after the first night starts there is no cancellation. A cancellation by the fishery is always a full refund.'))
+                ->schema([self::tiers('refund_policy', __('At least this many days before the stay'))]),
+            // Dniówki i wejściówki (zadanie 086): osobne progi, liczone do daty dnia; brak = bez zwrotu (086-R7).
+            Section::make(__('Day tickets and day passes'))
+                ->description(__('How much the angler gets back when cancelling a day ticket or a day pass at least N days before the day. Without tiers a cancelled day ticket or day pass is not refunded — the angler sees this before paying. After the day starts there is no cancellation.'))
+                ->visible(fn (Get $get): bool => $this->sellsDays() || RefundPolicy::normalize($get('day_sale_refund_policy')) !== [])
                 ->schema([
-                    Repeater::make('refund_policy')
-                        ->hiddenLabel()
-                        ->schema([
-                            TextInput::make('days')
-                                ->label(__('At least this many days before the stay'))
-                                ->integer()
-                                ->minValue(0)
-                                ->maxValue(365)
-                                ->required(),
-                            TextInput::make('percent')
-                                ->label(__('Refund (%)'))
-                                ->integer()
-                                ->minValue(0)
-                                ->maxValue(100)
-                                ->required(),
-                        ])
-                        ->columns(2)
-                        ->defaultItems(0)
-                        ->live()
-                        ->addActionLabel(__('Add a refund tier'))
-                        ->rules([new RefundTiersAreValid]),
+                    Callout::make(__('Day tickets and day passes are not refunded'))
+                        ->description(__('No tiers are set, so an angler who cancels a day ticket or a day pass gets nothing back.'))
+                        ->info()
+                        ->visible(fn (Get $get): bool => RefundPolicy::normalize($get('day_sale_refund_policy')) === []),
+                    self::tiers('day_sale_refund_policy', __('At least this many days before the day')),
                 ]),
         ]);
+    }
+
+    /** Progi zwrotu — ten sam repeater dla dób i dni (zadanie 086); znaczenie progów zna `RefundPolicy`. */
+    private static function tiers(string $name, string $daysLabel): Repeater
+    {
+        return Repeater::make($name)
+            ->hiddenLabel()
+            ->schema([
+                TextInput::make('days')
+                    ->label($daysLabel)
+                    ->integer()
+                    ->minValue(0)
+                    ->maxValue(365)
+                    ->required(),
+                TextInput::make('percent')
+                    ->label(__('Refund (%)'))
+                    ->integer()
+                    ->minValue(0)
+                    ->maxValue(100)
+                    ->required(),
+            ])
+            ->columns(2)
+            ->defaultItems(0)
+            ->live()
+            ->addActionLabel(__('Add a refund tier'))
+            ->rules([new RefundTiersAreValid]);
+    }
+
+    private function sellsDays(): bool
+    {
+        return (bool) $this->fishery()->day_ticket_sale_enabled || (bool) $this->fishery()->day_pass_sale_enabled;
     }
 
     /**
@@ -111,6 +134,7 @@ class ManageRefundPolicy extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['refund_policy'] = RefundPolicy::normalize($data['refund_policy'] ?? null);
+        $data['day_sale_refund_policy'] = RefundPolicy::normalize($data['day_sale_refund_policy'] ?? null);
 
         return $data;
     }
@@ -123,8 +147,11 @@ class ManageRefundPolicy extends EditRecord
      */
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        $tiers = RefundPolicy::normalize($data['refund_policy'] ?? null);
-        $data['refund_policy'] = $tiers === [] ? null : $tiers;
+        // Sekcja ukryta (łowisko bez dni) nie wysyła pola — wtedy kolumna zostaje bez zmian.
+        foreach (array_intersect(['refund_policy', 'day_sale_refund_policy'], array_keys($data)) as $column) {
+            $tiers = RefundPolicy::normalize($data[$column] ?? null);
+            $data[$column] = $tiers === [] ? null : $tiers;
+        }
 
         return $data;
     }

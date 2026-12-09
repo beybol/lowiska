@@ -89,7 +89,7 @@ test('the first click selects the shortest stay from that night — the address 
     $click = $calendar->selection()->click($a->id, day080('2026-05-13'));
 
     // Adres pierwszego kliku nie niesie liczby dób — długość dobiera warstwa oferty po wejściu pod adres.
-    expect($click['state'])->toBe(['position' => (string) $a->id, 'from' => '2026-05-13', 'nights' => null])
+    expect($click['state'])->toBe(['position' => (string) $a->id, 'from' => '2026-05-13', 'nights' => null, 'ticket' => null])
         // Ślad kliku: śr + czw + połowa pt (dzień wyjazdu).
         ->and($click['pending'])->toBe(['column' => 2, 'span' => 3, 'starts_before' => false, 'ends_after' => false])
         ->and($calendar->url($click['state']))->toContain('st='.$a->id.'&od=2026-05-13')
@@ -157,14 +157,14 @@ test('a later day sets the departure, an earlier day the arrival, the arrival da
 
     // Klik w pt = wyjazd w pt: doby śr i czw.
     expect($selection->click($a->id, day080('2026-05-15'))['state'])
-        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-13', 'nights' => '2'])
+        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-13', 'nights' => '2', 'ticket' => null])
         ->and($selection->click($a->id, day080('2026-05-11'))['state'])
-        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-11', 'nights' => '3'])
+        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-11', 'nights' => '3', 'ticket' => null])
         ->and($selection->click($a->id, day080('2026-05-13'))['state'])
-        ->toBe(['position' => (string) $a->id, 'from' => null, 'nights' => null])
+        ->toBe(['position' => (string) $a->id, 'from' => null, 'nights' => null, 'ticket' => null])
         // Klik w bieżący dzień wyjazdu przedłuża pobyt o dobę.
         ->and($selection->click($a->id, day080('2026-05-14'))['state'])
-        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-13', 'nights' => '2']);
+        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-13', 'nights' => '2', 'ticket' => null]);
 
     // Klik, który niczego by nie zmienił, nie jest linkiem: pobyt śr–sob rano kończy się przed zajętą sobotą.
     $full = selectionCalendar($fishery, ['st' => $a->id, 'od' => '2026-05-13', 'doby' => 3])->selection();
@@ -179,7 +179,7 @@ test('a click in another row starts a new selection there', function () {
     $selection = selectionCalendar($fishery, ['st' => $a->id, 'od' => '2026-05-13', 'doby' => 2])->selection();
 
     expect($selection->click($b->id, day080('2026-05-12'))['state'])
-        ->toBe(['position' => (string) $b->id, 'from' => '2026-05-12', 'nights' => null]);
+        ->toBe(['position' => (string) $b->id, 'from' => '2026-05-12', 'nights' => null, 'ticket' => null]);
 });
 
 /**
@@ -195,10 +195,10 @@ test('a night next to a booked one can still join a longer stay, and the booked 
     expect($calendar->gridCell($a->id, day080('2026-05-12'))?->sellable)->toBeFalse()
         // Klik w śr = wyjazd w środę: ostatnia doba to wt, która do pobytu należeć może.
         ->and($selection->click($a->id, day080('2026-05-13'))['state'])
-        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-11', 'nights' => '2'])
+        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-11', 'nights' => '2', 'ticket' => null])
         // Klik w czw = ostatnią dobą byłaby zajęta śr — zakres zatrzymuje się przed nią, na tym samym wyjeździe w środę.
         ->and($selection->click($a->id, day080('2026-05-14'))['state'])
-        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-11', 'nights' => '2']);
+        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-11', 'nights' => '2', 'ticket' => null]);
 });
 
 /**
@@ -212,7 +212,7 @@ test('a selection stops before a night beyond the sale horizon or without a pric
 
     // Klik w nd 17.05: doby pt i sob leżą poza horyzontem — zakres kończy się na czw (wyjazd w piątek).
     expect($beyondHorizon->selection()->click($a->id, day080('2026-05-17'))['state'])
-        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-12', 'nights' => '3']);
+        ->toBe(['position' => (string) $a->id, 'from' => '2026-05-12', 'nights' => '3', 'ticket' => null]);
 
     // Drugie łowisko bez horyzontu, za to z cennikiem do czw 14.05 — ten sam skutek z powodu braku ceny.
     [$other, $b] = selectionFishery(['name' => 'Zalew Bez Ceny', 'min_nights' => 2]);
@@ -222,7 +222,7 @@ test('a selection stops before a night beyond the sale horizon or without a pric
     $unpriced = selectionCalendar($other, ['st' => $b->id, 'od' => '2026-05-12', 'doby' => 2]);
 
     expect($unpriced->selection()->click($b->id, day080('2026-05-17'))['state'])
-        ->toBe(['position' => (string) $b->id, 'from' => '2026-05-12', 'nights' => '3']);
+        ->toBe(['position' => (string) $b->id, 'from' => '2026-05-12', 'nights' => '3', 'ticket' => null]);
 });
 
 test('a selection never grows beyond the longest stay the configurator takes', function () {
@@ -408,8 +408,8 @@ test('tapping a position on the phone is the first click on the viewed night; a 
     ReservationFixtures::book($a, '2026-05-13', 1, ['angler' => new AnglerDetails('Jan', 'jan@example.com')]);
     $calendar = selectionCalendar($fishery, ['doba' => '2026-05-13']);
 
-    expect($calendar->selection()->tap($b->id))->toBe(['position' => (string) $b->id, 'from' => '2026-05-13', 'nights' => null])
-        ->and($calendar->selection()->tap($a->id))->toBe(['position' => (string) $a->id, 'from' => null, 'nights' => null])
+    expect($calendar->selection()->tap($b->id))->toBe(['position' => (string) $b->id, 'from' => '2026-05-13', 'nights' => null, 'ticket' => null])
+        ->and($calendar->selection()->tap($a->id))->toBe(['position' => (string) $a->id, 'from' => null, 'nights' => null, 'ticket' => null])
         ->and($calendar->selection()->tap(999999))->toBeNull();
 
     // Karta bez zaznaczenia zamyka się drugim dotknięciem; z zaznaczeniem dotknięcie nie robi nic (zdejmuje ✕).

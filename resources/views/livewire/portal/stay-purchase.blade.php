@@ -42,6 +42,11 @@
     $dropped = StayPurchaseController::droppedNotice($configuration);
     $maxAnglers = $position->max_anglers ?? $position->max_people ?? StayPurchaseState::MAX_PEOPLE;
     $maxCompanions = $position->max_people === null ? StayPurchaseState::MAX_PEOPLE : max(0, (int) $position->max_people - $state->anglers);
+    // Pola „Dalej" — ROZPOZNANY stan pod kluczami technicznymi (wspólna część `order-next`).
+    $orderFields = array_filter(['position' => $state->position, 'from' => $state->from, 'nights' => $state->nights, 'anglers' => $state->anglers, 'companions' => $state->companions, 'permit' => $state->permit], fn ($value) => $value !== null);
+    foreach ($state->services as $serviceId => $quantity) {
+        $orderFields["services[{$serviceId}]"] = $quantity;
+    }
     $box = 'rounded-md border border-line bg-white p-5';
     $field = 'w-24 rounded-md border border-line bg-white px-3 py-2';
     $dateField = 'rounded-md border border-line bg-white px-3 py-2';
@@ -133,47 +138,7 @@
             @endif
         </div>
 
-        @if ($usedPermit !== null)
-            {{-- Posiadacz: pozwolenie dobiera system (073 R39) — wędkarz go nie wybiera, widzi które. --}}
-            <p class="rounded-md bg-ok-bg px-4 py-3 text-[14px] text-ok" role="status" data-permit-used="{{ $usedPermit->getKey() }}">
-                {{ __('We will use your permit ":name" (no. :number) — you book at the permit holder price.', ['name' => $usedPermit->permit_name, 'number' => $usedPermit->number]) }}
-            </p>
-        @elseif ($configuration->cards !== [])
-            <div class="{{ $box }}" data-permit-choice>
-                <h2 class="font-semibold text-ink">{{ __('This position requires a permit') }}</h2>
-                <p class="mt-1 text-[14px] text-ink2">
-                    {{ $user === null
-                        ? __('If you do not have a permit covering this fishery, choose one — you buy it together with the reservation and pay for the stay as a permit holder.')
-                        : __('You do not have a permit covering this stay. Choose one — you buy it together with the reservation and pay for the stay as a permit holder.') }}
-                </p>
-                <ul class="mt-3 flex flex-col gap-2">
-                    @foreach ($configuration->cards as $card)
-                        @php
-                            $chosen = $configuration->selected !== null && $configuration->selected->permit->is($card->permit);
-                            $limits = $card->permit->reservationLimitsLabel();
-                        @endphp
-                        <li wire:key="permit-{{ $card->permit->getKey() }}">
-                            <label class="flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-[14px] {{ $chosen ? 'border-b600 bg-b50' : 'border-line bg-white hover:border-b300' }}" data-permit-option="{{ $card->permit->getKey() }}">
-                                <span class="flex items-start gap-3">
-                                    <input type="radio" name="{{ $params['permit'] }}" value="{{ $card->permit->getKey() }}" class="mt-1" @checked($chosen) wire:model.live="permit">
-                                    <span>
-                                        <b>{{ $card->permit->name }}</b>
-                                        <span class="block text-[13px] text-muted">
-                                            {{ __('Season') }}: {{ $card->seasonLabel() }}@if ($card->fisheries !== []) · {{ implode(', ', $card->fisheries) }}@endif@if ($limits !== null) · {{ $limits }}@endif
-                                        </span>
-                                        @if ($card->lastUnits)
-                                            <span class="block text-[13px] font-semibold text-warn">{{ __('Last units') }}</span>
-                                        @endif
-                                    </span>
-                                </span>
-                                <span class="whitespace-nowrap font-semibold">{{ $card->priceLabel() }}</span>
-                            </label>
-                        </li>
-                    @endforeach
-                </ul>
-                <p class="mt-3 text-[13px] text-muted">{{ __('Without a permit this position can not be booked. A permit for a child is bought on the fishery page, in the "Permits" tab.') }}</p>
-            </div>
-        @endif
+        @include('portal.order.partials.permit-choice', ['cards' => $configuration->cards, 'selected' => $configuration->selected, 'permitParam' => $params['permit']])
 
         @if ($configuration->quote->lines !== [])
             <div class="{{ $box }}" data-stay-services>
@@ -227,70 +192,14 @@
     @elseif ($price === null)
         <p class="mt-6 rounded-md bg-b50 px-4 py-3 text-[14.5px] text-b700" role="status" data-stay-needs-permit>{{ __('Choose a permit to see the amount to pay.') }}</p>
     @else
-        <div class="{{ $box }} mt-6" data-stay-price>
-            <h2 class="font-semibold text-ink">{{ __('To pay') }}</h2>
-            <dl class="mt-3 flex flex-col gap-2 text-[14.5px]">
-                @foreach ($price['nights'] as $night)
-                    <div data-stay-night>
-                        <div class="flex justify-between gap-3 font-semibold"><dt>{{ $night['label'] }}</dt><dd class="whitespace-nowrap">{{ $money($night['total_cents']) }}</dd></div>
-                        @foreach ($night['lines'] as $line)
-                            <div class="flex justify-between gap-3 pl-3 text-[13px] text-muted"><dt>{{ $line['label'] }}</dt><dd class="whitespace-nowrap">{{ $money($line['amount_cents']) }}</dd></div>
-                        @endforeach
-                    </div>
-                @endforeach
-                @foreach ($price['services'] as $line)
-                    <div class="flex justify-between gap-3" data-stay-service-line><dt>{{ $line['label'] }}</dt><dd class="whitespace-nowrap">{{ $money($line['amount_cents']) }}</dd></div>
-                @endforeach
-                @if ($configuration->selected !== null)
-                    <div class="flex justify-between gap-3" data-stay-permit-line>
-                        <dt>{{ __('Permit') }} · {{ $configuration->selected->permit->name }}</dt>
-                        <dd class="whitespace-nowrap">{{ $configuration->selected->priceLabel() }}</dd>
-                    </div>
-                @endif
-                <div class="flex justify-between gap-3 border-t border-line pt-2 font-semibold" data-stay-total>
-                    <dt>{{ __('Total') }}</dt>
-                    <dd class="whitespace-nowrap">{{ $money($configuration->totalCents()) }}</dd>
-                </div>
-            </dl>
-        </div>
+        @include('portal.order.partials.price', ['selected' => $configuration->selected, 'totalCents' => $configuration->totalCents(), 'prefix' => 'stay'])
 
-        @if ($user === null)
-            <div class="{{ $box }} mt-5" data-stay-sign-in>
-                <h2 class="font-semibold text-ink">{{ __('Log in to book') }}</h2>
-                <p class="mt-1 text-[14px] text-ink2">{{ __('A reservation is made from an angler account. After logging in you will come back here with your choice kept.') }}</p>
-                <div class="mt-4 flex flex-wrap gap-3">
-                    <a href="{{ $signInUrl }}" rel="nofollow" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ __('Log in') }}</a>
-                    <a href="{{ $registerUrl }}" rel="nofollow" class="rounded-md border border-line bg-white px-5 py-2.5 font-semibold text-ink">{{ __('Create an account') }}</a>
-                </div>
-            </div>
-        @elseif (! $user->hasVerifiedEmail())
-            <div class="{{ $box }} mt-5" data-stay-verify>
-                <h2 class="font-semibold text-ink">{{ __('Confirm your email address') }}</h2>
-                <p class="mt-1 text-[14px] text-ink2">{{ __('Buying online needs a confirmed email address. Use the link we sent you and come back here.') }}</p>
-                <a href="{{ route('verification.notice') }}" class="mt-4 inline-block rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700">{{ __('Confirm the address') }}</a>
-            </div>
-        @else
-            {{-- „Dalej" niesie ROZPOZNANY stan pod kluczami technicznymi; serwer liczy wszystko od nowa (R229). --}}
-            <form method="POST" action="{{ route($routeName.'.store', ['fishery' => $fishery->slug]) }}" class="mt-5 flex flex-col gap-3" data-stay-order>
-                @csrf
-                <input type="hidden" name="position" value="{{ $state->position }}">
-                <input type="hidden" name="from" value="{{ $state->from }}">
-                <input type="hidden" name="nights" value="{{ $state->nights }}">
-                <input type="hidden" name="anglers" value="{{ $state->anglers }}">
-                <input type="hidden" name="companions" value="{{ $state->companions }}">
-                @foreach ($state->services as $serviceId => $quantity)
-                    <input type="hidden" name="services[{{ $serviceId }}]" value="{{ $quantity }}">
-                @endforeach
-                @if ($state->permit !== null)
-                    <input type="hidden" name="permit" value="{{ $state->permit }}">
-                @endif
-
-                <div class="flex flex-wrap items-center gap-3">
-                    <button type="submit" class="rounded-md bg-b600 px-5 py-2.5 font-semibold text-white hover:bg-b700" data-stay-next>{{ __('Next — summary') }}</button>
-                    <a href="{{ $changeDatesUrl }}" rel="nofollow" class="rounded-md border border-line bg-white px-5 py-2.5 font-semibold text-ink">{{ __('Back to the calendar') }}</a>
-                </div>
-                <p class="text-[13px] text-muted">{{ __('After you click Next we hold the position for you for :minutes minutes — nothing is charged yet.', ['minutes' => (int) config('orders.hold_minutes')]) }}</p>
-            </form>
-        @endif
+        @include('portal.order.partials.order-next', [
+            'storeUrl' => route($routeName.'.store', ['fishery' => $fishery->slug]),
+            'hidden' => $orderFields,
+            'backUrl' => $changeDatesUrl,
+            'holdsPosition' => true,
+            'prefix' => 'stay',
+        ])
     @endif
 </section>

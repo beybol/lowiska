@@ -20,8 +20,7 @@
     ];
     $fisheryUrl = $order->fishery ? \App\Services\PortalRoutes::fisheryUrl($order->fishery) : null;
     // „Sprawdź termin ponownie" (073 R102): zamówienie z rezerwacją wraca do konfiguratora z tym samym wyborem (076).
-    $configuratorState = \App\Services\Orders\OrderSummary::configuratorState($order);
-    $againUrl = $order->fishery && $configuratorState ? \App\Services\PortalRoutes::stayPurchaseUrl($order->fishery, $configuratorState) : $fisheryUrl;
+    $againUrl = \App\Services\Orders\OrderSummary::configuratorUrl($order) ?? $fisheryUrl;
     $deadline = (string) $order->local($order->hold_expires_at)?->format('H:i');
 @endphp
 

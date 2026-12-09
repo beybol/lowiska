@@ -106,7 +106,8 @@ final class ReservationTermsSnapshot
             'agreed_total_cents' => $agreedTotalCents,
             'total_cents' => $agreedTotalCents ?? (int) $computed,
             'price_breakdown' => $breakdown === null ? null : self::dayBreakdown($breakdown),
-            'refund_policy' => [],
+            // Polityka zwrotu DNIA z chwili zapisu (zadanie 086); pusta = bez zwrotu (086-R7).
+            'refund_policy' => RefundPolicy::forDays($fishery)->tiers(),
             'position_snapshot' => $position === null ? null : self::position($position, []),
             'services' => [],
             'documents' => self::documents($fishery),

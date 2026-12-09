@@ -55,7 +55,8 @@
                         @endphp
                         <span class="absolute top-1 bottom-1 left-0 {{ $bar['kind'] === 'blocked' ? $hatched : 'bg-line2' }}" style="z-index:5;{{ $shape['style'] }}"
                               title="{{ $bar['kind'] === 'blocked' ? $bar['title'] : __('Booked') }}"
-                              @if ($bar['kind'] === 'blocked') data-blocked @else data-occupied @endif></span>
+                              @if ($bar['kind'] === 'blocked') data-blocked @else data-occupied @endif
+                              @if ($bar['day'] ?? false) data-day-ticket-bar @endif></span>
                     @endif
                 @endforeach
                 @if ($selectionBar !== null && $selectionBar['column'] === $index)

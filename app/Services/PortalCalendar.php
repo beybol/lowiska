@@ -33,7 +33,7 @@ use Illuminate\Support\Str;
 final class PortalCalendar
 {
     /** Stan bez zaznaczenia i bez oglądanego stanowiska — nadpisanie dla `url()` i `with()`. */
-    public const NO_SELECTION = ['position' => null, 'from' => null, 'nights' => null];
+    public const NO_SELECTION = ['position' => null, 'from' => null, 'nights' => null, 'ticket' => null];
 
     /** @var array<string, string> */
     private array $state;
@@ -55,6 +55,8 @@ final class PortalCalendar
     private ?SaleCalendar $saleCalendar = null;
 
     private ?PortalCalendarSelection $selection = null;
+
+    private ?PortalDayTickets $dayTickets = null;
 
     /** Domyślny tydzień — liczony RAZ: woła go każdy link siatki przez `url()` (038, N+1). */
     private ?CarbonImmutable $defaultWeek = null;
@@ -385,6 +387,8 @@ final class PortalCalendar
         foreach ($visible->sort(fn (Position $a, Position $b): int => strnatcasecmp($a->name, $b->name)) as $position) {
             $gridRow = $this->gridRow((int) $position->id);
             $cells = $gridRow === null ? [] : array_map(fn (SaleCalendarCell $cell): array => $this->cell($cell, $today), $gridRow->cells);
+            // Dniówki PRZED paskami dób: doba zajęta wyłącznie dniówką nie jest paskiem „Zajęte" (zadanie 086).
+            [$cells, $dayBars] = $this->dayTickets()->mark($cells, $gridRow);
             [$cells, $bars] = $this->stayBars($cells, $gridRow);
 
             $rows[] = [
@@ -397,7 +401,7 @@ final class PortalCalendar
                     ])
                     : null,
                 'cells' => $cells,
-                'bars' => $bars,
+                'bars' => [...$bars, ...$dayBars],
             ];
         }
 
@@ -532,7 +536,14 @@ final class PortalCalendar
             $this->state['position'] ?? null,
             $this->state['from'] ?? null,
             $this->state['nights'] ?? null,
+            $this->state['ticket'] ?? null,
         );
+    }
+
+    /** Dniówki w siatce — tryb „pierwszy klik = dzień", cena dnia w komórce, prostokąty zajętości (zadanie 086). */
+    public function dayTickets(): PortalDayTickets
+    {
+        return $this->dayTickets ??= new PortalDayTickets($this);
     }
 
     public function fishery(): Fishery

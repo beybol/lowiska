@@ -28,7 +28,7 @@ use Livewire\Component;
 class FisheryCalendar extends Component
 {
     /** Klucze stanu = właściwości komponentu = klucze `PortalRoutes::CALENDAR_PARAMS`. */
-    private const STATE = ['week', 'anglers', 'group', 'features', 'day', 'position', 'from', 'nights'];
+    private const STATE = ['week', 'anglers', 'group', 'features', 'day', 'position', 'from', 'nights', 'ticket'];
 
     #[Locked]
     public int $fisheryId;
@@ -48,6 +48,9 @@ class FisheryCalendar extends Component
     public ?string $from = '';
 
     public ?string $nights = '';
+
+    /** Zaznaczony cały dzień w łowisku z dniówkami (`1`, zadanie 086). */
+    public ?string $ticket = '';
 
     private ?Fishery $fishery = null;
 

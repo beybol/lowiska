@@ -154,19 +154,22 @@ final readonly class StayPurchaseState
         return new self($this->position, $this->from, $this->nights, $this->anglers, $this->companions, $this->services, $permit);
     }
 
-    private static function id(mixed $value): ?int
+    /** Kształt wartości z adresu — wspólny z `DayPurchaseState` (zadanie 086). */
+    public static function id(mixed $value): ?int
     {
         return is_scalar($value) && preg_match('/^[1-9][0-9]{0,9}$/', (string) $value) === 1 ? (int) $value : null;
     }
 
-    private static function number(mixed $value, int $min, int $max, int $default): int
+    /** Kształt wartości z adresu — wspólny z `DayPurchaseState` (zadanie 086). */
+    public static function number(mixed $value, int $min, int $max, int $default): int
     {
         return is_scalar($value) && preg_match('/^[0-9]{1,4}$/', (string) $value) === 1
             ? max($min, min($max, (int) $value))
             : $default;
     }
 
-    private static function date(mixed $value): ?string
+    /** Kształt wartości z adresu — wspólny z `DayPurchaseState` (zadanie 086). */
+    public static function date(mixed $value): ?string
     {
         if (! is_string($value) || preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/', $value, $parts) !== 1) {
             return null;

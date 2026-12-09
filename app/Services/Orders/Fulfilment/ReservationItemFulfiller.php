@@ -3,6 +3,7 @@
 namespace App\Services\Orders\Fulfilment;
 
 use App\Enums\OrderItemKind;
+use App\Enums\ReservationKind;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PermitPurchase;
@@ -35,7 +36,10 @@ final class ReservationItemFulfiller implements OrderItemFulfiller
     {
         $snapshot = $item->snapshot ?? [];
 
-        if ($item->kind !== OrderItemKind::Reservation || $item->position_id === null || ! is_array($snapshot['terms'] ?? null)) {
+        // Wejściówka (zadanie 086) nie ma stanowiska; pobyt i dniówka — zawsze.
+        $positionless = $item->dayKind() === ReservationKind::DayPass;
+
+        if ($item->kind !== OrderItemKind::Reservation || ($item->position_id === null) !== $positionless || ! is_array($snapshot['terms'] ?? null)) {
             throw new OrderItemRefused('the reservation item has no position or no frozen terms');
         }
 

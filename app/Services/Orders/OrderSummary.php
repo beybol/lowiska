@@ -8,6 +8,8 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ReservationTerms;
 use App\Services\AnglerReservationView;
+use App\Services\PortalRoutes;
+use App\Services\RefundPolicy;
 use App\Services\StayDescription;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -48,7 +50,8 @@ final class OrderSummary
     public static function configuratorState(Order $order): ?StayPurchaseState
     {
         $item = $order->items->first(fn (OrderItem $item): bool => $item->kind === OrderItemKind::Reservation);
-        if ($item === null || $item->position_id === null || $item->first_night_on === null) {
+        // Dzień wraca do konfiguratora dnia — `DayPurchaseState::ofOrder()` (zadanie 086).
+        if ($item === null || $item->isDay() || $item->position_id === null || $item->first_night_on === null) {
             return null;
         }
 
@@ -72,6 +75,49 @@ final class OrderSummary
             services: $services,
             permit: isset($snapshot['future_permit_id']) ? (int) $snapshot['future_permit_id'] : null,
         );
+    }
+
+    /**
+     * Stan konfiguratora DNIA odtworzony z pozycji dnia (zadanie 086) — odpowiednik `configuratorState()`.
+     * `null` — zamówienie bez dniówki i wejściówki.
+     */
+    public static function dayConfiguratorState(Order $order): ?DayPurchaseState
+    {
+        $item = $order->items->first(fn (OrderItem $item): bool => $item->kind === OrderItemKind::Reservation && $item->isDay());
+        $kind = $item?->dayKind();
+
+        if ($item === null || $kind === null) {
+            return null;
+        }
+
+        $snapshot = $item->snapshot ?? [];
+
+        return new DayPurchaseState(
+            kind: $kind,
+            position: $item->position_id === null ? null : (int) $item->position_id,
+            date: (string) ($snapshot['day']['date'] ?? $item->first_night_on?->toDateString()),
+            anglers: (int) ($snapshot['terms']['anglers'] ?? 1),
+            companions: (int) ($snapshot['terms']['companions'] ?? 0),
+            permit: isset($snapshot['future_permit_id']) ? (int) $snapshot['future_permit_id'] : null,
+        );
+    }
+
+    /**
+     * Konfigurator z wyborem zamówienia — pobytu albo dnia (zadanie 086): „Zmień wybór" i „Sprawdź termin ponownie".
+     * `null` — zamówienie bez rezerwacji albo bez łowiska.
+     */
+    public static function configuratorUrl(Order $order): ?string
+    {
+        $fishery = $order->fishery;
+        $stay = self::configuratorState($order);
+        $day = self::dayConfiguratorState($order);
+
+        return match (true) {
+            $fishery === null => null,
+            $stay !== null => PortalRoutes::stayPurchaseUrl($fishery, $stay),
+            $day !== null => PortalRoutes::dayPurchaseUrl($fishery, $day),
+            default => null,
+        };
     }
 
     /**
@@ -119,7 +165,7 @@ final class OrderSummary
         if ($item->kind === OrderItemKind::Reservation) {
             return [
                 'kind' => $item->kind->value,
-                'title' => __('Reservation').' · '.$item->title(),
+                'title' => self::reservationTitle($item),
                 'subtitle' => self::staySubtitle($item, $order),
                 'amount_cents' => (int) $item->amount_cents,
                 'details' => self::stayDetails((array) ($snapshot['terms'] ?? [])),
@@ -139,6 +185,18 @@ final class OrderSummary
             'amount_cents' => (int) $item->amount_cents,
             'details' => [],
         ];
+    }
+
+    /** „Rezerwacja · Stanowisko 11", „Dniówka · Stanowisko 11", „Wejściówka" (zadanie 086). */
+    private static function reservationTitle(OrderItem $item): string
+    {
+        $day = $item->dayKind();
+
+        if ($day === null) {
+            return __('Reservation').' · '.$item->title();
+        }
+
+        return $day->hasPosition() ? $day->label().' · '.$item->title() : $day->label();
     }
 
     private static function staySubtitle(OrderItem $item, Order $order): string
@@ -186,16 +244,10 @@ final class OrderSummary
             return [__('A permit paid online can be cancelled only by the fishery, before its validity starts.')];
         }
 
-        $tiers = (array) ($item->snapshot['terms']['refund_policy'] ?? []);
+        $terms = (array) ($item->snapshot['terms'] ?? []);
 
-        if ($tiers === []) {
-            return [__('Refund policy not set')];
-        }
-
-        return array_values(array_map(
-            fn (array $tier): string => __(':percent% when cancelled at least :days days before', $tier),
-            $tiers,
-        ));
+        // Brzmienie ma jeden dom; dzień bez progów to „bez zwrotu" (zadanie 086, 086-R7).
+        return RefundPolicy::lines((array) ($terms['refund_policy'] ?? []), isset($terms['day']));
     }
 
     /**

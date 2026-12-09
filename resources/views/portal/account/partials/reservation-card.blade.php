@@ -20,7 +20,7 @@
 
     <div class="min-w-0 flex-1">
         <h3 class="font-semibold text-ink">
-            {{ $reservation->fishery?->name }} · {{ $terms?->position_snapshot['name'] ?? $reservation->position?->name }}
+            {{ $reservation->fishery?->name }} · {{ $terms?->position_snapshot['name'] ?? $reservation->position?->name ?? $reservation->kind->label() }}@if ($reservation->isDay() && $reservation->kind->hasPosition()) · {{ $reservation->kind->label() }}@endif
         </h3>
         <p class="text-[13.5px] text-muted">
             <span data-account-stay>{{ $stay?->line() ?? trans_choice(':count night|:count nights', $reservation->nights, ['count' => $reservation->nights]) }}</span>

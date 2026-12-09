@@ -18,7 +18,10 @@ use Carbon\CarbonImmutable;
  * ⚠️ **Stan to dane od klienta.** Stanowisko musi być wśród widocznych wierszy siatki (R288), pierwsza doba nie może
  * być miniona, liczba dób mieści się w granicy konfiguratora. Cokolwiek innego to brak zaznaczenia, nigdy błąd.
  *
- * Stan w adresie (R279): `position` — ID stanowiska, `from` — pierwsza doba, `nights` — liczba dób.
+ * Stan w adresie (R279): `position` — ID stanowiska, `from` — pierwsza doba, `nights` — liczba dób, `ticket` — zaznaczony
+ * cały DZIEŃ (zadanie 086).
+ * - `position` + `from` + `ticket=1` — w łowisku z dniówkami pierwszy klik zaznacza dzień (085-R9); okno ma wtedy
+ *   „Kup dniówkę" i „Zarezerwuj dobę" (`PortalDayPanel`), a klik w kolejny dzień tego wiersza zaznacza pobyt w połówkach;
  * - `position` + `from` + `nights` — zaznaczony zakres;
  * - `position` + `from` — pierwszy klik: długość dobiera warstwa oferty (najkrótszy pobyt albo pakiet od jego
  *   pierwszej doby);
@@ -42,6 +45,7 @@ final class PortalCalendarSelection
         private readonly ?string $position,
         private readonly ?string $from,
         private readonly ?string $nights,
+        private readonly ?string $ticket = null,
     ) {}
 
     /** Stanowisko z adresu — wyłącznie ID widocznego wiersza siatki; inaczej `null`. */
@@ -65,7 +69,7 @@ final class PortalCalendarSelection
     /**
      * ROZPOZNANY stan zaznaczenia pod kluczami technicznymi — z niego powstają adresy i stan komponentu.
      *
-     * @return array{position: string|null, from: string|null, nights: string|null}
+     * @return array{position: string|null, from: string|null, nights: string|null, ticket: string|null}
      */
     public function state(): array
     {
@@ -74,14 +78,14 @@ final class PortalCalendarSelection
 
         return $current !== null
             ? self::stateOf($current)
-            : ['position' => $positionId === null ? null : (string) $positionId, 'from' => null, 'nights' => null];
+            : self::viewing($positionId);
     }
 
     /**
      * Kliknięcie komórki widocznego tygodnia: stan PO kliknięciu i kształt przyszłego paska (ślad kliku na czas
      * żądania). `null` — komórka nie reaguje. Z tego samego wyniku powstaje `href` komórki i akcja komponentu (R287).
      *
-     * @return array{state: array{position: string|null, from: string|null, nights: string|null}, pending: array{column: int, span: int, starts_before: bool, ends_after: bool}|null}|null
+     * @return array{state: array{position: string|null, from: string|null, nights: string|null, ticket: string|null}, pending: array{column: int, span: int, starts_before: bool, ends_after: bool}|null}|null
      */
     public function click(int $positionId, CarbonImmutable $day): ?array
     {
@@ -94,15 +98,32 @@ final class PortalCalendarSelection
         $current = $this->current();
 
         if ($current !== null && $current->positionId === $positionId) {
-            $next = StayRangeSelection::click($current, $positionId, $day, fn (CarbonImmutable $night): bool => $this->canJoin($night));
+            // Łowisko z dniówkami (zadanie 086): klik poza zakresem, od którego pobytu nie da się wydłużyć, zaznacza dzień.
+            $next = StayRangeSelection::click(
+                $current,
+                $positionId,
+                $day,
+                fn (CarbonImmutable $night): bool => $this->canJoin($night),
+                dayMode: $this->dayMode(),
+                dayFree: fn (CarbonImmutable $date): bool => $this->dayClickable($positionId, $date),
+            );
 
             return match (true) {
                 // Klik w dzień przyjazdu zdejmuje zakres; stanowisko zostaje oglądane (karta na telefonie się nie zamyka).
-                $next === null => ['state' => ['position' => (string) $positionId, 'from' => null, 'nights' => null], 'pending' => null],
+                $next === null => ['state' => self::viewing($positionId), 'pending' => null],
                 // Bez zmiany albo ponad najdłuższy pobyt, jaki przyjmuje konfigurator — komórka nie reaguje.
                 $next->equals($current), $next->nights() > StayPurchaseState::MAX_NIGHTS => null,
                 default => ['state' => self::stateOf($next), 'pending' => $this->barOf($next)],
             };
+        }
+
+        // Łowisko z dniówkami: pierwszy klik zaznacza cały dzień (zadanie 086, 085-R9).
+        if ($this->dayMode()) {
+            $whole = new StayRangeSelection($positionId, $day, $day, true);
+
+            return $this->dayClickable($positionId, $day) || ($cell->canStartStay() && $day >= $this->calendar->today())
+                ? ['state' => self::stateOf($whole), 'pending' => $this->barOf($whole)]
+                : null;
         }
 
         // Pierwszy klik w tym wierszu: adres niesie stanowisko i dobę, długość dobierze warstwa oferty (R283).
@@ -111,7 +132,7 @@ final class PortalCalendarSelection
         }
 
         return [
-            'state' => ['position' => (string) $positionId, 'from' => $day->toDateString(), 'nights' => null],
+            'state' => ['position' => (string) $positionId, 'from' => $day->toDateString(), 'nights' => null, 'ticket' => null],
             'pending' => $cell->sellable && $cell->nights !== null
                 ? $this->barOf(StayRangeSelection::of($positionId, $day, $cell->nights))
                 : null,
@@ -123,7 +144,7 @@ final class PortalCalendarSelection
      * zacząć pobytu — sama karta z wierszem tygodnia. Ponowne dotknięcie stanowiska bez zaznaczenia zamyka kartę;
      * z zaznaczeniem nie robi nic (`null`) — zakres zdejmuje ✕ panelu zaznaczenia.
      *
-     * @return array{position: string|null, from: string|null, nights: string|null}|null
+     * @return array{position: string|null, from: string|null, nights: string|null, ticket: string|null}|null
      */
     public function tap(int $positionId): ?array
     {
@@ -132,11 +153,10 @@ final class PortalCalendarSelection
         }
 
         if ($this->positionId() === $positionId) {
-            return $this->current() !== null ? null : ['position' => null, 'from' => null, 'nights' => null];
+            return $this->current() !== null ? null : self::viewing(null);
         }
 
-        return $this->click($positionId, $this->calendar->selectedDay())['state']
-            ?? ['position' => (string) $positionId, 'from' => null, 'nights' => null];
+        return $this->click($positionId, $this->calendar->selectedDay())['state'] ?? self::viewing($positionId);
     }
 
     /**
@@ -163,19 +183,27 @@ final class PortalCalendarSelection
         return $current === null ? null : ($this->barOf($current)['column'] ?? null);
     }
 
-    /** Panel zaznaczenia — opis pobytu, wycena albo odmowa z warstwy oferty; `null` bez zaznaczenia. */
+    /** Panel zaznaczenia — opis pobytu, wycena albo odmowa z warstwy oferty; `null` bez zaznaczenia i dla dnia. */
     public function panel(): ?PortalSelectionPanel
     {
         if ($this->panel === false) {
             $current = $this->current();
             $offer = $this->offer();
 
-            $this->panel = $current === null || $offer === null
+            $this->panel = $current === null || $current->day || $offer === null
                 ? null
                 : PortalSelectionPanel::for($this->calendar, $current, $offer);
         }
 
         return $this->panel;
+    }
+
+    /** Okno zaznaczonego dnia — „Kup dniówkę" i „Zarezerwuj dobę" (zadanie 086); `null`, gdy zaznaczony nie jest dzień. */
+    public function dayPanel(): ?PortalDayPanel
+    {
+        $current = $this->current();
+
+        return $current !== null && $current->day ? PortalDayPanel::for($this->calendar, $current) : null;
     }
 
     // ------------------------------------------------------------------ wnętrze
@@ -187,6 +215,11 @@ final class PortalCalendarSelection
 
         if ($positionId === null || $first === null || $first < $this->calendar->today()) {
             return null;
+        }
+
+        // Zaznaczony dzień (zadanie 086) — tylko w łowisku, które sprzedaje dniówki.
+        if ($this->ticket === '1' && $this->nights === null) {
+            return $this->dayMode() ? new StayRangeSelection($positionId, $first, $first, true) : null;
         }
 
         if ($this->nights === null) {
@@ -217,6 +250,18 @@ final class PortalCalendarSelection
         [$bundleNights] = $this->shortestFrom($positionId, $earlier);
 
         return $bundleNights === null ? null : StayRangeSelection::of($positionId, $earlier, $bundleNights);
+    }
+
+    /** Łowisko sprzedaje dniówki — pierwszy klik zaznacza dzień (zadanie 086). */
+    private function dayMode(): bool
+    {
+        return $this->calendar->dayTickets()->enabled();
+    }
+
+    /** Dzień, który da się zaznaczyć jako sam dzień — dniówka sprzedawalna (zajętość w trybie siatki). */
+    private function dayClickable(int $positionId, CarbonImmutable $day): bool
+    {
+        return $this->calendar->dayTickets()->sellable($positionId, $day);
     }
 
     /**
@@ -274,6 +319,13 @@ final class PortalCalendarSelection
     {
         $week = $this->calendar->week();
         $weekEnd = $week->addDays(6);
+
+        // Zaznaczony dzień: prostokąt jednej komórki, bez ukosów (zadanie 086).
+        if ($selection->day) {
+            return $selection->first < $week || $selection->first > $weekEnd
+                ? null
+                : ['column' => (int) $week->diffInDays($selection->first), 'span' => 1, 'starts_before' => true, 'ends_after' => true];
+        }
         $departure = $selection->departure();
 
         if ($departure < $week || $selection->first > $weekEnd) {
@@ -293,15 +345,26 @@ final class PortalCalendarSelection
     }
 
     /**
-     * @return array{position: string, from: string, nights: string}
+     * @return array{position: string, from: string, nights: string|null, ticket: string|null}
      */
     private static function stateOf(StayRangeSelection $selection): array
     {
         return [
             'position' => (string) $selection->positionId,
             'from' => $selection->first->toDateString(),
-            'nights' => (string) $selection->nights(),
+            'nights' => $selection->day ? null : (string) $selection->nights(),
+            'ticket' => $selection->day ? '1' : null,
         ];
+    }
+
+    /**
+     * Stanowisko oglądane bez zaznaczenia (karta na telefonie) — albo nic, gdy `null`.
+     *
+     * @return array{position: string|null, from: null, nights: null, ticket: null}
+     */
+    private static function viewing(?int $positionId): array
+    {
+        return ['position' => $positionId === null ? null : (string) $positionId, 'from' => null, 'nights' => null, 'ticket' => null];
     }
 
     /** Dodatnia liczba całkowita z adresu, nie większa niż `$max` — inaczej `null`. */

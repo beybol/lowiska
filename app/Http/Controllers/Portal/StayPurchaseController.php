@@ -6,9 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Fishery;
 use App\Models\User;
 use App\Services\Orders\OnlineSale;
-use App\Services\Orders\OrderOutcome;
 use App\Services\Orders\OrderPlacement;
 use App\Services\Orders\OrderRequest;
+use App\Services\Orders\PurchaseNotices;
 use App\Services\Orders\StayConfiguration;
 use App\Services\Orders\StayConfigurator;
 use App\Services\Orders\StayPurchaseState;
@@ -108,16 +108,13 @@ class StayPurchaseController extends Controller
         // Wybór różni się od wysłanego (posiadacz po zalogowaniu, pozwolenie wyprzedane, usługa zajęta w międzyczasie —
         // R146) albo czeka na decyzję: wędkarz najpierw widzi nową cenę, zamówienie powstaje dopiero z kolejnego „Dalej".
         if ($configuration->state != $requested || ! $configuration->canOrder()) {
-            return redirect()->to($back)->with('order_notice', self::droppedNotice($configuration)
-                ?? $configuration->refusal()
-                ?? ($configuration->needsPermitChoice() ? __('This position requires a permit — choose one to go on.') : null)
-                ?? __('Your choice has changed — check it and the price before you go on.'));
+            return redirect()->to($back)->with('order_notice', PurchaseNotices::changed($configuration->dropped, $configuration->refusal(), $configuration->needsPermitChoice()));
         }
 
         $outcome = $this->placement->place(new OrderRequest($user, $record, $configuration->stayRequest(), $configuration->permitRequests(), $request->ip()));
 
         if (! $outcome->succeeded || $outcome->order === null) {
-            return redirect()->to($back)->with('order_notice', self::refusalFor($outcome, $record));
+            return redirect()->to($back)->with('order_notice', PurchaseNotices::refusal($outcome, $record));
         }
 
         return redirect()->to(PortalRoutes::orderUrl('summary', $outcome->order->routeNumber(), $locale));
@@ -126,23 +123,7 @@ class StayPurchaseController extends Controller
     /** Komunikat o pozwoleniu, które nie weszło do zamówienia (R146) — `null`, gdy wybór się nie zmienił. */
     public static function droppedNotice(StayConfiguration $configuration): ?string
     {
-        return match ($configuration->dropped) {
-            StayConfiguration::DROPPED_HOLDER => __('You already have a permit for this fishery, so we removed the permit from your order. Check the price before you go on.'),
-            StayConfiguration::DROPPED_UNAVAILABLE => __('The selected permit can not be bought with this stay any more. Check your choice before you go on.'),
-            default => null,
-        };
-    }
-
-    /**
-     * Odmowa zamówienia słowami dla wędkarza: termin zajęty przez rezerwację i przez zakup innej osoby brzmi tak samo
-     * (074 R54 — portal nie odróżnia blokady od rezerwacji), brzmienie z `StayConfiguration::occupiedNotice()`; reszta
-     * ze słownika odmów (G11).
-     */
-    private static function refusalFor(OrderOutcome $outcome, Fishery $fishery): ?string
-    {
-        return $outcome->booking?->reason?->isOccupancy() === true
-            ? StayConfiguration::occupiedNotice($fishery)
-            : $outcome->message();
+        return PurchaseNotices::dropped($configuration->dropped);
     }
 
     /** Opublikowane łowisko z zakupem online — slug z adresu; każde inne: 404. */

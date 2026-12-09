@@ -21,6 +21,8 @@ final readonly class ReservationCalendarHold
         public bool $startsBefore,
         public bool $endsAfter,
         public string $timezone,
+        // Dniówka w trakcie zakupu (zadanie 086) — prostokąt jednej komórki, jak pasek dniówki.
+        public bool $day = false,
     ) {}
 
     public function number(): string
@@ -54,6 +56,11 @@ final readonly class ReservationCalendarHold
         $first = $this->item->first_night_on;
         $nights = (int) $this->item->nights;
 
+        // Dniówka (zadanie 086): „18.06 · Dniówka".
+        if ($this->day) {
+            return (string) $first?->format('d.m').' · '.$this->item->dayKind()?->label();
+        }
+
         return sprintf(
             '%s – %s · %s',
             (string) $first?->format('d.m'),
@@ -64,6 +71,10 @@ final readonly class ReservationCalendarHold
 
     public function coversNight(int $index): bool
     {
+        if ($this->day) {
+            return false;
+        }
+
         return $index >= $this->column && $index < $this->column + $this->span - ($this->endsAfter ? 0 : 1);
     }
 }

@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\DocumentType;
 use App\Enums\PlatformAudience;
+use App\Enums\ReservationKind;
 use App\Models\Document;
 use App\Models\Fishery;
+use App\Services\Orders\DayPurchaseState;
 use App\Services\Orders\StayPurchaseState;
 use Illuminate\Routing\Route;
 
@@ -77,6 +79,7 @@ final class PortalRoutes
      * Zaznaczony pobyt (zadanie 080, R279) mówi tym samym słownikiem co konfigurator (`STAY_PURCHASE_PARAMS`):
      * `position` — ID stanowiska, `from` — pierwsza doba, `nights` — liczba dób. `position` + `from` bez `nights`
      * to pierwszy klik (długość dobiera warstwa oferty). `day` zostaje dobą oglądaną na telefonie.
+     * `ticket=1` obok `position` i `from` — zaznaczony cały DZIEŃ w łowisku z dniówkami (zadanie 086, 086-R8).
      *
      * @var array<string, array{pl: string, en: string}>
      */
@@ -89,6 +92,7 @@ final class PortalRoutes
         'position' => ['pl' => 'st', 'en' => 'pos'],
         'from' => ['pl' => 'od', 'en' => 'from'],
         'nights' => ['pl' => 'doby', 'en' => 'nights'],
+        'ticket' => ['pl' => 'dniowka', 'en' => 'day-ticket'],
     ];
 
     /** Kotwica sekcji kalendarza — powrót na kalendarz po przeładowaniu bez skryptu. */
@@ -467,6 +471,54 @@ final class PortalRoutes
     }
 
     /**
+     * Konfigurator DNIA (zadanie 086, 086-R5) — dniówka i wejściówka, każda pod własnym adresem, z tym samym podziałem
+     * co konfigurator pobytu: GET publiczny i bez zapisu, POST tworzy zamówienie, `…/zaloguj` zapisuje adres powrotu.
+     * Typ niesie trasa (`defaults['kind']`), nie adres. Trzy segmenty mają kształt strony łowiska — trasy rejestrowane
+     * są PRZED nią (jak `STAY_PURCHASE_PAGE`).
+     *
+     * @var array<string, array<string, string>>
+     */
+    public const DAY_PURCHASE_PAGE = [
+        'day_ticket' => ['pl' => 'dniowka/{fishery}', 'en' => 'day-ticket/{fishery}'],
+        'day_pass' => ['pl' => 'wejsciowka/{fishery}', 'en' => 'day-pass/{fishery}'],
+    ];
+
+    /**
+     * Parametry adresu konfiguratora dnia → nazwa w każdym języku; kształt wartości pilnuje `Orders\DayPurchaseState`.
+     * Stanowisko, skład i pozwolenie pod tymi samymi nazwami co konfigurator pobytu.
+     *
+     * @var array<string, array{pl: string, en: string}>
+     */
+    public const DAY_PURCHASE_PARAMS = [
+        'position' => ['pl' => 'st', 'en' => 'pos'],
+        'date' => ['pl' => 'dzien', 'en' => 'day'],
+        'anglers' => ['pl' => 'lowiacych', 'en' => 'anglers'],
+        'companions' => ['pl' => 'towarzyszacych', 'en' => 'companions'],
+        'permit' => ['pl' => 'pozwolenie', 'en' => 'permit'],
+    ];
+
+    public static function dayPurchaseRouteName(ReservationKind $kind, string $locale): string
+    {
+        return "portal.day-purchase.{$kind->value}.{$locale}";
+    }
+
+    /** Adres konfiguratora dnia z jego stanem — składany z ROZPOZNANEGO stanu, nigdy przepisany z żądania. */
+    public static function dayPurchaseUrl(Fishery $fishery, DayPurchaseState $state, ?string $locale = null): string
+    {
+        $locale ??= app()->getLocale();
+
+        return route(self::dayPurchaseRouteName($state->kind, $locale), ['fishery' => $fishery->slug, ...$state->toQuery($locale)]);
+    }
+
+    /** Typ dnia strony konfiguratora dnia — `null` dla każdej innej trasy. */
+    private static function dayPurchaseKind(Route $route): ?ReservationKind
+    {
+        $kind = ReservationKind::tryFrom((string) ($route->defaults['kind'] ?? ''));
+
+        return $kind !== null && $route->getName() === self::dayPurchaseRouteName($kind, (string) ($route->defaults['locale'] ?? '')) ? $kind : null;
+    }
+
+    /**
      * Przełącznik języka na stronach zakupu (pozwolenie — 077, konfigurator rezerwacji — 076): ten sam wybór pod
      * nazwami parametrów drugiego języka. `null` — to nie strona zakupu.
      *
@@ -478,10 +530,12 @@ final class PortalRoutes
         $current = (string) ($route->defaults['locale'] ?? self::DEFAULT_LOCALE);
         $permit = self::permitPurchaseStateFrom($query, $current);
         $stay = StayPurchaseState::fromQuery($query, $current);
+        $dayKind = self::dayPurchaseKind($route);
 
         $translate = match (true) {
             self::isPermitPurchase($route) => fn (string $locale): array => self::permitPurchaseQueryFor($permit['permit'], $permit['guardian'], $locale),
             self::isStayPurchase($route) => fn (string $locale): array => $stay->toQuery($locale),
+            $dayKind !== null => fn (string $locale): array => DayPurchaseState::fromQuery($dayKind, $query, $current)->toQuery($locale),
             default => null,
         };
 
@@ -649,6 +703,12 @@ final class PortalRoutes
 
         if (self::isStayPurchase($route)) {
             return route(self::stayPurchaseRouteName($locale), ['fishery' => $route->parameter('fishery')]);
+        }
+
+        $dayKind = self::dayPurchaseKind($route);
+
+        if ($dayKind !== null) {
+            return route(self::dayPurchaseRouteName($dayKind, $locale), ['fishery' => $route->parameter('fishery')]);
         }
 
         foreach (['status', 'summary', 'demo-payment'] as $orderPage) {

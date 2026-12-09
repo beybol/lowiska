@@ -316,6 +316,10 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
 - ⚠️ **Brak progów = „polityka nieustawiona"**, pokazana wprost — nie 0% ani 100%.
 - **„0% zawsze" to ostrzeżenie, nie blokada** (D2). Warunek i brzmienie są **robocze** i czekają na
   prawnika (TODO-3); jeden dom warunku: `RefundPolicy::refundsNothingIn()`.
+- **Osobny zestaw dla dniówek i wejściówek** (zadanie 086, 086-R4): sekcja „Dniówki i wejściówki" na tym samym ekranie,
+  kolumna `fisheries.day_sale_refund_policy`, te same reguły zapisu i ten sam repeater (`ManageRefundPolicy::tiers()`),
+  progi w dniach przed DNIEM. Sekcja jest widoczna, gdy łowisko sprzedaje dniówki albo wejściówki — albo gdy ma już
+  zapisane progi dni. ⚠️ **Brak progów dni = „bez zwrotu"**, pokazane wprost komunikatem — inaczej niż przy dobach.
 - Znaczenie progów ma jeden dom — `RefundPolicy` ([`cennik.md`](cennik.md) §8); ekran niczego nie liczy.
 
 ### Wymagania wobec wędkarza

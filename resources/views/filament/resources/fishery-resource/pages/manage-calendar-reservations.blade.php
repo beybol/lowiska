@@ -423,7 +423,7 @@
                                              do serwera i bez akcji (operator blokady nie zwalnia, R53). --}}
                                         @foreach ($row->holdsStartingAt($index) as $holdBar)
                                             @php
-                                                $shape = $barShape($holdBar->span, ! $holdBar->startsBefore, ! $holdBar->endsAfter);
+                                                $shape = $holdBar->day ? $barShape(1, false, false) : $barShape($holdBar->span, ! $holdBar->startsBefore, ! $holdBar->endsAfter);
                                                 $holdId = 'order-hold-'.$holdBar->item->id;
                                             @endphp
                                             <button

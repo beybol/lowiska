@@ -2,8 +2,8 @@
 
 ## W skrócie
 
-Wędkarz z kontem kupuje online **pobyt na stanowisku, pozwolenia albo jedno i drugie naraz** — zawsze w jednym
-łowisku. Wszystko, co wybrał, trafia do jednego **zamówienia**, które opłaca jedną płatnością.
+Wędkarz z kontem kupuje online **pobyt na stanowisku, dniówkę, wejściówkę, pozwolenia albo rezerwację razem
+z pozwoleniem** — zawsze w jednym łowisku. Wszystko, co wybrał, trafia do jednego **zamówienia**, które opłaca jedną płatnością.
 
 - **Zamówienie powstaje, gdy wędkarz przechodzi do podsumowania.** W tej samej chwili system **blokuje** to, co
   wędkarz kupuje: stanowisko na wybrane doby, egzemplarze usług dodatkowych i miejsce w limicie sprzedaży pozwolenia.
@@ -21,6 +21,17 @@ Wędkarz z kontem kupuje online **pobyt na stanowisku, pozwolenia albo jedno i d
   - **Usługa tylko dla posiadaczy pozwolenia** jest widoczna, ale zablokowana do czasu wyboru właściwego pozwolenia.
   - Jeśli po zalogowaniu okaże się, że wędkarz ma już pozwolenie, pozwolenie wybrane wcześniej znika z zamówienia,
     a wędkarz dostaje o tym komunikat i nową cenę.
+- **Dniówkę i wejściówkę kupuje się z kalendarza na stronie łowiska** (łowisko, które je sprzedaje).
+  - **Dniówka:** pierwszy klik w dzień zaznacza cały dzień, a okienko proponuje „Kup dniówkę” i „Zarezerwuj dobę”,
+    każde z ceną. Komórka pokazuje obok ceny doby cenę dnia („dzień 60 zł”). Klik w kolejny dzień zaznacza zwykły
+    pobyt. „Kup dniówkę” prowadzi do strony, na której wędkarz zmienia dzień, ustawia liczbę osób i widzi cenę.
+    Zamówienie **blokuje stanowisko na godziny tego dnia** — sąsiednie dni zostają w sprzedaży.
+  - **Wejściówka:** przycisk „Kup wejściówkę” nad kalendarzem otwiera mały kalendarz dni, w których wejściówki są
+    w sprzedaży, i dwa pola osób; wejściówka nie ma stanowiska — wędkarz łowi na wolnym, o czym strona mówi wprost.
+    Zamówienie wejściówki **niczego nie blokuje**, a w liczbie wejściówek dnia (nad kalendarzem i w panelu) pojawia
+    się dopiero po zapłacie.
+  - **Zwrot przy rezygnacji z dnia** liczy się z osobnych progów łowiska dla dniówek i wejściówek; łowisko bez progów
+    nie zwraca nic i wędkarz widzi to przed zapłatą.
 - **Pozwolenie kupuje się z zakładki „Pozwolenia” na stronie łowiska.** Wędkarz widzi rodzaje w sprzedaży z ceną,
   sezonem i łowiskami, które pozwolenie obejmuje; przy kończącym się limicie — „Ostatnie sztuki”, po wyczerpaniu —
   „Wyprzedane”, a przy rodzaju, który już ma — „Masz to pozwolenie”. Wybór można obejrzeć bez logowania; żeby kupić,
@@ -101,12 +112,13 @@ stateDiagram-v2
 ```mermaid
 flowchart TD
     A0["Kalendarz: zaznaczenie pobytu → „Rezerwuj” → konfigurator<br/>(przyjazd i wyjazd, osoby, usługi, pozwolenie)"] --> A
+    A1["Kalendarz: zaznaczony dzień → „Kup dniówkę”<br/>albo „Kup wejściówkę” → konfigurator dnia<br/>(dzień, osoby, pozwolenie)"] --> A
     A["Wędkarz: Dalej → podsumowanie"] --> B{"Zakup online dostępny<br/>w tym łowisku?"}
     B -- "nie" --> X1["Odmowa"]
     B -- "tak" --> C["Zamknięcie poprzedniego zamówienia konta<br/>(zwolnienie jego blokady)"]
     C --> D{"Reguły sprzedaży pobytu i pozwoleń<br/>(jak przy wpisie obsługi, bez wyjątków)"}
     D -- "odmowa" --> X2["Nic nie powstaje;<br/>poprzednie zamówienie zostaje"]
-    D -- "zgoda" --> E["Zamówienie + blokada:<br/>stanowisko, usługi, limit pozwoleń"]
+    D -- "zgoda" --> E["Zamówienie + blokada:<br/>stanowisko (doby albo godziny dnia), usługi, limit pozwoleń;<br/>wejściówka — bez blokady"]
     E --> F{"Co robi wędkarz?"}
     F -- "Zmień wybór" --> G["Porzucone — blokada zwolniona"]
     F -- "nic" --> H["Po terminie: blokada nie obowiązuje,<br/>zamówienie wygasa"]
@@ -135,6 +147,8 @@ flowchart TD
 |---|---|---|
 | Czy zakup online jest dostępny | `OnlineSale::availableIn()` (bez warunku publicznej dostępności — 074 R55 odwrócone 08.12.2026) | 073 R105, R127 |
 | Zamówienie z blokadą | `OrderPlacement::place()` → `ReservationBooking::hold()`, `PermitSale::reserve()`, `StayHold::place()` | ADR-036 A, 074 R111–R113 |
+| Dzień w zamówieniu | `DayConfigurator` → `OrderDayItem::hold()` → `ReservationBooking::holdDay()`, `StayHold::placeDay()` (tylko dniówka) | 086-R5, 086-R9 |
+| Dniówki i wejściówki w kalendarzu portalu | `PortalDayTickets`, `PortalDayPanel`, `DayPassPicker` | 086, 085-R9 |
 | Blokada w zajętości | `reservation_slots` / `reservation_service_items` z `order_item_id`; odczyt przez `live()` | ADR-036, ADR-025 akt. |
 | Limit pozwoleń z blokadami | `PermitSalesCount` | 074 R125 |
 | „Zmień wybór”, rozpoczęcie płatności | `OrderLifecycle::abandon()`, `beginPayment()` | 073 R37, 074 R116 |

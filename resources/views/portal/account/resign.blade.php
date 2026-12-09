@@ -7,7 +7,7 @@
 
 @php
     $terms = $reservation->terms;
-    $positionName = $terms?->position_snapshot['name'] ?? $reservation->position?->name;
+    $positionName = $terms?->position_snapshot['name'] ?? $reservation->position?->name ?? $reservation->kind->label();
     $money = fn (int $cents): string => \App\Services\AmountFormatter::forVisitor($cents, $refund['currency']);
 @endphp
 
