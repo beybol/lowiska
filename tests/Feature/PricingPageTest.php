@@ -205,6 +205,24 @@ test('a rate without a companion amount is rejected', function () {
     expect(PriceRule::where('fishery_id', $fishery->id)->count())->toBe(0);
 });
 
+test('a rate or a surcharge without an amount is a form error, not a database error (Flare, staging)', function () {
+    [$fishery, , $owner] = StayFixtures::fisheryWithPosition();
+    $this->actingAs($owner);
+
+    // Zgłoszenie ze stagingu: drugi wiersz stawki z pustą kwotą dochodził do bazy (`price_rules.amount` NOT NULL).
+    Livewire::test(ManagePricing::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['rateRules' => [rateRow(['amount' => '70']), rateRow(['amount' => null])]])
+        ->call('save')
+        ->assertHasFormErrors();
+
+    Livewire::test(ManagePricing::class, ['record' => $fishery->getRouteKey()])
+        ->fillForm(['surchargeRules' => [surchargeRow(['amount' => ''])]])
+        ->call('save')
+        ->assertHasFormErrors();
+
+    expect(PriceRule::where('fishery_id', $fishery->id)->count())->toBe(0);
+});
+
 test('a price rule with reversed dates is rejected', function () {
     [$fishery, , $owner] = StayFixtures::fisheryWithPosition();
     $this->actingAs($owner);

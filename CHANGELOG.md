@@ -68,6 +68,10 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 - W kalendarzu panelu łowiska komórka pokazywała pod ceną doby także cenę dniówki („dzień 60 zł”) — w dniach, w których
   dniówkę można sprzedać, tak samo jak w kalendarzu na stronie łowiska.
 
+### Poprawione
+- Zapis „Cennika” ze stawką albo dopłatą bez kwoty kończył się błędem serwera — pole kwoty stało się wymagane,
+  a formularz pokazywał komunikat przy nim.
+
 ## [0.0.5] - 2026-12-08
 
 ### Dodane

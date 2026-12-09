@@ -259,7 +259,9 @@ class ManagePricing extends EditRecord
     private function rateFields(): array
     {
         return [
-            SharedFormComponents::getPriceInput('amount', __('Amount per angler per night'), 0.00),
+            // ⚠️ WYMAGANE: `price_rules.amount` nie przyjmuje pustej wartości — bez tego pusty wiersz dochodził do bazy
+            // i kończył się błędem serwera zamiast komunikatu przy polu (zgłoszenie Flare ze stagingu).
+            SharedFormComponents::getPriceInput('amount', __('Amount per angler per night'), 0.00)->required(),
             // ⚠️ Minimum 0,00, nie 0,01: osoba towarzysząca jest u obu znanych łowisk darmowa.
             // ⚠️ WYMAGANE, bo puste pole znaczy BRAK CENY, czyli odmowę sprzedaży komuś,
             // kto przyjechał z osobą towarzyszącą — a operator prawie nigdy tego nie chce.
@@ -294,7 +296,7 @@ class ManagePricing extends EditRecord
     private function surchargeFields(): array
     {
         return [
-            SharedFormComponents::getPriceInput('amount', __('Amount per person per night'), 0.00),
+            SharedFormComponents::getPriceInput('amount', __('Amount per person per night'), 0.00)->required(),
             TextInput::make('label')
                 ->label(__('Label shown to the angler'))
                 ->helperText(__('Shown next to every night it applies to.'))
