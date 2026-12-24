@@ -29,8 +29,11 @@ final class MerchantApiException extends RuntimeException
         return new self("Tpay accounts API: request refused ({$step}, HTTP {$httpStatus}).", true, $httpStatus);
     }
 
-    /** Czy kolejne pytania w tym samym przebiegu też się nie udadzą (brak łączności, złe dane dostępowe). */
-    public function stopsRun(): bool
+    /**
+     * Czy wygląda to na awarię po stronie operatora (brak odpowiedzi, złe dane dostępowe). ⚠️ Pojedynczy przypadek może
+     * dotyczyć jednego konta — o awarii świadczy dopiero kilka z rzędu.
+     */
+    public function isOutage(): bool
     {
         return ! $this->refused || in_array($this->httpStatus, [401, 403], true);
     }

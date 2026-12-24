@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -23,6 +24,18 @@ final class TpayAccountsFake
 
     /** Odpowiedź na każde inne pytanie: `down`; `null` — zwykła. */
     public ?string $everything = null;
+
+    /** Kont na stronie listy. */
+    public int $pageSize = 100;
+
+    /** @var list<string> konta, o których stan operator odpowiada błędem 500 */
+    public array $broken = [];
+
+    /** Lista bez pola `pages`. */
+    public bool $withoutPages = false;
+
+    /** Zdarzenie w trakcie pytania o listę (np. zmiana NIP przez kogoś innego). */
+    public ?Closure $duringList = null;
 
     public static function start(): self
     {
@@ -69,9 +82,24 @@ final class TpayAccountsFake
         return match (true) {
             $path === '/oauth/auth' => Http::response(['access_token' => 'token']),
             $path === '/v1/accounts/merchant' => $this->create($request),
-            $path === '/accounts' => Http::response(['page' => 1, 'pages' => 1, 'accounts' => array_values($this->accounts)]),
+            $path === '/accounts' => $this->list($request),
+            in_array(basename($path), $this->broken, true) => Http::response([], 500),
             default => Http::response($this->accounts[basename($path)] ?? [], isset($this->accounts[basename($path)]) ? 200 : 404),
         };
+    }
+
+    private function list(Request $request): mixed
+    {
+        $during = $this->duringList;
+        $this->duringList = null;
+        $during !== null && $during();
+
+        $pages = array_chunk(array_values($this->accounts), $this->pageSize);
+
+        return Http::response([
+            'accounts' => $pages[(int) $request['page'] - 1] ?? [],
+            ...($this->withoutPages ? [] : ['pages' => max(1, count($pages))]),
+        ]);
     }
 
     private function create(Request $request): mixed

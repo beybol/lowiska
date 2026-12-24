@@ -7,6 +7,7 @@ use App\Enums\PaymentState;
 use App\Models\Payment;
 use App\Services\Orders\OrderNumber;
 use App\Services\PortalRoutes;
+use SensitiveParameter;
 
 /**
  * Atrapa operatora płatności — tryb demonstracyjny (zadanie 075, R60–R62). Ma KSZTAŁT prawdziwej płatności:
@@ -43,7 +44,7 @@ final class FakePaymentDriver implements PaymentDriver
         return $payment->status;
     }
 
-    public function notification(string $body, array $headers = []): PaymentNotification
+    public function notification(#[SensitiveParameter] string $body, #[SensitiveParameter] array $headers = []): PaymentNotification
     {
         $payload = (array) json_decode($body, true);
         $reference = $payload['reference'] ?? null;

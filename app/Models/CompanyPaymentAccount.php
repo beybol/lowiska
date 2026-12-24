@@ -16,7 +16,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * Konto sprzedawcy firmy u operatora płatności (zadanie 089, ADR-041 opcja A) — wiersz na każde zgłoszenie; bieżące
  * ma najwyższy `sequence` (`Company::paymentAccount()`), starsze zostają jako historia odbiorców wpłat.
  *
- * ⚠️ Zapis wyłącznie przez `CompanyPaymentAccounts`. Surowej odpowiedzi operatora nie ma tu nigdzie: schemat konta
+ * ⚠️ Zapis wyłącznie przez `CompanyPaymentAccounts`, a kolumn przypomnień — `CompanyAccountReminders`. Surowej odpowiedzi operatora nie ma tu nigdzie: schemat konta
  * zawiera PESEL, dokumenty i numer rachunku.
  *
  * Kolumny sprawdzeń i przypomnień są poza `$fillable`, więc cogodzinne sprawdzenie nie zostawia wpisu w dzienniku.

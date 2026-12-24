@@ -5,6 +5,7 @@ namespace App\Services\Payments;
 use App\Enums\PaymentCancellation;
 use App\Enums\PaymentState;
 use App\Models\Payment;
+use SensitiveParameter;
 
 /**
  * Kontrakt operatora płatności (zadania 075, 088, ADR-037 opcja A) — pięć operacji. Etap 6 dokłada sterownik
@@ -44,12 +45,15 @@ interface PaymentDriver
      * ⚠️ Najpierw podpis, dopiero potem czytanie treści. Podpis obejmuje SUROWĄ treść żądania — z rozparsowanej
      * tablicy nie da się jej odtworzyć.
      *
+     * ⚠️ `#[SensitiveParameter]` trzeba powtórzyć w KAŻDYM sterowniku — z interfejsu się nie dziedziczy, a bez niego
+     * zgłoszenie błędu wysyła treść z danymi płacącego. Pilnuje tego `PaymentContractTest`.
+     *
      * @param  string  $body  surowa treść żądania, bajt w bajt
      * @param  array<string, string>  $headers  nagłówki żądania, nazwy małymi literami
      *
      * @throws InvalidPaymentNotification
      */
-    public function notification(string $body, array $headers = []): PaymentNotification;
+    public function notification(#[SensitiveParameter] string $body, #[SensitiveParameter] array $headers = []): PaymentNotification;
 
     /**
      * Pola powiadomienia, które wolno zapisać w dzienniku zdarzeń: identyfikatory, kwoty, stan, daty. ⚠️ Bez danych

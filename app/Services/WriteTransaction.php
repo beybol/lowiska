@@ -27,10 +27,16 @@ final class WriteTransaction
      */
     public static function run(callable $operation): mixed
     {
+        self::useReadCommitted();
+
+        return DB::transaction($operation);
+    }
+
+    /** Poziom izolacji dla transakcji, którą zaraz otworzy ktoś inny (strona Filamenta — `WritesInTransaction`). */
+    public static function useReadCommitted(): void
+    {
         if (DB::transactionLevel() === 0 && DB::getDriverName() === 'mysql') {
             DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         }
-
-        return DB::transaction($operation);
     }
 }

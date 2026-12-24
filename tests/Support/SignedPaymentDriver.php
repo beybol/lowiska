@@ -10,6 +10,7 @@ use App\Services\Payments\PaymentDriver;
 use App\Services\Payments\PaymentNotification;
 use App\Services\Payments\PaymentRedirect;
 use App\Services\Payments\PaymentRequest;
+use SensitiveParameter;
 
 /**
  * Sterownik w kształcie prawdziwego operatora (zadanie 088, R7): powiadomienie to formularz z danymi płacącego,
@@ -40,7 +41,7 @@ final class SignedPaymentDriver implements PaymentDriver
         return $payment->status;
     }
 
-    public function notification(string $body, array $headers = []): PaymentNotification
+    public function notification(#[SensitiveParameter] string $body, #[SensitiveParameter] array $headers = []): PaymentNotification
     {
         if (! hash_equals(self::sign($body)['x-signature'], $headers['x-signature'] ?? '')) {
             throw new InvalidPaymentNotification('Wrong signature.');

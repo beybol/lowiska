@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Services\Orders\OrderLifecycle;
+use App\Services\Payments\Accounts\CompanyVerification;
 use App\Services\PortalRoutes;
 use App\Services\WriteTransaction;
 use Illuminate\Support\Str;
@@ -67,7 +68,7 @@ final class PaymentCheckout
     }
 
     /**
-     * Jedna transakcja pod blokadą wiersza zamówienia: płatność opłacona (zwracana bez zmian) → warunki rozpoczęcia
+     * Jedna transakcja pod blokadą wiersza zamówienia: płatność opłacona (zwracana bez zmian) → firma zweryfikowana → warunki rozpoczęcia
      * i przedłużenie blokady (`OrderLifecycle::beginPayment()`: zamówienie czeka na płatność i trzyma zasoby) →
      * rozpoczęta płatność tego sterownika albo nowa. Sprawdzenie stanu i założenie płatności nie mogą się rozejść —
      * inaczej równoległa realizacja albo porzucenie zostawiłyby płatność rozpoczętą dla zamkniętego zamówienia.
@@ -86,6 +87,11 @@ final class PaymentCheckout
 
         if ($paid !== null) {
             return $paid;
+        }
+
+        // Weryfikacja firmy mogła zostać cofnięta po złożeniu zamówienia — odbiorca wpłaty musi ją mieć teraz (089).
+        if (! CompanyVerification::allows($locked->fishery?->company)) {
+            return OrderProblem::OnlineSaleUnavailable;
         }
 
         $begun = $this->lifecycle->beginPayment($locked, $documents);

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CompanyAccountStatus;
 use App\Enums\OrderItemKind;
 use App\Enums\OrderProblem;
 use App\Enums\OrderStatus;
@@ -26,6 +27,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\OrderFixtures;
+use Tests\Support\TpayAccountsFake;
 
 /**
  * Płatność zamówienia i atrapa (zadanie 075, ADR-037): rozpoczęcie płatności, strona atrapy, obsługa powiadomienia
@@ -439,4 +441,27 @@ test('the language switch of the order pages keeps the order number', function (
 
     $this->actingAs($angler)->get(orderUrl('status', $order))->assertSee(orderUrl('status', $order, 'en'), false);
     $this->actingAs($angler)->get(orderUrl('demo-payment', $order, 'en'))->assertSee(orderUrl('demo-payment', $order, 'pl'), false);
+});
+
+test('a payment does not start once the company has lost its confirmation', function () {
+    [$order] = awaitingOrder();
+    TpayAccountsFake::start();
+    $company = $order->fishery->company;
+    $account = $company->paymentAccounts()->create(['sequence' => 1, 'driver' => 'tpay', 'provider_reference' => 'ACC-1', 'status' => CompanyAccountStatus::Withdrawn, 'tax_id' => $company->tin]);
+
+    $outcome = app(PaymentCheckout::class)->begin($order);
+
+    expect($outcome->succeeded)->toBeFalse()
+        ->and($outcome->problem)->toBe(OrderProblem::OnlineSaleUnavailable)
+        ->and(Payment::query()->count())->toBe(0)
+        ->and($order->fresh()->hold_extended_at)->toBeNull();
+
+    $account->update(['status' => CompanyAccountStatus::Verified]);
+    expect(app(PaymentCheckout::class)->begin($order->fresh())->succeeded)->toBeTrue();
+
+    // Wpłata już przyjęta domyka się mimo późniejszego cofnięcia.
+    Payment::query()->sole()->update(['status' => PaymentState::Paid, 'paid_at' => now()]);
+    $account->update(['status' => CompanyAccountStatus::Withdrawn]);
+    app(PaymentCheckout::class)->begin($order->fresh());
+    expect(Payment::query()->count())->toBe(1)->and($order->fresh()->status)->not->toBe(OrderStatus::AwaitingPayment);
 });

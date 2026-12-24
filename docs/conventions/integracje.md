@@ -149,8 +149,13 @@ Zadanie źródłowe: 066 (R4).
 - ⚠️ **Odpowiedź Tpay o koncie zawiera PESEL, dokumenty i numer rachunku.** `TpayAccounts` wypuszcza tylko identyfikator,
   NIP, e-mail i stan. Nie zapisuj ani nie loguj treści odpowiedzi i nie używaj `Response::throw()` — wkleja ją do komunikatu
   wyjątku. Błędy niosą krok i kod HTTP (`MerchantApiException`).
+  Zgłoszenia do Flare niosą też argumenty wywołań, więc parametr z treścią odpowiedzi dostaje `#[SensitiveParameter]`.
 - ⚠️ **API nie ma klucza idempotencji.** Każde zgłoszenie najpierw szuka konta po NIP, a lista o nieznanym kształcie to
-  błąd, nie „brak kont" — inaczej powstałoby drugie konto.
+  błąd, nie „brak kont" — inaczej powstałoby drugie konto. Także lista bez liczby stron.
+- ⚠️ **Zgłoszenie wychodzi po zatwierdzeniu zapisu**, dlatego strony zakładające firmę mają transakcję
+  (trait `WritesInTransaction`; sama flaga Filamenta zostawia odczyty sprzed blokady). Wynik zapisuje się pod blokadą wiersza firmy i tylko, gdy w trakcie nie
+  zmienił się NIP i nikt nie przypiął konta. O awarii operatora świadczą trzy błędy z rzędu, nie jeden.
+- **Odmowa zdejmuje ślad wyłącznie własnej próby.** Wcześniejsza, o nieznanym wyniku, nadal blokuje NIP i usunięcie firmy.
 - ⚠️ **Zgodność samego NIP nie wystarcza do przypięcia konta** — NIP jest jawny. System przypina sam tylko przy zgodnym
   NIP i e-mailu zgłoszenia, gdy konto nie należy do żadnej firmy; resztę rozstrzyga administrator.
 - **Znaczenie `verificationStatus` ma jedno miejsce: `config('services.tpay.account_statuses')`.** Dziś znana jest tylko

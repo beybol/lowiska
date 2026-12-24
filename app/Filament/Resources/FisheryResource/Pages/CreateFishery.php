@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FisheryResource\Pages;
 
+use App\Filament\Concerns\WritesInTransaction;
 use App\Filament\Resources\CompanyResource;
 use App\Filament\Resources\FisheryResource;
 use App\Models\Company;
@@ -37,6 +38,9 @@ use Illuminate\Support\HtmlString;
  */
 class CreateFishery extends CreateRecord
 {
+    // Firma i łowisko zapisują się razem albo wcale, a zgłoszenie firmy do Tpay wychodzi dopiero po obu (zadanie 089).
+    use WritesInTransaction;
+
     protected static string $resource = FisheryResource::class;
 
     /**

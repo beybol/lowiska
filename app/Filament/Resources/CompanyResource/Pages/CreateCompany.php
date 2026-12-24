@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\CompanyResource\Pages;
 
+use App\Filament\Concerns\WritesInTransaction;
 use App\Filament\Resources\CompanyResource;
 use App\Models\Company;
 use App\Models\User;
@@ -18,6 +19,9 @@ use Filament\Resources\Pages\CreateRecord;
  */
 class CreateCompany extends CreateRecord
 {
+    // Zgłoszenie do Tpay wychodzi dopiero po zatwierdzeniu zapisu firmy (zadanie 089).
+    use WritesInTransaction;
+
     protected static string $resource = CompanyResource::class;
 
     /**

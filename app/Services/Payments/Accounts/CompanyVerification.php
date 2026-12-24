@@ -4,6 +4,7 @@ namespace App\Services\Payments\Accounts;
 
 use App\Enums\CompanyAccountProblem;
 use App\Models\Company;
+use App\Models\CompanyPaymentAccount;
 use App\Models\User;
 use App\Services\CSOService;
 use App\Services\FisheryAccess;
@@ -56,10 +57,22 @@ final class CompanyVerification
         ]));
     }
 
+    /** Osoba kontaktowa: konto, które dodało firmę, dopóki należy do jej organizacji; inaczej właściciel organizacji. */
+    public static function contact(Company $company, ?CompanyPaymentAccount $account): ?User
+    {
+        $user = $account?->contactUser;
+
+        return $user !== null && $user->belongsToOrganization($company->organization_id)
+            ? $user
+            : $company->organization?->owner();
+    }
+
     /** Dlaczego firmy nie da się dziś zgłosić; `null` — można. */
     public static function problem(Company $company, ?User $contact): ?CompanyAccountProblem
     {
         return match (true) {
+            // Numer z kreskami to powtórzony NIP, którego nie oczyścił `CompanyTaxIdNormalizer` — rozstrzyga go człowiek.
+            CSOService::digits($company->tin) !== $company->tin,
             ! CSOService::isValidTIN((string) $company->tin) => CompanyAccountProblem::TaxIdInvalid,
             $contact === null => CompanyAccountProblem::ContactMissing,
             self::missingContactFields($contact) !== [] => CompanyAccountProblem::ContactIncomplete,

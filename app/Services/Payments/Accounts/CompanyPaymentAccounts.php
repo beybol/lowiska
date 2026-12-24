@@ -15,7 +15,7 @@ use RuntimeException;
 
 /**
  * JEDYNE miejsce, które zmienia konto sprzedawcy firmy u operatora (zadanie 089, ADR-041): zgłoszenie, sprawdzenie,
- * przypięcie, zmiana NIP, przypomnienia i wycofanie łowisk po cofnięciu weryfikacji.
+ * przypięcie, zmiana NIP i wycofanie łowisk po cofnięciu weryfikacji.
  *
  * Reguły:
  * - pytania do operatora poza transakcją; zmiana stanu w transakcji, pod blokadą wiersza firmy; maile po niej;
@@ -28,10 +28,6 @@ use RuntimeException;
 final class CompanyPaymentAccounts
 {
     private const LOCK_SECONDS = 120;
-
-    public const FIRST_REMINDER_DAYS = 3;
-
-    public const SECOND_REMINDER_DAYS = 7;
 
     public function __construct(
         private readonly TpayAccounts $api,
@@ -51,55 +47,125 @@ final class CompanyPaymentAccounts
 
     /**
      * Zgłasza firmę bez konta u operatora. Nigdy nie rzuca z powodu operatora — wynik niesie stan konta.
+     *
+     * @return bool|null `true` — operator nie odpowiedział (`MerchantApiException::isOutage()`), `false` — odpowiedział,
+     *                   `null` — nie było o co pytać
      */
-    public function submit(Company $company): void
+    public function submit(Company $company): ?bool
     {
         if (! CompanyVerification::active()) {
-            return;
+            return null;
         }
 
-        Cache::lock("company-payment-account:{$company->getKey()}", self::LOCK_SECONDS)->get(function () use ($company): void {
+        return Cache::lock("company-payment-account:{$company->getKey()}", self::LOCK_SECONDS)->get(function () use ($company): ?bool {
             $company = Company::query()->with('organization.owners')->find($company->getKey());
             $account = $company?->paymentAccount()->first();
 
             if ($company === null || $account?->provider_reference !== null) {
-                return;
+                return null;
             }
 
-            $contact = $this->contact($company, $account);
+            $contact = CompanyVerification::contact($company, $account);
 
-            if ($contact !== null && CompanyVerification::problem($company, $contact) === null) {
-                $this->send($company, $contact, $account ?? $this->open($company, $contact, $contact->email));
+            if ($contact === null || CompanyVerification::problem($company, $contact) !== null) {
+                return null;
             }
+
+            $account = $this->prepare($company, $contact);
+
+            return $account === null ? null : $this->send($company, $contact, $account);
         });
     }
 
-    private function send(Company $company, User $contact, CompanyPaymentAccount $account): void
+    /** Wiersz konta z NIP, który zaraz pójdzie do operatora; `null` — firma zmieniła się od odczytu, rozstrzygnie kolejna próba. */
+    private function prepare(Company $company, User $contact): ?CompanyPaymentAccount
     {
-        // Adres zapamiętany przy zgłoszeniu rozpoznaje potem konto o nieznanym wyniku — po próbie się nie zmienia.
-        if ($account->attempted_at === null) {
-            $account->email = $contact->email;
-        }
+        return WriteTransaction::run(function () use ($company, $contact): ?CompanyPaymentAccount {
+            if (Company::query()->lockForUpdate()->find($company->getKey())?->tin !== $company->tin) {
+                return null;
+            }
 
-        $account->fill(['tax_id' => $company->tin, 'contact_user_id' => $contact->getKey()])->save();
+            $account = $company->paymentAccount()->first() ?? $this->open($company, $contact, $contact->email);
+
+            // Administrator przypiął konto w międzyczasie.
+            if ($account->provider_reference !== null) {
+                return null;
+            }
+
+            // Adres zapamiętany przy zgłoszeniu rozpoznaje potem konto o nieznanym wyniku — po próbie się nie zmienia.
+            if ($account->attempted_at === null) {
+                $account->email = $contact->email;
+            }
+
+            $account->fill(['tax_id' => $company->tin, 'contact_user_id' => $contact->getKey()])->save();
+
+            return $account;
+        });
+    }
+
+    /** Pytania do operatora i zapis wyniku. Zwraca to samo co `submit()`. */
+    private function send(Company $company, User $contact, CompanyPaymentAccount $account): bool
+    {
+        $attemptedBefore = $account->attempted_at;
 
         try {
             $found = $this->api->withTaxId((string) $account->tax_id);
-            $reference = $found === [] ? $this->createAccount($company, $contact, $account) : $this->ownAccount($found, $account);
+
+            // Ślad próby PRZED pytaniem: od tej chwili konto może powstać, więc NIP i firma są zablokowane.
+            if ($found === [] && ! $this->record($account, fn () => $account->forceFill(['attempted_at' => now()])->save())) {
+                return false;
+            }
+
+            $reference = $found === []
+                ? $this->api->create($company, $contact, (string) $account->email)
+                : $this->ownAccount($found, $account);
         } catch (MerchantApiException $exception) {
-            $this->fail($account, $exception->refused ? CompanyAccountProblem::OperatorRefused : CompanyAccountProblem::OperatorUnavailable, $exception);
+            $this->record($account, function () use ($account, $exception, $attemptedBefore): void {
+                // Odmowa = TA próba konta nie założyła. ⚠️ Ślad wcześniejszej, o nieznanym wyniku, zostaje.
+                if ($exception->refused) {
+                    $account->forceFill(['attempted_at' => $attemptedBefore]);
+                }
 
-            return;
+                $this->fail($account, $exception->refused ? CompanyAccountProblem::OperatorRefused : CompanyAccountProblem::OperatorUnavailable, $exception);
+            });
+
+            return $exception->isOutage();
         }
 
-        if ($reference === null) {
-            $this->fail($account, CompanyAccountProblem::AccountExists);
+        $recorded = $this->record($account, fn () => $reference === null
+            ? $this->fail($account, CompanyAccountProblem::AccountExists)
+            : $this->markSubmitted($account, $reference));
 
-            return;
+        // Konto, które w trakcie zgłoszenia przeszło do historii (zmiana NIP), nie dostaje instrukcji.
+        if ($recorded && $reference !== null && $company->paymentAccount()->first()?->is($account)) {
+            $this->mails->submitted($account, $contact);
         }
 
-        $this->markSubmitted($account, $reference);
-        $this->mails->submitted($account, $contact);
+        return false;
+    }
+
+    /**
+     * Zapis wyniku pytania pod blokadą wiersza firmy. `false` — w trakcie pytania zmienił się NIP tego konta albo
+     * administrator przypiął do niego istniejące, więc odpowiedź go nie dotyczy i niczego nie zapisujemy.
+     *
+     * @param  callable(): mixed  $change
+     */
+    private function record(CompanyPaymentAccount $account, callable $change): bool
+    {
+        return WriteTransaction::run(function () use ($account, $change): bool {
+            Company::query()->lockForUpdate()->find($account->company_id);
+
+            $stored = CompanyPaymentAccount::query()->find($account->getKey());
+
+            if ($stored?->tax_id !== $account->tax_id || $stored?->provider_reference !== null) {
+                return false;
+            }
+
+            $account->refresh();
+            $change();
+
+            return true;
+        });
     }
 
     /**
@@ -122,7 +188,7 @@ final class CompanyPaymentAccounts
 
         if ($change !== null) {
             $current = $account->refresh();
-            $contact = $this->contact($current->company, $current);
+            $contact = CompanyVerification::contact($current->company, $current);
 
             match ($change) {
                 CompanyAccountStatus::Verified => $this->mails->ready($current, $contact),
@@ -144,19 +210,24 @@ final class CompanyPaymentAccounts
         $merchant = $this->api->find(trim($reference));
 
         if ($merchant === null || $merchant->taxId === null || $merchant->taxId !== $company->tin) {
-            return __('Tpay has no account with this identifier and the TIN of the company.');
+            return self::noSuchAccount();
         }
 
         $refusal = WriteTransaction::run(function () use ($company, $merchant): ?string {
             $company = Company::query()->lockForUpdate()->findOrFail($company->getKey());
             $current = $company->paymentAccount()->first();
 
+            // NIP mógł się zmienić w trakcie pytania do operatora.
+            if ($merchant->taxId !== $company->tin) {
+                return self::noSuchAccount();
+            }
+
             if ($current?->status === CompanyAccountStatus::Verified || $this->isAttached($merchant->id)) {
                 return __('This account is already attached, or the company is already confirmed.');
             }
 
             // Konto, które było u operatora, zostaje w historii — przypięcie zakłada kolejny wiersz.
-            $contact = $this->contact($company, $current);
+            $contact = CompanyVerification::contact($company, $current);
             $account = $current === null || $current->provider_reference !== null
                 ? $this->open($company, $contact, $merchant->email ?? $contact?->email)
                 : $current;
@@ -174,9 +245,10 @@ final class CompanyPaymentAccounts
     }
 
     /**
-     * NIP zgłoszonej firmy się zmienił (`Company::updated`, robi to administrator — R10): weryfikacja dotyczyła starego
-     * numeru, więc zaczyna się od nowa, a łowiska znikają z portalu. Powrót do numeru zgłoszonego wcześniej przywraca
-     * tamto konto, zamiast zakładać drugie.
+     * NIP firmy się zmienił (`Company::updated`). Zgłoszoną firmę zmienia tak tylko administrator (R10): weryfikacja
+     * dotyczyła starego numeru, więc zaczyna się od nowa, a łowiska znikają z portalu. Powrót do numeru zgłoszonego
+     * wcześniej przywraca tamto konto, zamiast zakładać drugie. Konto jeszcze niezgłoszone traci tylko powód odmowy —
+     * dotyczył starego numeru — i zostaje zgłoszone ponownie.
      */
     public function taxIdChanged(Company $company): void
     {
@@ -184,7 +256,7 @@ final class CompanyPaymentAccounts
             Company::query()->lockForUpdate()->find($company->getKey());
             $current = $company->paymentAccount()->first();
 
-            if ($current === null || ! $current->isSubmitted()) {
+            if ($current === null) {
                 return null;
             }
 
@@ -194,14 +266,16 @@ final class CompanyPaymentAccounts
                 ->orderByDesc('sequence')
                 ->first();
 
-            if ($earlier === null) {
-                $this->open($company, $this->contact($company, $current), $current->email);
-            } else {
+            if ($earlier !== null) {
                 $earlier->sequence = $current->sequence + 1;
                 $this->markSubmitted($earlier, (string) $earlier->provider_reference);
+            } elseif ($current->isSubmitted()) {
+                $this->open($company, CompanyVerification::contact($company, $current), $current->email);
+            } else {
+                $current->fill(['tax_id' => $company->tin, 'status' => CompanyAccountStatus::NotSubmitted, 'failure_reason' => null])->save();
             }
 
-            return $this->withdrawFisheries($company);
+            return $current->isSubmitted() ? $this->withdrawFisheries($company) : 0;
         });
 
         if ($withdrawn === null) {
@@ -212,7 +286,7 @@ final class CompanyPaymentAccounts
             $account = $company->paymentAccount()->firstOrFail();
 
             if ($withdrawn > 0) {
-                $this->mails->taxIdChanged($account, $this->contact($company, $account));
+                $this->mails->taxIdChanged($account, CompanyVerification::contact($company, $account));
             }
 
             if ($account->provider_reference === null) {
@@ -227,34 +301,6 @@ final class CompanyPaymentAccounts
                 report($exception);
             }
         });
-    }
-
-    /** Przypomnienia o niedokończonej weryfikacji (R11) — każde raz; po przerwie w pracy komendy wychodzi tylko późniejsze. */
-    public function remind(CompanyPaymentAccount $account): void
-    {
-        $days = $account->submitted_at?->diffInDays(now()) ?? 0;
-
-        if ($account->status !== CompanyAccountStatus::InVerification || $days < self::FIRST_REMINDER_DAYS) {
-            return;
-        }
-
-        $second = $days >= self::SECOND_REMINDER_DAYS;
-        $column = $second ? 'second_reminder_at' : 'first_reminder_at';
-
-        // Warunkowy zapis rozstrzyga, który z równoległych przebiegów wysyła.
-        if (CompanyPaymentAccount::query()->whereKey($account->getKey())->whereNull($column)->update([$column => now()->utc()->format('Y-m-d H:i:s')]) === 1) {
-            $this->mails->reminder($account, $this->contact($account->company, $account), $second);
-        }
-    }
-
-    /** Osoba kontaktowa: konto, które dodało firmę, dopóki należy do jej organizacji; inaczej właściciel organizacji. */
-    public function contact(Company $company, ?CompanyPaymentAccount $account): ?User
-    {
-        $user = $account?->contactUser;
-
-        return $user !== null && $user->belongsToOrganization($company->organization_id)
-            ? $user
-            : $company->organization?->owner();
     }
 
     private function submitQuietly(Company $company): void
@@ -282,34 +328,14 @@ final class CompanyPaymentAccounts
      */
     private function ownAccount(array $found, CompanyPaymentAccount $account): ?string
     {
-        foreach ($found as $merchant) {
-            if ($merchant->email !== null
-                && mb_strtolower($merchant->email) === mb_strtolower((string) $account->email)
-                && ! $this->isAttached($merchant->id)) {
-                return $merchant->id;
-            }
-        }
-
-        return null;
+        return collect($found)->first(fn (MerchantAccount $merchant): bool => $merchant->email !== null
+            && mb_strtolower($merchant->email) === mb_strtolower((string) $account->email)
+            && ! $this->isAttached($merchant->id))?->id;
     }
 
-    /**
-     * @throws MerchantApiException
-     */
-    private function createAccount(Company $company, User $contact, CompanyPaymentAccount $account): string
+    private static function noSuchAccount(): string
     {
-        $account->forceFill(['attempted_at' => now()])->save();
-
-        try {
-            return $this->api->create($company, $contact, (string) $account->email);
-        } catch (MerchantApiException $exception) {
-            if ($exception->refused) {
-                // Odmowa = konto na pewno nie powstało, więc właściciel może poprawić NIP.
-                $account->forceFill(['attempted_at' => null])->save();
-            }
-
-            throw $exception;
-        }
+        return __('Tpay has no account with this identifier and the TIN of the company.');
     }
 
     private function isAttached(string $reference): bool

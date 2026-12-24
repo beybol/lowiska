@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\CompanyAccountProblem;
 use App\Enums\CompanyAccountStatus;
 use App\Enums\PublicationIssue;
+use App\Filament\Concerns\WritesInTransaction;
 use App\Filament\Resources\CompanyResource\Pages\CreateCompany;
 use App\Filament\Resources\CompanyResource\Pages\EditCompany;
 use App\Filament\Resources\CompanyResource\Pages\ListCompanies;
@@ -17,12 +18,14 @@ use App\Mail\CompanyAccountReminderMail;
 use App\Mail\CompanyAccountSubmittedMail;
 use App\Mail\CompanyAccountWithdrawnMail;
 use App\Models\Company;
+use App\Models\CompanyPaymentAccount;
 use App\Models\Fishery;
 use App\Models\State;
 use App\Models\User;
 use App\Services\CompanyTaxIdNormalizer;
 use App\Services\Orders\OnlineSale;
 use App\Services\OrganizationProvisioner;
+use App\Services\Payments\Accounts\CompanyAccountReminders;
 use App\Services\Payments\Accounts\CompanyPaymentAccounts;
 use App\Services\Payments\Accounts\CompanyVerification;
 use App\Services\PortalFisheries;
@@ -34,6 +37,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
@@ -621,4 +625,376 @@ test('existing TINs are stored as digits unless they would repeat another compan
     expect($dashed->fresh()->tin)->toBe('5261040828')
         ->and($taken->fresh()->tin)->toBe('7740001454')
         ->and($repeated->fresh()->tin)->toBe('774-000-14-54');
+});
+
+test('a TIN corrected after a conflict in Tpay is sent right away', function (string $panel) {
+    $tpay = TpayAccountsFake::start();
+    $owner = tpayOwner();
+    $company = Company::factory()->forUser($owner)->create();
+    $tpay->account($company->tin, 'obcy@example.com');
+    app(CompanyPaymentAccounts::class)->register($company, $owner);
+    expect($company->fresh()->paymentAccount->failure_reason)->toBe(CompanyAccountProblem::AccountExists);
+
+    $corrected = CompanyFactory::taxId();
+    tpayPanel($panel === 'admin' ? test()->createSuperAdmin() : $owner, $panel);
+    Livewire::test(EditCompany::class, ['record' => $company->getRouteKey()])
+        ->fillForm(['tin' => $corrected])->call('save')->assertHasNoFormErrors();
+
+    expect(array_column($tpay->applications, 'taxId'))->toBe([$corrected])
+        ->and($company->paymentAccounts()->count())->toBe(1)
+        ->and($company->paymentAccount()->first())->status->toBe(CompanyAccountStatus::InVerification)->failure_reason->toBeNull();
+})->with(['owner', 'admin']);
+
+test('correcting a rejected TIN keeps the fisheries of a company added before the verification', function () {
+    $owner = tpayOwner();
+    $company = Company::factory()->forUser($owner)->create();
+    $fishery = Fishery::factory()->create(['company_id' => $company->id, 'published_at' => now()]);
+    $tpay = TpayAccountsFake::start();
+    $tpay->account($company->tin, 'obcy@example.com');
+    checkAccounts();
+
+    $company->update(['tin' => CompanyFactory::taxId()]);
+
+    expect(accountStatusOf($company))->toBe(CompanyAccountStatus::InVerification)
+        ->and($fishery->fresh()->isPublished())->toBeTrue();
+});
+
+test('going back from a conflicting TIN restores the confirmed account', function () {
+    $tpay = TpayAccountsFake::start();
+    [$company] = verifiedCompanyWithFishery($tpay, tpayOwner());
+    $original = $company->tin;
+    $conflicting = CompanyFactory::taxId();
+    $tpay->account($conflicting, 'obcy@example.com');
+
+    $company->update(['tin' => $conflicting]);
+    expect($company->paymentAccount()->first()->failure_reason)->toBe(CompanyAccountProblem::AccountExists);
+
+    $company->update(['tin' => $original]);
+    expect($company->fresh()->hasVerifiedAccount())->toBeTrue()->and($tpay->applications)->toHaveCount(1);
+});
+
+test('a refusal does not erase an earlier attempt with an unknown result', function () {
+    $tpay = TpayAccountsFake::start();
+    $tpay->onCreate = 'timeout';
+    $company = submittedCompany(tpayOwner());
+
+    // Lista jeszcze nie pokazuje konta, które powstało mimo przekroczonego czasu, a ponowienie dostaje odmowę.
+    $tpay->accounts = [];
+    $tpay->onCreate = 'refuse';
+    checkAccounts();
+
+    expect($company->fresh()->paymentAccount->failure_reason)->toBe(CompanyAccountProblem::OperatorRefused)
+        ->and($company->hasSubmittedAccount())->toBeTrue()
+        ->and($company->isDeletable())->toBeFalse();
+});
+
+test('a failed save of the fishery leaves neither the company nor the application', function () {
+    $tpay = TpayAccountsFake::start();
+    tpayPanel(tpayOwner());
+    Fishery::creating(fn () => throw new \RuntimeException('fishery not saved'));
+
+    expect(fn () => Livewire::test(CreateFishery::class)
+        ->fillForm(['company_mode' => 'new', 'company' => tpayCompanyData(), 'name' => 'Leśne', 'state_id' => State::factory()->create()->id, 'town' => 'Kraków', 'area' => 5])
+        ->call('create'))->toThrow(\RuntimeException::class, 'fishery not saved');
+
+    expect(Company::count())->toBe(0)->and($tpay->applications)->toBe([]);
+});
+
+test('a repeated TIN left with dashes is reported in the panel and skipped by the command', function () {
+    $tpay = TpayAccountsFake::start();
+    $company = Company::factory()->forUser(tpayOwner())->create(['tin' => '774-000-14-54']);
+    Exceptions::fake();
+    checkAccounts();
+
+    Exceptions::assertNothingReported();
+    expect($tpay->applications)->toBe([])->and($company->paymentAccounts()->count())->toBe(0);
+
+    tpayPanel(test()->createSuperAdmin(), 'admin');
+    Livewire::test(EditCompany::class, ['record' => $company->getRouteKey()])
+        ->assertSee(CompanyAccountProblem::TaxIdInvalid->label());
+});
+
+test('an account from a further page of the list is found', function () {
+    $tpay = TpayAccountsFake::start();
+    $tpay->pageSize = 1;
+    $owner = tpayOwner();
+    $company = Company::factory()->forUser($owner)->create();
+    $tpay->account('7740001454', 'inny@example.com');
+    $tpay->account($company->tin, $owner->email, 0, 'SECOND-PAGE');
+
+    app(CompanyPaymentAccounts::class)->register($company, $owner);
+
+    expect($tpay->applications)->toBe([])
+        ->and($company->fresh()->paymentAccount->provider_reference)->toBe('SECOND-PAGE');
+});
+
+test('a list without the number of pages never leads to a new account', function () {
+    $tpay = TpayAccountsFake::start();
+    $tpay->withoutPages = true;
+    $company = submittedCompany(tpayOwner());
+
+    expect($tpay->applications)->toBe([])
+        ->and($company->paymentAccount->failure_reason)->toBe(CompanyAccountProblem::OperatorUnavailable);
+});
+
+test('a TIN changed while Tpay is being asked is never sent with the old number', function () {
+    $tpay = TpayAccountsFake::start();
+    $owner = tpayOwner();
+    $company = Company::factory()->forUser($owner)->create();
+    $changed = CompanyFactory::taxId();
+    $tpay->duringList = fn () => Company::find($company->id)->update(['tin' => $changed]);
+
+    app(CompanyPaymentAccounts::class)->register($company, $owner);
+    expect($tpay->applications)->toBe([]);
+
+    checkAccounts();
+    expect(array_column($tpay->applications, 'taxId'))->toBe([$changed])
+        ->and($company->paymentAccounts()->count())->toBe(1);
+});
+
+test('the command stops sending companies after a few without an answer', function () {
+    $owner = tpayOwner();
+    Company::factory()->count(5)->forUser($owner)->create();
+    $tpay = TpayAccountsFake::start();
+    $tpay->withoutPages = true;
+    checkAccounts();
+
+    expect(CompanyPaymentAccount::query()->count())->toBe(3);
+
+    $tpay->withoutPages = false;
+    checkAccounts();
+    expect($tpay->applications)->toHaveCount(5);
+});
+
+/** Cofa weryfikację w chwili założenia blokady wiersza firmy — czyli PO sprawdzeniach zrobionych przed blokadą. */
+function withdrawWhenCompanyIsLocked(Company $company): void
+{
+    $done = false;
+    DB::listen(function ($query) use ($company, &$done): void {
+        if (! $done && str_contains($query->sql, 'from `companies`') && str_contains($query->sql, 'for update')) {
+            $done = true;
+            DB::table('company_payment_accounts')->where('company_id', $company->id)->update(['status' => CompanyAccountStatus::Withdrawn->value]);
+        }
+    });
+}
+
+test('a confirmation withdrawn while publishing stops the publication', function (bool $withdrawn) {
+    $tpay = TpayAccountsFake::start();
+    $owner = tpayOwner();
+    [$company, $fishery] = verifiedCompanyWithFishery($tpay, $owner);
+    $fishery->update(['published_at' => null, 'latitude' => 52.1, 'longitude' => 17.1]);
+    tpayPanel($owner);
+
+    $page = Livewire::test(ManageFishery::class, ['record' => $fishery->getKey()])->mountAction('publish');
+    $withdrawn && withdrawWhenCompanyIsLocked($company);
+    $page->callMountedAction();
+
+    expect($fishery->fresh()->isPublished())->toBe(! $withdrawn);
+})->with([true, false]);
+
+test('a confirmation withdrawn while a published fishery is being moved stops the move', function (bool $withdrawn) {
+    $tpay = TpayAccountsFake::start();
+    $owner = tpayOwner();
+    [$company, $fishery] = verifiedCompanyWithFishery($tpay, $owner);
+    [$target] = verifiedCompanyWithFishery($tpay, $owner);
+    tpayPanel($owner);
+
+    $page = Livewire::test(EditFishery::class, ['record' => $fishery->getRouteKey()])->fillForm(['company_id' => $target->id]);
+    $withdrawn && withdrawWhenCompanyIsLocked($target);
+    $page->call('save');
+
+    $withdrawn ? $page->assertHasFormErrors(['company_id']) : $page->assertHasNoFormErrors();
+    expect($fishery->fresh()->company_id)->toBe($withdrawn ? $company->id : $target->id);
+})->with([true, false]);
+
+test('one account with a lasting error does not stop the check of the others', function () {
+    $tpay = TpayAccountsFake::start();
+    $broken = submittedCompany(tpayOwner());
+    $others = [submittedCompany(tpayOwner()), submittedCompany(tpayOwner())];
+    $tpay->broken = [$broken->paymentAccount->provider_reference];
+    $tpay->setStatus(1);
+    checkAccounts();
+
+    expect(accountStatusOf($broken))->toBe(CompanyAccountStatus::InVerification);
+    foreach ($others as $company) {
+        expect(accountStatusOf($company))->toBe(CompanyAccountStatus::Verified);
+    }
+});
+
+test('several accounts with lasting errors do not cut off the companies after them', function () {
+    $tpay = TpayAccountsFake::start();
+    $tpay->broken = array_map(fn (): string => submittedCompany(tpayOwner())->paymentAccount->provider_reference, range(1, 3));
+    $healthy = submittedCompany(tpayOwner());
+    $tpay->setStatus(1);
+
+    // Zdrowa firma ma najwyższe `id`: w stałej kolejności nie doczekałaby się nigdy, w losowej czeka do końca
+    // z prawdopodobieństwem 1/4 na przebieg — po 20 przebiegach poniżej jednej bilionowej.
+    for ($run = 0; $run < 20 && accountStatusOf($healthy) !== CompanyAccountStatus::Verified; $run++) {
+        checkAccounts();
+    }
+
+    expect(accountStatusOf($healthy))->toBe(CompanyAccountStatus::Verified);
+});
+
+test('an account is not attached when the TIN changes in the meantime', function () {
+    $tpay = TpayAccountsFake::start();
+    $company = Company::factory()->forUser(tpayOwner())->create();
+    $tpay->account($company->tin, 'inny@example.com', 1, 'OLD-TIN');
+    $tpay->duringList = fn () => Company::find($company->id)->update(['tin' => CompanyFactory::taxId()]);
+
+    expect(app(CompanyPaymentAccounts::class)->attach($company, 'OLD-TIN'))->not->toBeNull()
+        ->and($company->fresh()->hasVerifiedAccount())->toBeFalse()
+        ->and($company->paymentAccounts()->count())->toBe(0);
+});
+
+test('an account attached by the admin during an application is not overwritten', function () {
+    $tpay = TpayAccountsFake::start();
+    $owner = tpayOwner();
+    $company = Company::factory()->forUser($owner)->create();
+    $tpay->account($company->tin, 'inny@example.com', 1, 'ATTACHED');
+    $tpay->duringList = fn () => app(CompanyPaymentAccounts::class)->attach($company, 'ATTACHED');
+
+    app(CompanyPaymentAccounts::class)->register($company, $owner);
+
+    expect($company->fresh()->hasVerifiedAccount())->toBeTrue()
+        ->and($company->paymentAccount()->first()->failure_reason)->toBeNull();
+    Mail::assertSent(CompanyAccountReadyMail::class, 1);
+    Mail::assertNotSent(CompanyAccountSubmittedMail::class);
+});
+
+test('pages writing companies and fisheries run in a transaction with fresh reads', function (string $page) {
+    expect(class_uses($page))->toContain(WritesInTransaction::class)
+        ->and((new $page)->hasDatabaseTransactions())->toBeTrue();
+})->with([CreateCompany::class, EditCompany::class, CreateFishery::class, EditFishery::class]);
+
+test('the contact e-mail follows the owner until an attempt, then stays with the application', function () {
+    $tpay = TpayAccountsFake::start();
+    $owner = tpayOwner();
+    $tpay->withoutPages = true;
+    $company = submittedCompany($owner);
+    $owner->update(['email' => 'przed-proba@example.com']);
+    $tpay->withoutPages = false;
+    $tpay->onCreate = 'timeout';
+    checkAccounts();
+    expect($company->paymentAccount()->first()->email)->toBe('przed-proba@example.com');
+
+    $owner->update(['email' => 'po-probie@example.com']);
+    checkAccounts();
+
+    // Konto założone mimo przekroczonego czasu rozpoznaje tylko adres z tamtej próby.
+    expect($company->paymentAccount()->first())
+        ->email->toBe('przed-proba@example.com')
+        ->status->toBe(CompanyAccountStatus::InVerification)
+        ->and($tpay->applications)->toHaveCount(1);
+});
+
+test('mails go to the current owner once the person from the application has left', function () {
+    $tpay = TpayAccountsFake::start();
+    $owner = tpayOwner();
+    $company = submittedCompany($owner);
+    $company->paymentAccount->update(['contact_user_id' => tpayOwner()->id, 'email' => 'poprzedni@example.com']);
+    $tpay->setStatus(1);
+    checkAccounts();
+
+    Mail::assertSent(CompanyAccountReadyMail::class, fn ($mail) => $mail->hasTo($owner->email));
+});
+
+test('the administration learns about the withdrawal and whom to contact', function () {
+    $tpay = TpayAccountsFake::start();
+    $owner = tpayOwner();
+    verifiedCompanyWithFishery($tpay, $owner);
+    $tpay->setStatus(2);
+    checkAccounts();
+
+    Mail::assertSent(CompanyAccountAdminMail::class, fn ($mail) => $mail->withdrawn && $mail->contactEmail === $owner->email);
+});
+
+test('an unknown status is reported and told apart from a known one', function () {
+    $tpay = TpayAccountsFake::start();
+    $account = submittedCompany(tpayOwner())->paymentAccount;
+    Exceptions::fake();
+
+    expect(app(CompanyPaymentAccounts::class)->refresh($account))->toBeTrue();
+    Exceptions::assertNothingReported();
+
+    $tpay->setStatus(9);
+    expect(app(CompanyPaymentAccounts::class)->refresh($account))->toBeFalse();
+    Exceptions::assertReported(fn (\RuntimeException $exception): bool => str_contains($exception->getMessage(), 'unknown verification status'));
+});
+
+test('a lasting refusal is reported once, not every hour', function () {
+    $tpay = TpayAccountsFake::start();
+    $tpay->onCreate = 'refuse';
+    Exceptions::fake();
+    submittedCompany(tpayOwner());
+    checkAccounts();
+
+    expect($tpay->applications)->toHaveCount(2);
+    Exceptions::assertReportedCount(1);
+});
+
+test('attaching another account keeps the previous one in the history', function () {
+    $tpay = TpayAccountsFake::start();
+    $company = submittedCompany(tpayOwner());
+    $tpay->account($company->tin, 'inny@example.com', 1, 'OTHER');
+
+    expect(app(CompanyPaymentAccounts::class)->attach($company, ' OTHER '))->toBeNull()
+        ->and($company->paymentAccounts()->orderBy('sequence')->pluck('provider_reference')->all())->toBe(['ACC-1', 'OTHER'])
+        ->and($company->paymentAccount()->first())->email->toBe('inny@example.com')->tax_id->toBe($company->tin)->driver->toBe('tpay');
+});
+
+test('an account of another company or for an already confirmed company is not attached', function () {
+    $tpay = TpayAccountsFake::start();
+    $taken = submittedCompany(tpayOwner());
+    $company = Company::factory()->forUser(tpayOwner())->create();
+    $tpay->accounts['ACC-1']['taxId'] = $company->tin;
+    expect(app(CompanyPaymentAccounts::class)->attach($company, 'ACC-1'))->not->toBeNull()
+        ->and($company->paymentAccounts()->count())->toBe(0)
+        ->and($taken->paymentAccount()->first()->provider_reference)->toBe('ACC-1');
+
+    [$confirmed] = verifiedCompanyWithFishery($tpay, tpayOwner());
+    $tpay->account($confirmed->tin, 'inny@example.com', 1, 'SPARE');
+    expect(app(CompanyPaymentAccounts::class)->attach($confirmed, 'SPARE'))->not->toBeNull()
+        ->and($confirmed->paymentAccounts()->count())->toBe(1);
+});
+
+test('each reminder leaves exactly at its day and only once', function () {
+    TpayAccountsFake::start();
+    $this->freezeSecond();
+    $account = submittedCompany(tpayOwner())->paymentAccount;
+    $reminders = app(CompanyAccountReminders::class);
+
+    foreach ([3 => 'first_reminder_at', 4 => 'second_reminder_at'] as $days => $column) {
+        $sent = Mail::sent(CompanyAccountReminderMail::class)->count();
+        $this->travel($days)->days();
+        $reminders->remind($account);
+        Mail::assertSent(CompanyAccountReminderMail::class, $sent + 1);
+        expect($account->fresh()->{$column})->not->toBeNull();
+
+        // Nieodświeżony model, czyli równoległy przebieg.
+        $reminders->remind($account);
+        Mail::assertSent(CompanyAccountReminderMail::class, $sent + 1);
+    }
+});
+
+test('an account restored with the earlier TIN starts its deadlines over', function () {
+    TpayAccountsFake::start();
+    $company = submittedCompany(tpayOwner());
+    $original = $company->tin;
+    $this->travel(8)->days();
+    checkAccounts();
+
+    $company->update(['tin' => CompanyFactory::taxId()]);
+    $company->update(['tin' => $original]);
+
+    $account = $company->paymentAccount()->first();
+    expect($account->provider_reference)->toBe('ACC-1')
+        ->and($account->submitted_at->diffInDays(now()))->toBeLessThan(1)
+        ->and($account->second_reminder_at)->toBeNull();
+    // Firma nie miała łowiska w portalu, więc nie ma o czym zawiadamiać.
+    Mail::assertNotSent(CompanyAccountWithdrawnMail::class);
+});
+
+test('every missing field of the contact person is named', function () {
+    expect(CompanyVerification::missingContactFields(new User))->toBe([__('Name'), __('Surname'), __('Phone')]);
 });

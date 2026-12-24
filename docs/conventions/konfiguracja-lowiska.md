@@ -375,7 +375,8 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   wycofuje wyłącznie właściciel. Jedyny wyjątek: cofnięcie weryfikacji firmy przez Tpay albo zmiana jej NIP — system
   wycofuje wtedy wszystkie łowiska firmy, a po odzyskaniu weryfikacji właściciel publikuje je sam (zadanie 089).
 - **Weryfikacji firmy nie da się obejść po publikacji:** opublikowanego łowiska nie przepina się na firmę
-  niezweryfikowaną (`PublishedFisheryKeepsVerifiedCompany`); zapis bez zmiany firmy przechodzi. Warunek:
+  niezweryfikowaną (`PublishedFisheryKeepsVerifiedCompany`); zapis bez zmiany firmy przechodzi.
+  Publikację i przepięcie rozstrzyga `FisheryPublication` pod blokadą wiersza firmy. Warunek:
   `CompanyVerification::allows()` ([`integracje.md`](integracje.md) §5).
 - **Autoryzacja jest jawna:** widoczność akcji i jej wykonanie pytają `FisheryPolicy::publish()`
   ([`autoryzacja.md`](autoryzacja.md) §5).

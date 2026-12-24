@@ -216,7 +216,8 @@ ADR-026 (zamrożenie warunków).
   nie zmienia** — strona stanu zamówienia czyta bazę. Nie dopisuj „oznacz jako opłacone” w kontrolerze powrotu,
   w panelu ani w komendzie.
 - ⚠️ **Powiadomienie to SUROWA treść żądania (string) i nagłówki o nazwach małymi literami** — podpis operatora obejmuje
-  treść bajt w bajt, więc nie przekazuj rozparsowanej tablicy. Sterownik najpierw sprawdza podpis, potem czyta treść.
+  treść bajt w bajt, więc nie przekazuj rozparsowanej tablicy. Sterownik najpierw sprawdza podpis, potem czyta treść. Oba parametry
+  mają `#[SensitiveParameter]` w każdym sterowniku — bez tego dane płacącego wychodzą w zgłoszeniach błędów.
 - **Kwota i waluta** z powiadomienia „opłacona” są porównywane z płatnością ściśle, pod blokadą jej wiersza
   (`Payment::matchesAmount()`). Niezgodność — także nadpłata — nie opłaca zamówienia: wpis z `applied = false`,
   `report(PaymentAmountMismatch)` i „niezgodna kwota” w szczegółach zamówienia admina.
@@ -235,7 +236,7 @@ ADR-026 (zamrożenie warunków).
   które dla usuniętego łowiska jest puste — nie dodawaj tam `withTrashed()`.
 - ⚠️ **Portal zaczyna płatność WYŁĄCZNIE przez `OrderCheckout::pay()`** (§7) — to ono woła `PaymentCheckout::begin()`
   po sprawdzeniu warunków podsumowania. Kontroler nie woła `begin()` bezpośrednio.
-- **Rozpoczęcie płatności ma jedno wejście — `PaymentCheckout::begin(Order, ?array $documents)`**:
+- **Rozpoczęcie płatności ma jedno wejście — `PaymentCheckout::begin(Order, ?array $documents)`**: firma nadal zweryfikowana (`CompanyVerification::allows()`) →
   `OrderLifecycle::beginPayment()` (przedłużenie blokady, wersje dokumentów) → płatność `started` pod blokadą wiersza
   zamówienia → `PaymentDriver::start()` POZA transakcją → zapis identyfikatora i adresu przekierowania. Powtórzone
   wywołanie zwraca rozpoczętą płatność (klucz idempotencji `payments.idempotency_key`); ponownej płatności w wersji

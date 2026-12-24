@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\CompanyResource\Pages;
 
+use App\Filament\Concerns\WritesInTransaction;
 use App\Filament\Resources\CompanyResource;
 use App\Models\Company;
 use App\Services\Payments\Accounts\CompanyPaymentAccounts;
@@ -17,10 +18,10 @@ use Illuminate\Support\Facades\Gate;
 
 class EditCompany extends EditRecord
 {
-    protected static string $resource = CompanyResource::class;
+    // Zmiana NIP i unieważnienie weryfikacji zapisują się razem albo wcale (zadanie 089).
+    use WritesInTransaction;
 
-    /** Zmiana NIP i unieważnienie weryfikacji zapisują się razem albo wcale (zadanie 089). */
-    protected ?bool $hasDatabaseTransactions = true;
+    protected static string $resource = CompanyResource::class;
 
     protected function getHeaderActions(): array
     {

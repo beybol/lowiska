@@ -12,6 +12,7 @@ use App\Services\Orders\OrderOutcome;
 use App\Services\WriteTransaction;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
+use SensitiveParameter;
 
 /**
  * Obsługa powiadomienia operatora płatności — JEDYNE miejsce zmieniające stan płatności i jedyne, które oznacza
@@ -38,12 +39,14 @@ final class PaymentNotifications
     public function __construct(private readonly OrderFulfilment $fulfilment) {}
 
     /**
+     * ⚠️ Zgłoszenia błędów niosą argumenty wywołań, a treść ma dane płacącego — stąd `SensitiveParameter`.
+     *
      * @param  string  $body  surowa treść żądania, bajt w bajt — podpis obejmuje ją całą
      * @param  array<string, string>  $headers  nagłówki żądania, nazwy małymi literami
      *
      * @throws InvalidPaymentNotification gdy sterownik nie przyjął powiadomienia
      */
-    public function handle(PaymentDriver $driver, string $body, array $headers = []): PaymentNotificationResult
+    public function handle(PaymentDriver $driver, #[SensitiveParameter] string $body, #[SensitiveParameter] array $headers = []): PaymentNotificationResult
     {
         $notification = $driver->notification($body, $headers);
 

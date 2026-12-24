@@ -10,6 +10,7 @@ use App\Models\Fishery;
 use App\Services\FisheryAccess;
 use App\Services\FisheryImages;
 use App\Services\FisheryLocation;
+use App\Services\FisheryPublication;
 use App\Services\FisheryPublicationReadiness;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -131,7 +132,7 @@ class ManageFishery extends ViewRecord
                 $fishery = $this->fishery();
                 Gate::authorize('publish', $fishery);
 
-                if ((new FisheryPublicationReadiness($fishery))->blocksPublication()) {
+                if (! FisheryPublication::publish($fishery)) {
                     Notification::make()
                         ->danger()
                         ->title(__('The fishery can not be published yet.'))
@@ -139,8 +140,6 @@ class ManageFishery extends ViewRecord
 
                     return;
                 }
-
-                $fishery->update(['published_at' => now()]);
 
                 Notification::make()
                     ->success()

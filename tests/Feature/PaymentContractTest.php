@@ -19,6 +19,7 @@ use App\Services\Payments\FakePaymentDriver;
 use App\Services\Payments\InvalidPaymentNotification;
 use App\Services\Payments\PaymentAmountMismatch;
 use App\Services\Payments\PaymentCheckout;
+use App\Services\Payments\PaymentDriver;
 use App\Services\Payments\PaymentNotifications;
 use App\Services\PortalRoutes;
 use Carbon\CarbonImmutable;
@@ -235,4 +236,73 @@ test('the admin still sees the name and the time zone of a deleted fishery, whil
         ->assertSee($created);
 
     expect($order->fresh()->fishery)->toBeNull();
+});
+
+test('every payment driver hides the raw notification from error reports', function () {
+    $drivers = collect(glob(app_path('Services/Payments/*.php')))
+        ->map(fn (string $file): string => 'App\\Services\\Payments\\'.basename($file, '.php'))
+        ->filter(fn (string $class): bool => is_subclass_of($class, PaymentDriver::class))
+        ->push(SignedPaymentDriver::class);
+    expect($drivers->all())->toContain(FakePaymentDriver::class);
+
+    foreach ([...$drivers->map(fn (string $class): array => [$class, 'notification']), [PaymentNotifications::class, 'handle']] as [$class, $method]) {
+        foreach ((new \ReflectionMethod($class, $method))->getParameters() as $parameter) {
+            if (in_array($parameter->getName(), ['body', 'headers'], true)) {
+                expect($parameter->getAttributes(\SensitiveParameter::class))->toHaveCount(1, "{$class}::{$method}(\${$parameter->getName()})");
+            }
+        }
+    }
+});
+
+test('a reported amount mismatch does not carry the payer data in the call arguments', function () {
+    [, $payment] = signedPayment();
+    Exceptions::fake();
+    $previous = ini_set('zend.exception_ignore_args', '0');
+
+    try {
+        $body = SignedPaymentDriver::body($payment, ['amount' => '1.00']);
+        app(PaymentNotifications::class)->handle(new SignedPaymentDriver, $body, SignedPaymentDriver::sign($body));
+    } finally {
+        ini_set('zend.exception_ignore_args', (string) $previous);
+    }
+
+    Exceptions::assertReported(function (PaymentAmountMismatch $exception): bool {
+        $strings = [];
+        foreach ($exception->getTrace() as $frame) {
+            array_push($strings, ...array_filter($frame['args'] ?? [], is_string(...)));
+        }
+
+        return ! str_contains(implode(' ', $strings), 'secret-card-token')
+            && str_contains($exception->getMessage(), 'the operator reported 100 PLN, expected 14000 PLN');
+    });
+});
+
+test('the start of a payment is recorded in the journal and the operator gets the order data', function () {
+    [$order, $payment] = signedPayment();
+
+    expect(PaymentEvent::query()->sole())
+        ->payment_id->toBe($payment->id)
+        ->kind->toBe(PaymentEventKind::Started)
+        ->provider_reference->toBe($payment->provider_reference)
+        ->reported_status->toBe(PaymentState::Started)
+        ->applied->toBeTrue()
+        ->payload->toEqualCanonicalizing(['idempotency_key' => $payment->idempotency_key, 'redirect_url' => $payment->redirect_url]);
+
+    $request = (new \ReflectionMethod(PaymentCheckout::class, 'requestFor'))->invoke(app(PaymentCheckout::class), $payment);
+    expect($request)
+        ->amountCents->toBe(14000)
+        ->currency->toBe('PLN')
+        ->description->toContain($order->number)
+        ->payerEmail->toBe($order->user->email)
+        ->payerName->toBe(trim($order->user->getFilamentName()))
+        ->and($request->recipient?->is($order->fishery->company))->toBeTrue();
+});
+
+test('the fake driver reads the currency and rejects an amount that is not a number', function () {
+    $read = fn (array $fields) => (new FakePaymentDriver)->notification(json_encode(['reference' => 'fake_1', 'status' => 'paid', ...$fields]));
+
+    expect($read(['amount_cents' => 100, 'currency' => 'PLN']))->amountCents->toBe(100)->currency->toBe('PLN')
+        ->and($read(['amount_cents' => 100, 'currency' => 5]))->currency->toBeNull()
+        ->and(fn () => $read(['amount_cents' => '100', 'currency' => 'PLN']))->toThrow(InvalidPaymentNotification::class)
+        ->and(fn () => $read(['reference' => '']))->toThrow(InvalidPaymentNotification::class);
 });

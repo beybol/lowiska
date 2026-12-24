@@ -17,8 +17,8 @@ use App\Services\PortalRoutes;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Maile o koncie firmy w Tpay (zadanie 089). Woła je wyłącznie `CompanyPaymentAccounts`, z przejścia stanu — stąd każdy
- * wychodzi raz. Błąd wysyłki tylko `report()`: stan konta jest już zapisany i widać go w panelu.
+ * Maile o koncie firmy w Tpay (zadanie 089). Wołają je wyłącznie `CompanyPaymentAccounts` (z przejścia stanu)
+ * i `CompanyAccountReminders` (po warunkowym zapisie) — stąd każdy wychodzi raz. Błąd wysyłki tylko `report()`: stan konta jest już zapisany i widać go w panelu.
  */
 final class CompanyAccountMails
 {

@@ -10,12 +10,14 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use SensitiveParameter;
 
 /**
  * API kont sprzedawców Tpay (zadanie 089): zgłoszenie, lista, stan. Nie zna Filamenta ani bazy.
  *
  * ⚠️ Odpowiedź o koncie zawiera PESEL, dokumenty i numer rachunku. Wychodzą stąd wyłącznie identyfikator, NIP, e-mail
- * i stan; treści odpowiedzi nie wolno zapisać, zalogować ani włożyć do wyjątku. Dlatego NIE używaj
+ * i stan; treści odpowiedzi nie wolno zapisać, zalogować ani włożyć do wyjątku — także w argumentach
+ * wywołań, które niesie zgłoszenie błędu (`#[SensitiveParameter]`). Dlatego NIE używaj
  * `Response::throw()` ani `Http::…->throw()`.
  *
  * ⚠️ Odpowiedź o nieznanym kształcie to błąd (`unavailable`), nie „brak kont" — inaczej zgłoszenie założyłoby drugie
@@ -120,14 +122,19 @@ final class TpayAccounts
         for ($page = 1; $page <= self::MAX_PAGES; $page++) {
             $body = $this->decode('list', $this->send('list', fn (PendingRequest $http) => $http->get('/accounts', ['page' => $page, 'limit' => self::PAGE_SIZE])));
             $items = $body['accounts'] ?? null;
+            $pages = filter_var($body['pages'] ?? null, FILTER_VALIDATE_INT);
 
-            if (! is_array($items) || ! array_is_list($items)) {
+            // Bez liczby stron nie wiadomo, czy lista jest cała.
+            if (! is_array($items) || ! array_is_list($items) || $pages === false) {
                 throw MerchantApiException::unavailable('list: unknown shape');
             }
 
-            array_push($accounts, ...array_map(self::account(...), $items));
+            // Pętla, nie `array_map` — jego argumenty (cała lista) trafiłyby do zgłoszenia błędu.
+            foreach ($items as $item) {
+                $accounts[] = self::account($item);
+            }
 
-            if ($page >= (int) ($body['pages'] ?? 1)) {
+            if ($page >= $pages) {
                 return $accounts;
             }
         }
@@ -135,7 +142,7 @@ final class TpayAccounts
         throw MerchantApiException::unavailable('list: too many pages');
     }
 
-    private static function account(mixed $item): MerchantAccount
+    private static function account(#[SensitiveParameter] mixed $item): MerchantAccount
     {
         $item = is_array($item) ? $item : [];
 

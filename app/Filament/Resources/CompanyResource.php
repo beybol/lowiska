@@ -14,7 +14,6 @@ use App\Services\DictionaryOptions;
 use App\Services\FisheryAccess;
 use App\Services\OrganizationProvisioner;
 use App\Services\OwnerRoleProvisioner;
-use App\Services\Payments\Accounts\CompanyPaymentAccounts;
 use App\Services\Payments\Accounts\CompanyVerification;
 use App\Services\Permits\PermitTransferWarning;
 use App\Services\SharedFormComponents;
@@ -324,7 +323,7 @@ class CompanyResource extends Resource
             return $account?->failure_reason;
         }
 
-        return CompanyVerification::problem($company, app(CompanyPaymentAccounts::class)->contact($company, $account));
+        return CompanyVerification::problem($company, CompanyVerification::contact($company, $account));
     }
 
     private static function likePattern(string $search): string
