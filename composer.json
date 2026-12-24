@@ -92,7 +92,14 @@
             "php-http/discovery": true
         },
         "platform": {
-            "php": "8.4.28"
+            "php": "8.4.29"
+        },
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-fzw3-cjhk-3239": "openspout: DoS przy CZYTANIU plików XLSX/ODS; Filament używa tylko zapisu (eksporty), aplikacja wcale. Poprawka jest tylko w 5.x, a filament/actions wymaga ^4.23. Usuń wpis, gdy Filament dopuści poprawioną wersję."
+                }
+            }
         }
     },
     "minimum-stability": "stable",

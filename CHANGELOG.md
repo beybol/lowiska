@@ -14,6 +14,13 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
 <!-- Kolejne wpisy trafiają tutaj, pogrupowane w sekcje:
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
+
+### Bezpieczeństwo
+- PHP zaktualizowany do wersji 8.4.29, a serwer aplikacji do wydania z poprawkami bezpieczeństwa z 17.12.2026
+  (m.in. CVE-2026-150185, CVE-2026-150739).
+- Zaktualizowane biblioteki aplikacji (framework, obsługa żądań, tras i poczty, oczyszczanie treści HTML, połączenia
+  z usługami zewnętrznymi, kryptografia) do wersji z poprawkami zgłoszonych podatności.
+
 ## [0.0.6] - 2026-12-09
 
 ### Dodane

@@ -300,6 +300,11 @@ który przez wpisy `conflict` **fizycznie uniemożliwia** `composer install`/`up
 zależnością — także lokalnie, bez CI. `composer audit --locked` w CI jest drugą, blokującą
 warstwą. Dependabot (natywny na GitHubie) alertuje, ale nie blokuje — uzupełnia, nie zastępuje.
 
+Wyjątki od audytu żyją w `composer.json` (`config.policy.advisories.ignore-id`) — **zawsze pojedyncze
+zgłoszenie z uzasadnieniem i warunkiem usunięcia**, nigdy cały pakiet ani poziom ważności. Dziś jeden:
+`PKSA-fzw3-cjhk-3239` (`openspout`, odczyt XLSX/ODS), do czasu aż Filament dopuści poprawioną wersję.
+⚠️ Dodanie importu plików XLSX/ODS unieważnia to uzasadnienie.
+
 ## 11. Pierwsze konto administratora na środowisku wdrożonym
 
 `php artisan MakeAdmin <imię> <nazwisko> <e-mail>` tworzy konto **i** generuje/nadaje mu komplet

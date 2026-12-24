@@ -6,12 +6,14 @@
 # ---------------------------------------------------------------------------
 # base — wspólny fundament PHP dla etapów budujących i dla celu `dev`
 # ---------------------------------------------------------------------------
-FROM php:8.4-cli-bookworm AS base
+# Wersja przypięta co do łatki: przy kolejnej łatce PHP podbij RAZEM ten `FROM`, `FROM … AS prod` niżej,
+# obie bramki minimalnej wersji i `config.platform.php` w composer.json.
+FROM php:8.4.29-cli-bookworm AS base
 
-# Ta sama bramka minimalnej wersji PHP co w celu `prod` — bez niej obraz deweloperski zbudowany ze starego
-# obrazu bazowego w cache'u zostawał po cichu na PHP bez łatek (było 8.4.26 przy progu 8.4.27).
-RUN php -r 'exit(version_compare(PHP_VERSION, "8.4.28", ">=") ? 0 : 1);' \
-    || { echo "PHP $(php -r 'echo PHP_VERSION;') < 8.4.28 — obraz bazowy bez łatki bezpieczeństwa" >&2; exit 1; }
+# Ta sama bramka minimalnej wersji PHP co w celu `prod` — pilnuje, żeby odpięcie tagu na pływający nie cofnęło
+# po cichu wersji (stary obraz bazowy w cache'u).
+RUN php -r 'exit(version_compare(PHP_VERSION, "8.4.29", ">=") ? 0 : 1);' \
+    || { echo "PHP $(php -r 'echo PHP_VERSION;') < 8.4.29 — obraz bazowy bez łatki bezpieczeństwa" >&2; exit 1; }
 
 COPY --from=mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
 
@@ -110,13 +112,13 @@ CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
 # ---------------------------------------------------------------------------
 # prod — FrankenPHP w trybie classic, pod Cloud Run (ADR-002)
 # ---------------------------------------------------------------------------
-FROM dunglas/frankenphp:1-php8.4 AS prod
+FROM dunglas/frankenphp:1.14.2-php8.4.29-trixie AS prod
 
-# Minimalna wersja PHP z łatkami bezpieczeństwa (8.4.28, 2026-11-19: m.in. CVE-2026-115560, CVE-2026-129289,
-# CVE-2026-129496; wcześniej 8.4.27 — php2shell, CVE-2026-109618/109619). Bez tej bramki przebudowa mogłaby po cichu zostać na starym PHP
-# (obraz bazowy z poprzednią łatką). Przy kolejnej krytycznej łatce PHP podnieś numer tutaj I w etapie `base`.
-RUN php -r 'exit(version_compare(PHP_VERSION, "8.4.28", ">=") ? 0 : 1);' \
-    || { echo "PHP $(php -r 'echo PHP_VERSION;') < 8.4.28 — obraz bazowy bez łatki bezpieczeństwa" >&2; exit 1; }
+# Minimalna wersja PHP z łatkami bezpieczeństwa (8.4.29, 2026-12-17: m.in. CVE-2026-150185, CVE-2026-150739;
+# wcześniej 8.4.28 z 2026-11-19). Źródłem prawdy jest pin w `FROM`; bramka pilnuje, żeby odpięcie tagu na pływający
+# nie cofnęło po cichu wersji. Podnoś ją razem z oboma `FROM`.
+RUN php -r 'exit(version_compare(PHP_VERSION, "8.4.29", ">=") ? 0 : 1);' \
+    || { echo "PHP $(php -r 'echo PHP_VERSION;') < 8.4.29 — obraz bazowy bez łatki bezpieczeństwa" >&2; exit 1; }
 
 COPY --from=mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
