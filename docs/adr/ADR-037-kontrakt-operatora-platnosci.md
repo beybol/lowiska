@@ -58,3 +58,17 @@ Interfejs sterownika z czterema operacjami: rozpocznij (→ adres przekierowania
 
 ## Decyzja
 Decyzja: A
+
+## Aktualizacja — 2026-12-24, zadanie 088: kontrakt pod prawdziwego operatora
+
+Operatorem będzie Tpay. Opcja A zostaje, kontrakt z atrapy wymagał uzupełnienia:
+
+- **Surowa treść zamiast tablicy** w `notification()` i `PaymentNotifications::handle()` — podpis operatora obejmuje
+  treść żądania bajt w bajt.
+- **Kwota i waluta w powiadomieniu**, porównywane ściśle pod blokadą wiersza płatności. Niezgodność (także nadpłata)
+  nie opłaca zamówienia i wymaga człowieka — automatyczne przyjęcie innej kwoty rozjechałoby zamówienie z rozliczeniem.
+- **Piąta operacja — `cancel()`**: bez niej zamówienie wygasłe u nas dałoby się nadal opłacić u operatora.
+- **Lista dozwolona pól dziennika** zamiast surowej treści: powiadomienie zawiera dane płacącego, a pełną treść w razie
+  sporu ma operator. Listę podaje sterownik, filtruje jedno miejsce. Odrzucone: pełna treść z retencją i czyszczeniem.
+- **Odmowa usunięcia zamiast kaskady** (łowisko → zamówienie → płatność → zdarzenie). Odrzucone: zakaz tylko przy
+  opłaconej płatności (klucz obcy tego nie wyrazi) i zamówienie z pustym łowiskiem (nowe kolumny, obsługa braku łowiska).

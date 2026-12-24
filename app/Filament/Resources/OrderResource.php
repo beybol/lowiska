@@ -35,13 +35,13 @@ class OrderResource extends Resource
         return $table
             ->defaultSort('id', 'desc')
             // Lista renderuje łowisko, konto i pozycje każdego wiersza — bez eager-loadu to N+1.
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['fishery', 'user', 'items', 'payments']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['fishery', 'fisheryWithTrashed', 'user', 'items', 'payments']))
             ->columns([
                 TextColumn::make('number')
                     ->label(__('Order number'))
                     ->fontFamily('mono')
                     ->searchable(),
-                TextColumn::make('fishery.name')
+                TextColumn::make('fisheryWithTrashed.name')
                     ->label(__('Fishery'))
                     ->searchable(),
                 TextColumn::make('user.email')

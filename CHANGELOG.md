@@ -15,7 +15,14 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
+### Zmienione
+- Zamówienie nie zostawało opłacone, gdy operator płatności zgłosił inną kwotę albo walutę niż w zamówieniu —
+  administrator zobaczył zgłoszoną kwotę w szczegółach zamówienia.
+- Lista i szczegóły zamówień administratora pokazywały nazwę łowiska także po jego usunięciu.
+- Historia zamówień i płatności została zabezpieczona przed skasowaniem razem z łowiskiem.
+
 ### Bezpieczeństwo
+- Historia zdarzeń płatności zapisywała tylko dane potrzebne do rozliczenia — bez adresu e-mail i nazwy płacącego.
 - PHP zaktualizowany do wersji 8.4.29, a serwer aplikacji do wydania z poprawkami bezpieczeństwa z 17.12.2026
   (m.in. CVE-2026-150185, CVE-2026-150739).
 - Zaktualizowane biblioteki aplikacji (framework, obsługa żądań, tras i poczty, oczyszczanie treści HTML, połączenia

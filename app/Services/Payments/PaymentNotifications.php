@@ -11,6 +11,7 @@ use App\Services\Orders\OrderFulfilment;
 use App\Services\Orders\OrderOutcome;
 use App\Services\WriteTransaction;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 
 /**
  * Obsługa powiadomienia operatora płatności — JEDYNE miejsce zmieniające stan płatności i jedyne, które oznacza
@@ -18,13 +19,17 @@ use Carbon\CarbonImmutable;
  * prawdziwego operatora (adres powiadomień — etap 6).
  *
  * Kolejność: (1) sterownik sprawdza i normalizuje powiadomienie; (2) jedna transakcja: blokada wiersza płatności
- * wskazanej parą `(driver, provider_reference)`, zmiana stanu WYŁĄCZNIE ze `Started`, wpis w dzienniku zdarzeń;
+ * wskazanej parą `(driver, provider_reference)`, porównanie kwoty i waluty, zmiana stanu WYŁĄCZNIE ze
+ * `Started`, wpis w dzienniku zdarzeń (tylko pola z listy dozwolonej sterownika);
  * (3) po zatwierdzeniu — `OrderFulfilment::fulfil()` dla płatności opłaconej; (4) zdarzenie `OrderPaid`, gdy
  * realizacja właśnie się dokonała.
  *
  * **Idempotencja:** powtórzone powiadomienie zostawia ślad w dzienniku (`applied = false`) i nie zmienia stanu.
  * Realizacja jest wołana także dla powtórzenia — jest idempotentna, a powtórzenie domyka zamówienie, którego
  * realizację przerwała awaria między zapisem płatności a realizacją. Maile nie wychodzą drugi raz.
+ *
+ * **Niezgodna kwota albo waluta** przy zgłoszeniu „opłacona" (także nadpłata) niczego nie opłaca: wpis w dzienniku
+ * z `applied = false` i `report()` — sprawa wymaga człowieka (zadanie 088).
  *
  * ⚠️ Nie otwieraj tej ścieżki publicznym adresem bez sprawdzenia podpisu w sterowniku (R158).
  */
@@ -33,16 +38,20 @@ final class PaymentNotifications
     public function __construct(private readonly OrderFulfilment $fulfilment) {}
 
     /**
-     * @param  array<string, mixed>  $payload
-     * @param  array<string, mixed>  $headers
+     * @param  string  $body  surowa treść żądania, bajt w bajt — podpis obejmuje ją całą
+     * @param  array<string, string>  $headers  nagłówki żądania, nazwy małymi literami
      *
      * @throws InvalidPaymentNotification gdy sterownik nie przyjął powiadomienia
      */
-    public function handle(PaymentDriver $driver, array $payload, array $headers = []): PaymentNotificationResult
+    public function handle(PaymentDriver $driver, string $body, array $headers = []): PaymentNotificationResult
     {
-        $notification = $driver->notification($payload, $headers);
+        $notification = $driver->notification($body, $headers);
 
         [$payment, $applied] = WriteTransaction::run(fn (): array => $this->record($driver, $notification));
+
+        if ($payment !== null && self::mismatches($payment, $notification)) {
+            report(PaymentAmountMismatch::of($payment, $notification));
+        }
 
         if ($payment === null || $payment->status !== PaymentState::Paid) {
             return new PaymentNotificationResult($payment, $applied);
@@ -90,7 +99,8 @@ final class PaymentNotifications
         // Stan zmienia się raz: z „rozpoczęta" na to, co zgłasza operator. Kolejne powiadomienia są powtórzeniami.
         $applied = $payment !== null
             && $payment->status === PaymentState::Started
-            && $notification->state !== PaymentState::Started;
+            && $notification->state !== PaymentState::Started
+            && ! self::mismatches($payment, $notification);
 
         if ($payment !== null && $applied) {
             $payment->update([
@@ -105,11 +115,34 @@ final class PaymentNotifications
             'kind' => PaymentEventKind::Notification,
             'provider_reference' => $notification->reference,
             'reported_status' => $notification->state,
+            'amount_cents' => $notification->amountCents,
+            'currency' => $notification->currency,
             'applied' => $applied,
-            'payload' => $notification->payload,
+            'payload' => self::journalPayload($driver, $notification),
         ]);
 
         return [$payment, $applied];
+    }
+
+    /** Zapłata inną kwotą albo walutą niż płatność; pozostałe stany kwoty nie sprawdzają (088-R3). */
+    private static function mismatches(Payment $payment, PaymentNotification $notification): bool
+    {
+        return $notification->state === PaymentState::Paid
+            && ! $payment->matchesAmount($notification->amountCents, $notification->currency);
+    }
+
+    /**
+     * Treść do dziennika: pola z listy dozwolonej sterownika i tylko wartości proste — zagnieżdżona struktura mogłaby
+     * wnieść dane płacącego pod dozwolonym kluczem (088-R6).
+     *
+     * @return array<string, scalar|null>
+     */
+    private static function journalPayload(PaymentDriver $driver, PaymentNotification $notification): array
+    {
+        return array_filter(
+            Arr::only($notification->payload, $driver->journalFields()),
+            fn (mixed $value): bool => $value === null || is_scalar($value),
+        );
     }
 
     /**

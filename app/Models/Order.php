@@ -80,6 +80,17 @@ class Order extends Model
     }
 
     /**
+     * Łowisko sprzedaży razem z usuniętym miękko — WYŁĄCZNIE do pokazania zamówienia w panelu admina (088-R2).
+     * ⚠️ Zakup, realizacja i linki do portalu czytają `fishery()`: usunięte łowisko ma być dla nich puste.
+     *
+     * @return BelongsTo<Fishery, $this>
+     */
+    public function fisheryWithTrashed(): BelongsTo
+    {
+        return $this->belongsTo(Fishery::class, 'fishery_id')->withTrashed();
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
@@ -189,6 +200,9 @@ class Order extends Model
     /** Moment w strefie łowiska — prezentacja; w bazie UTC (073 R107). */
     public function local(?CarbonImmutable $moment): ?CarbonImmutable
     {
-        return $moment?->setTimezone($this->fishery?->timezoneName() ?? Fishery::DEFAULT_TIMEZONE);
+        // `fishery` najpierw — listy ładują ją z góry; usunięte łowisko zachowuje swoją strefę.
+        $fishery = $this->fishery ?? $this->fisheryWithTrashed;
+
+        return $moment?->setTimezone($fishery?->timezoneName() ?? Fishery::DEFAULT_TIMEZONE);
     }
 }

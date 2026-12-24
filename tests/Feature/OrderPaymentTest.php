@@ -200,7 +200,8 @@ test('"Pay" sends the notification at once: the payment is paid, the order fulfi
         ->and($notification->applied)->toBeTrue()
         ->and($notification->reported_status)->toBe(PaymentState::Paid)
         // Kolumna JSON nie zachowuje kolejności kluczy.
-        ->and($notification->payload)->toEqual(['reference' => $payment->provider_reference, 'status' => 'paid', 'simulated' => true]);
+        ->and($notification->payload)->toEqual(['reference' => $payment->provider_reference, 'status' => 'paid', 'amount_cents' => 14000, 'currency' => $payment->currency, 'simulated' => true])
+        ->and($notification->amount_cents)->toBe(14000);
 
     Event::assertDispatchedTimes(OrderPaid::class, 1);
     Event::assertDispatched(OrderPaid::class, fn (OrderPaid $event): bool => $event->order->is($order) && $event->payment->is($payment));
@@ -344,7 +345,7 @@ test('a notification about an unknown payment is journaled without a payment and
     app(PaymentCheckout::class)->begin($order);
     $driver = app(FakePaymentDriver::class);
 
-    $result = app(PaymentNotifications::class)->handle($driver, ['reference' => 'fake_unknown', 'status' => 'paid']);
+    $result = app(PaymentNotifications::class)->handle($driver, (string) json_encode(['reference' => 'fake_unknown', 'status' => 'paid', 'amount_cents' => 14000]));
     $event = PaymentEvent::query()->where('kind', PaymentEventKind::Notification->value)->sole();
 
     expect($result->payment)->toBeNull()
@@ -358,17 +359,18 @@ test('a notification about an unknown payment is journaled without a payment and
 });
 
 test('the fake driver reports paid payments only and derives the reference from the idempotency key', function (array $payload) {
-    app(FakePaymentDriver::class)->notification($payload);
+    app(FakePaymentDriver::class)->notification((string) json_encode($payload));
 })->with([
     'failed' => [['reference' => 'fake_x', 'status' => 'failed']],
     'abandoned' => [['reference' => 'fake_x', 'status' => 'abandoned']],
     'no status' => [['reference' => 'fake_x']],
     'no reference' => [['status' => 'paid']],
     'empty reference' => [['reference' => '', 'status' => 'paid']],
+    'no amount' => [['reference' => 'fake_x', 'status' => 'paid']],
 ])->throws(InvalidPaymentNotification::class);
 
 test('starting the same fake payment twice gives the same reference and the demo page of the order', function () {
-    $request = new PaymentRequest('key-1', 14000, 'PLN', 'Order 2026/K7Q2XM', 'https://example.test/back', '2026/K7Q2XM', null);
+    $request = new PaymentRequest('key-1', 14000, 'PLN', 'Order 2026/K7Q2XM', 'https://example.test/back', '2026/K7Q2XM', null, 'https://example.test/error', 'jan@example.com', 'Jan Kowalski', 'pl');
     $driver = app(FakePaymentDriver::class);
 
     expect($driver->start($request)->reference)->toBe('fake_key-1')
@@ -380,7 +382,7 @@ test('an invalid notification leaves no trace', function () {
     [$order] = awaitingOrder();
     $payment = app(PaymentCheckout::class)->begin($order)->payment;
 
-    expect(fn () => app(PaymentNotifications::class)->handle(app(FakePaymentDriver::class), ['reference' => $payment->provider_reference, 'status' => 'failed']))
+    expect(fn () => app(PaymentNotifications::class)->handle(app(FakePaymentDriver::class), (string) json_encode(['reference' => $payment->provider_reference, 'status' => 'failed'])))
         ->toThrow(InvalidPaymentNotification::class);
 
     expect(PaymentEvent::query()->where('kind', PaymentEventKind::Notification->value)->count())->toBe(0)

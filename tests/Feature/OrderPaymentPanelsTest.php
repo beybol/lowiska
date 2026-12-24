@@ -156,7 +156,7 @@ test('the admin sees the payment in the order list and the payment with its even
         ->assertSee(PaymentEventKind::Started->label())
         ->assertSee(PaymentEventKind::Notification->label())
         ->assertSee(__('repeated — no effect'))
-        // Surowa treść powiadomienia.
+        // Pola powiadomienia z listy dozwolonej sterownika.
         ->assertSee('"simulated":true');
 
     $this->get(OrderResource::getUrl('view', ['record' => $order]))->assertOk();

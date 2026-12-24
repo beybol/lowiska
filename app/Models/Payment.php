@@ -84,6 +84,12 @@ class Payment extends Model
         return $this->isSimulated() ? __('Demo (simulated)') : $this->driver;
     }
 
+    /** Czy zgłoszona kwota i waluta to dokładnie kwota i waluta płatności — ścisłe, także dla nadpłaty (088-R3). */
+    public function matchesAmount(?int $amountCents, ?string $currency): bool
+    {
+        return $amountCents === $this->amount_cents && $currency === $this->currency;
+    }
+
     public function amountLabel(): string
     {
         return AmountFormatter::cents((int) $this->amount_cents, $this->currency);

@@ -31,7 +31,7 @@ class ViewOrder extends ViewRecord
     /** Relacje ekranu ładowane raz — pozycje, płatności i zdarzenia każdej płatności czytane są wierszami. */
     protected function resolveRecord(int|string $key): Model
     {
-        return parent::resolveRecord($key)->loadMissing(['items', 'payments.events', 'fishery', 'user']);
+        return parent::resolveRecord($key)->loadMissing(['items', 'payments.events', 'fishery', 'fisheryWithTrashed', 'user']);
     }
 
     public function getTitle(): string
@@ -54,7 +54,7 @@ class ViewOrder extends ViewRecord
                         ->color(fn (Order $record): string => $record->status->color()),
                     TextEntry::make('total')->label(__('Amount'))
                         ->state(fn (Order $record): string => AmountFormatter::cents((int) $record->total_cents, $record->currency)),
-                    TextEntry::make('fishery.name')->label(__('Fishery')),
+                    TextEntry::make('fisheryWithTrashed.name')->label(__('Fishery')),
                     TextEntry::make('user.email')->label(__('Account'))->placeholder('—'),
                     TextEntry::make('created')->label(__('Created at'))
                         ->state(fn (Order $record): ?string => $record->local($record->created_at?->toImmutable())?->format('d.m.Y H:i')),
@@ -87,7 +87,7 @@ class ViewOrder extends ViewRecord
                             TextEntry::make('recipient')->label(__('Recipient'))->placeholder('—'),
                             TextEntry::make('reference')->label(__('Operator reference'))->fontFamily('mono')->placeholder('—'),
                             TextEntry::make('events')->label(__('Events'))->listWithLineBreaks()->columnSpanFull(),
-                            TextEntry::make('payloads')->label(__('Raw event content'))->fontFamily('mono')->listWithLineBreaks()->columnSpanFull(),
+                            TextEntry::make('payloads')->label(__('Event content'))->fontFamily('mono')->listWithLineBreaks()->columnSpanFull(),
                         ])
                         ->columns(5),
                 ]),
@@ -105,20 +105,32 @@ class ViewOrder extends ViewRecord
             'status' => $payment->status->label(),
             'recipient' => $payment->recipient_name,
             'reference' => $payment->provider_reference,
-            'events' => $payment->events->map(fn (PaymentEvent $event): string => self::eventLine($order, $event))->all(),
+            'events' => $payment->events->map(fn (PaymentEvent $event): string => self::eventLine($order, $payment, $event))->all(),
             'payloads' => $payment->events->map(fn (PaymentEvent $event): string => '#'.$event->getKey().' '.json_encode($event->payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))->all(),
         ];
     }
 
+    /** Dlaczego zdarzenie nie zmieniło płatności; `null`, gdy zmieniło. */
+    private static function eventEffect(Payment $payment, PaymentEvent $event): ?string
+    {
+        return match (true) {
+            $event->applied => null,
+            $event->hasWrongAmount($payment) => __('wrong amount: :amount — not accepted', [
+                'amount' => AmountFormatter::cents((int) $event->amount_cents, $event->currency),
+            ]),
+            default => __('repeated — no effect'),
+        };
+    }
+
     /** „#12 · 08.12.2027 21:22 · Powiadomienie operatora · Opłacona · powtórzone". */
-    private static function eventLine(Order $order, PaymentEvent $event): string
+    private static function eventLine(Order $order, Payment $payment, PaymentEvent $event): string
     {
         return implode(' · ', array_filter([
             '#'.$event->getKey(),
             $order->local($event->created_at->toImmutable())?->format('d.m.Y H:i:s'),
             $event->kind->label(),
             $event->reported_status?->label(),
-            $event->applied ? null : __('repeated — no effect'),
+            self::eventEffect($payment, $event),
         ]));
     }
 }

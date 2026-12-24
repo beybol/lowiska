@@ -115,16 +115,22 @@ final class PaymentCheckout
 
     private function requestFor(Payment $payment): PaymentRequest
     {
-        $order = $payment->order()->with('fishery.company')->firstOrFail();
+        $order = $payment->order()->with(['fishery.company', 'user'])->firstOrFail();
+        $statusUrl = PortalRoutes::orderUrl('status', $order->routeNumber());
 
         return new PaymentRequest(
             idempotencyKey: (string) $payment->idempotency_key,
             amountCents: (int) $payment->amount_cents,
             currency: $payment->currency,
             description: __('Order :number', ['number' => $order->number]),
-            returnUrl: PortalRoutes::orderUrl('status', $order->routeNumber()),
+            returnUrl: $statusUrl,
             orderNumber: (string) $order->number,
             recipient: $order->fishery?->company,
+            // Po błędzie ta sama strona co po sukcesie: czyta stan z bazy, niczego nie zmienia (088-R5).
+            errorUrl: $statusUrl,
+            payerEmail: $order->user?->email,
+            payerName: $order->user === null ? null : trim($order->user->getFilamentName()),
+            locale: app()->getLocale(),
         );
     }
 

@@ -2,11 +2,12 @@
 
 namespace App\Services\Payments;
 
+use App\Enums\PaymentCancellation;
 use App\Enums\PaymentState;
 use App\Models\Payment;
 
 /**
- * Kontrakt operatora płatności (zadanie 075, ADR-037 opcja A) — cztery operacje. Etap 6 dokłada sterownik
+ * Kontrakt operatora płatności (zadania 075, 088, ADR-037 opcja A) — pięć operacji. Etap 6 dokłada sterownik
  * prawdziwego operatora; stany zamówienia i przepływ się nie zmieniają.
  *
  * Sterownik TŁUMACZY: zamienia żądanie aplikacji na wywołanie operatora i odpowiedź operatora na wspólny kształt.
@@ -40,11 +41,30 @@ interface PaymentDriver
      * i zwraca powiadomienie we wspólnym kształcie; nieautentyczne albo nieczytelne odrzuca wyjątkiem
      * `InvalidPaymentNotification`. Skutki nakłada `PaymentNotifications::handle()`.
      *
-     * @param  array<string, mixed>  $payload  treść powiadomienia
-     * @param  array<string, mixed>  $headers  nagłówki żądania (podpis)
+     * ⚠️ Najpierw podpis, dopiero potem czytanie treści. Podpis obejmuje SUROWĄ treść żądania — z rozparsowanej
+     * tablicy nie da się jej odtworzyć.
+     *
+     * @param  string  $body  surowa treść żądania, bajt w bajt
+     * @param  array<string, string>  $headers  nagłówki żądania, nazwy małymi literami
+     *
+     * @throws InvalidPaymentNotification
      */
-    public function notification(array $payload, array $headers = []): PaymentNotification;
+    public function notification(string $body, array $headers = []): PaymentNotification;
+
+    /**
+     * Pola powiadomienia, które wolno zapisać w dzienniku zdarzeń: identyfikatory, kwoty, stan, daty. ⚠️ Bez danych
+     * płacącego i tokenów kart. Filtruje `PaymentNotifications` — tylko klucze najwyższego poziomu i wartości proste.
+     *
+     * @return list<string>
+     */
+    public function journalFields(): array;
 
     /** Stan płatności odczytany u operatora — do uzgadniania, gdy powiadomienie nie dotarło. Tylko odczyt. */
     public function status(Payment $payment): PaymentState;
+
+    /**
+     * Zamknij nieopłaconą płatność u operatora, żeby nie dało się jej już opłacić. Jak pozostałe operacje niczego nie
+     * zapisuje w bazie. Błąd sieci to `Retry`, nie wyjątek. ⚠️ Wołaj poza transakcją.
+     */
+    public function cancel(Payment $payment): PaymentCancellation;
 }

@@ -204,21 +204,34 @@ ADR-026 (zamrożenie warunków).
   `started` → `paid`. ⚠️ `PaymentState` to nie `PaymentStatus` — tamten opisuje status płatności REZERWACJI w panelu.
 - **Odbiorcą środków jest firma łowiska sprzedaży** (`payments.company_id` i nazwa z chwili płatności) — niezmiennik S1:
   nic w kontrakcie nie zakłada, że pieniądze przechodzą przez rachunek Fisherya.
-- **Kontrakt operatora — `Payments\PaymentDriver`**, cztery operacje: `start()` (→ identyfikator u operatora i adres
+- **Kontrakt operatora — `Payments\PaymentDriver`**, pięć operacji: `start()` (→ identyfikator u operatora i adres
   przekierowania), `stateOnReturn()` (powrót klienta — tylko odczyt), `notification()` (sprawdza i normalizuje
-  powiadomienie), `status()` (odczyt u operatora). Sterownik TŁUMACZY i niczego nie zapisuje w bazie; nowy operator
+  powiadomienie), `status()` (odczyt u operatora), `cancel()` (zamknięcie nieopłaconej płatności → `PaymentCancellation`:
+  anulowana, już opłacona, ponów; błąd sieci to „ponów”, nie wyjątek). Sterownik TŁUMACZY i niczego nie zapisuje w bazie; nowy operator
   to nowa klasa sterownika i wpis w `PaymentDrivers::DRIVERS` — bez zmian stanów zamówienia.
 - ⚠️ **Zamówienie opłaca WYŁĄCZNIE obsługa powiadomienia — `PaymentNotifications::handle()`**, ten sam kod dla atrapy
   i dla operatora: blokada wiersza płatności wskazanej parą `(driver, provider_reference)` (indeks unikalny), zmiana
   stanu tylko ze `started`, wpis w dzienniku, po zatwierdzeniu `OrderFulfilment::fulfil()`. **Powrót klienta niczego
   nie zmienia** — strona stanu zamówienia czyta bazę. Nie dopisuj „oznacz jako opłacone” w kontrolerze powrotu,
   w panelu ani w komendzie.
+- ⚠️ **Powiadomienie to SUROWA treść żądania (string) i nagłówki o nazwach małymi literami** — podpis operatora obejmuje
+  treść bajt w bajt, więc nie przekazuj rozparsowanej tablicy. Sterownik najpierw sprawdza podpis, potem czyta treść.
+- **Kwota i waluta** z powiadomienia „opłacona” są porównywane z płatnością ściśle, pod blokadą jej wiersza
+  (`Payment::matchesAmount()`). Niezgodność — także nadpłata — nie opłaca zamówienia: wpis z `applied = false`,
+  `report(PaymentAmountMismatch)` i „niezgodna kwota” w szczegółach zamówienia admina.
 - **Idempotencja:** powtórzone powiadomienie zostawia wpis w dzienniku (`applied = false`) i nie zmienia stanu;
   realizacja jest wołana ponownie (jest idempotentna — domyka zamówienie po awarii między zapisem płatności
   a realizacją). Powiadomienie o nieznanej płatności trafia do dziennika bez płatności; odrzucone przez sterownik
   (`InvalidPaymentNotification`) nie zostawia śladu.
-- **Dziennik zdarzeń — `payment_events`**, tylko dopisywany: rozpoczęcie i każde powiadomienie z treścią w oryginale.
-  Logika czyta znormalizowane `reported_status`, nigdy `payload`.
+- **Dziennik zdarzeń — `payment_events`**, tylko dopisywany: rozpoczęcie i każde powiadomienie.
+  Logika czyta znormalizowane `reported_status`, `amount_cents` i `currency`, nigdy `payload`.
+- ⚠️ **`payload` bez danych płacącego:** `PaymentNotifications` zapisuje tylko klucze z listy dozwolonej sterownika
+  (`PaymentDriver::journalFields()`) i tylko wartości proste. Nie dopisuj do listy e-maila, nazwy płacącego ani tokenów
+  kart; dziennik nie ma retencji ani czyszczenia.
+- ⚠️ **Zapis płatności jest dokumentem rozliczeniowym:** klucze zamówienie → łowisko, płatność → zamówienie i zdarzenie →
+  płatność odmawiają usunięcia (`restrictOnDelete`). Nie wracaj do kaskady. Łowisko usuwa się miękko; jego nazwę
+  i strefę pokazuje panelowi admina `Order::fisheryWithTrashed()`. Zakup, realizacja i portal czytają `Order::fishery()`,
+  które dla usuniętego łowiska jest puste — nie dodawaj tam `withTrashed()`.
 - ⚠️ **Portal zaczyna płatność WYŁĄCZNIE przez `OrderCheckout::pay()`** (§7) — to ono woła `PaymentCheckout::begin()`
   po sprawdzeniu warunków podsumowania. Kontroler nie woła `begin()` bezpośrednio.
 - **Rozpoczęcie płatności ma jedno wejście — `PaymentCheckout::begin(Order, ?array $documents)`**:
@@ -382,13 +395,7 @@ ADR-026 (zamrożenie warunków).
 
 ## 10. Znane ograniczenia
 
-- **Historia płatności nie przeżywa dziś usunięcia łowiska** — `orders` (a z nimi `payments` i `payment_events`)
-  usuwają się kaskadą razem z łowiskiem. W wersji demonstracyjnej to dopuszczalne; ⚠️ przed podłączeniem prawdziwego
-  operatora płatności kaskadę trzeba zdjąć (zapis płatności jest dokumentem rozliczeniowym i musi przeżyć łowisko).
-- **Etap 6 (prawdziwy operator) — kwota i waluta w powiadomieniu.** Atrapa nie przekazuje kwoty, bo jej nie pobiera.
-  ⚠️ Powiadomienie operatora musi nieść kwotę i walutę, a `PaymentNotifications::handle()` porównuje je
-  z `payments.amount_cents` / `payments.currency` POD blokadą wiersza płatności; niezgodność nie opłaca zamówienia —
-  zostaje wpis w dzienniku z `applied = false`.
-- **Etap 6 — retencja surowego `payload` w `payment_events`.** Dziennik jest tylko dopisywany i trzyma treść
-  powiadomienia w oryginale, a ta u prawdziwego operatora zawiera dane osobowe płacącego. Przed podłączeniem operatora
-  trzeba ustalić okres przechowywania i sposób czyszczenia (albo maskowania) `payload`, zostawiając znormalizowane pola.
+- **Zapłata zgłoszona dla płatności już zamkniętej** (`failed`, `abandoned`) zostaje tylko w dzienniku — stan zmienia
+  się wyłącznie ze `started`. ⚠️ Do rozwiązania razem z wywoływaniem `cancel()` i ponowną płatnością (zadanie 091).
+- **Łowisko bez waluty** sprzedaje w trybie demonstracyjnym (atrapa zgłasza pustą walutę), a u prawdziwego operatora
+  płatność nie zostanie opłacona — warunek waluty dla zakupu online powstaje ze sterownikiem operatora (zadanie 090).

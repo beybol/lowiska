@@ -55,6 +55,9 @@ z pozwoleniem** — zawsze w jednym łowisku. Wszystko, co wybrał, trafia do je
   i przenosi wędkarza na stronę operatora; operator osobno powiadamia system o wyniku i dopiero to powiadomienie
   oznacza zamówienie jako opłacone. Powrót wędkarza na stronę zamówienia niczego nie zmienia — pokazuje stan
   („płatność w toku”, „opłacone”). To samo powiadomienie przysłane drugi raz nie ma żadnego skutku.
+- **Kwota musi się zgadzać co do grosza.** Jeśli operator zgłosi inną kwotę albo walutę niż w zamówieniu (także
+  wyższą), zamówienie zostaje nieopłacone, a sprawą zajmuje się administrator — widzi zgłoszoną kwotę w szczegółach
+  zamówienia.
 - **Wersja demonstracyjna nie pobiera pieniędzy.** Zamiast operatora działa strona „Tryb demonstracyjny — płatność
   symulowana” z jednym przyciskiem „Zapłać”, który od razu wysyła takie samo powiadomienie, jakie wysłałby operator.
   Odbiorcą płatności jest zawsze firma łowiska. W panelach taka płatność ma znacznik „symulowana”. Na produkcji
@@ -129,6 +132,7 @@ flowchart TD
     I2 --> J{"Powiadomienie operatora:<br/>opłacona?"}
     I2 -. "powrót wędkarza:<br/>tylko odczyt stanu" .-> S["Strona stanu zamówienia"]
     J -- "powtórzone" --> J2["Wpis w dzienniku, bez skutku"]
+    J -- "inna kwota albo waluta" --> J3["Wpis w dzienniku i zgłoszenie błędu;<br/>zamówienie nieopłacone"]
     J -- "tak" --> K{"Blokada nadal trwa?"}
     K -- "tak" --> M["Realizacja: pozwolenia własne →<br/>pozwolenia dzieci → rezerwacja"]
     K -- "nie" --> L{"Termin i limit nadal wolne?"}
@@ -175,6 +179,7 @@ flowchart TD
 | Rezygnacja z rezerwacji online zablokowana | `AnglerReservationView::canResign()`, `AnglerLinking::resign()` → `BookingProblem::OnlineResignation` | 076 R142 |
 | Strona atrapy, „Zapłać” | `OrderPaymentController::demo()`, `demoPay()` → `FakePaymentDriver` | 075 R60–R62, R160 |
 | Powiadomienie operatora (opłacenie) | `PaymentNotifications::handle()` → `OrderFulfilment::fulfil()` → zdarzenie `OrderPaid` | ADR-037, 075 R61 |
+| Niezgodna kwota albo waluta | `Payment::matchesAmount()`, `PaymentAmountMismatch`, `PaymentEvent::hasWrongAmount()` | 088-R3, R4 |
 | Powrót wędkarza, stan zamówienia | `OrderPaymentController::status()`, `AnglerOrders::stage()` | 075 R163, 073 R104 |
 | Status płatności rezerwacji online bez zmiany ręcznej | `Reservation::manualPaymentProblem()` → `ReservationBooking::setPaymentStatus()` | 075 R64 |
 | Ekran potwierdzenia | `OrderPaymentController::status()` → `OrderConfirmation::lines()` | 078 R156 |

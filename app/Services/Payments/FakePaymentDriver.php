@@ -2,6 +2,7 @@
 
 namespace App\Services\Payments;
 
+use App\Enums\PaymentCancellation;
 use App\Enums\PaymentState;
 use App\Models\Payment;
 use App\Services\Orders\OrderNumber;
@@ -42,8 +43,9 @@ final class FakePaymentDriver implements PaymentDriver
         return $payment->status;
     }
 
-    public function notification(array $payload, array $headers = []): PaymentNotification
+    public function notification(string $body, array $headers = []): PaymentNotification
     {
+        $payload = (array) json_decode($body, true);
         $reference = $payload['reference'] ?? null;
         $state = PaymentState::tryFrom((string) ($payload['status'] ?? ''));
 
@@ -51,7 +53,21 @@ final class FakePaymentDriver implements PaymentDriver
             throw new InvalidPaymentNotification('The fake payment driver reports paid payments only.');
         }
 
-        return new PaymentNotification($reference, $state, $payload);
+        $amount = $payload['amount_cents'] ?? null;
+        $currency = $payload['currency'] ?? null;
+
+        return new PaymentNotification(
+            $reference,
+            $state,
+            is_int($amount) ? $amount : null,
+            is_string($currency) ? $currency : null,
+            $payload,
+        );
+    }
+
+    public function journalFields(): array
+    {
+        return ['reference', 'status', 'amount_cents', 'currency', 'simulated'];
     }
 
     public function status(Payment $payment): PaymentState
@@ -59,17 +75,24 @@ final class FakePaymentDriver implements PaymentDriver
         return $payment->status;
     }
 
-    /**
-     * Treść symulowanego powiadomienia „opłacona" — wysyła ją strona atrapy po kliknięciu „Zapłać".
-     *
-     * @return array{reference: string, status: string, simulated: true}
-     */
-    public function paidNotification(Payment $payment): array
+    /** Atrapa nie ma czego zamykać — odpowiada stanem zapisanym w bazie. */
+    public function cancel(Payment $payment): PaymentCancellation
     {
-        return [
+        return $payment->status === PaymentState::Paid ? PaymentCancellation::AlreadyPaid : PaymentCancellation::Cancelled;
+    }
+
+    /**
+     * Surowa treść (JSON) symulowanego powiadomienia „opłacona" — wysyła ją strona atrapy po kliknięciu „Zapłać".
+     * Kwota i waluta to kwota i waluta płatności, także pusta waluta łowiska bez waluty (088-R3).
+     */
+    public function paidNotification(Payment $payment): string
+    {
+        return json_encode([
             'reference' => (string) $payment->provider_reference,
             'status' => PaymentState::Paid->value,
+            'amount_cents' => $payment->amount_cents,
+            'currency' => $payment->currency,
             'simulated' => true,
-        ];
+        ], JSON_THROW_ON_ERROR);
     }
 }
