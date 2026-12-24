@@ -11,6 +11,7 @@ use App\Models\Organization;
 use App\Models\State;
 use App\Models\User;
 use App\Services\OrganizationProvisioner;
+use Database\Factories\CompanyFactory;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -41,6 +42,7 @@ test('the first company of an operator creates the organization and the next one
     $state = State::factory()->create();
     $data = fn (string $name): array => [
         'name' => $name,
+        'tin' => CompanyFactory::taxId(),
         'street' => 'Polna',
         'house_number' => '5',
         'postal_code' => '11-111',

@@ -275,7 +275,9 @@ Wzorzec: `tests/Feature/OwnerPanelTest.php`, przypadki „Owner can not…".
   Sama metoda niczego nie wyzwala.
 - **Dzisiejsze metody z tej drogi** (bez nowego literału): `FisheryPolicy::publish()` = reguła
   `update()` — kto edytuje łowisko, ten je publikuje i wycofuje z portalu; `FisheryPolicy::updateSlug()`
-  = `is_admin` **i** `update()` — slug łowiska zmienia wyłącznie administrator (zadanie 030).
+  = `is_admin` **i** `update()` — slug łowiska zmienia wyłącznie administrator (zadanie 030);
+  `CompanyPolicy::managePaymentAccount()` — ta sama reguła dla akcji konta firmy w Tpay (zadanie 089).
+  `CompanyPaymentAccount` autoryzuje się przez firmę.
 - **`ReservationPolicy`** (zadanie 041) — wzorzec `AvailabilityBlockPolicy`: właściciel po organizacji łowiska
   (§8), admin po uprawnieniu Shielda. `update` obejmuje zmianę warunków, potwierdzenie, płatność, anulację
   i „do kontaktu". Rezerwacji się nie usuwa (historia), więc `delete` wymaga uprawnienia, którego rola

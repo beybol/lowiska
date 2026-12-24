@@ -63,7 +63,7 @@ function publishableFishery(): array
     $map = UploadedFile::fake()->image('mapa.jpg', 640, 480);
     $fishery->addMedia($map)->toMediaCollection(FisheryImages::MAP);
     // Firma właściciela — formularz w panelu właściciela oferuje wyłącznie jego firmy.
-    $fishery->update(['company_id' => Company::factory()->forUser($owner)->create(['is_verified' => true])->id]);
+    $fishery->update(['company_id' => Company::factory()->forUser($owner)->create()->id]);
     StayFixtures::rate($fishery);
     Document::factory()->create([
         'fishery_id' => $fishery->id,

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Company;
 use App\Models\User;
+use App\Services\Payments\Accounts\CompanyVerification;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
@@ -214,13 +215,32 @@ final class SharedFormComponents
         ];
     }
 
+    /**
+     * ⚠️ NIP firmy zgłoszonej do operatora płatności jest zablokowany dla właściciela (zadanie 089, R13), więc pobranie
+     * z GUS nie może podstawić danych INNEJ firmy (np. po cudzym REGON-ie).
+     *
+     * @param  array<string, mixed>  $address
+     */
+    private static function applyCsoAddress(Set $set, array $address, ?Company $record): void
+    {
+        if (! isset($address['error'])
+            && CompanyVerification::taxIdLocked($record)
+            && CSOService::digits($address['tin'] ?? null) !== $record?->tin) {
+            $set('error', __('The TIN can not be changed after the company was sent to Tpay. Contact the Fisherya administrator.'));
+
+            return;
+        }
+
+        self::setAddress($set, $address);
+    }
+
     public static function fetchDataFromCSO(
         Get $get,
         Set $set,
         ?Company $record
     ): void {
-        $tin = trim($get('tin'));
-        $renae = trim($get('renae'));
+        $tin = trim((string) $get('tin'));
+        $renae = trim((string) $get('renae'));
 
         if (! $tin && ! $renae) {
             $set(
@@ -276,7 +296,7 @@ final class SharedFormComponents
         if ($tin && $renae) {
             if (CSOService::checkAreMatched($tin, $renae)) {
                 $address = CSOService::fetchAddress($tin, true);
-                self::setAddress($set, $address);
+                self::applyCsoAddress($set, $address, $record);
             } else {
                 $set(
                     'error',
@@ -286,10 +306,10 @@ final class SharedFormComponents
         } else {
             if ($tin) {
                 $address = CSOService::fetchAddress($tin, true);
-                self::setAddress($set, $address);
+                self::applyCsoAddress($set, $address, $record);
             } elseif ($renae) {
                 $address = CSOService::fetchAddress($renae);
-                self::setAddress($set, $address);
+                self::applyCsoAddress($set, $address, $record);
             }
         }
     }

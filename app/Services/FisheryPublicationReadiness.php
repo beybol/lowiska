@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\DocumentType;
 use App\Enums\PublicationIssue;
 use App\Models\Fishery;
+use App\Services\Payments\Accounts\CompanyVerification;
 use Carbon\CarbonImmutable;
 
 /**
@@ -40,7 +41,7 @@ final class FisheryPublicationReadiness
     }
 
     /**
-     * Czy któryś brak uniemożliwia publikację — dziś brak województwa albo lokalizacji
+     * Czy któryś brak uniemożliwia publikację — dziś niezweryfikowana firma, brak województwa albo lokalizacji
      * (`PublicationIssue::blocksPublication()`).
      */
     public function blocksPublication(): bool
@@ -72,6 +73,10 @@ final class FisheryPublicationReadiness
         $issues = [];
         $calendar = new SaleCalendar($this->fishery);
         $missingSetup = $calendar->missingSetup();
+
+        if (! CompanyVerification::allows($this->fishery->company)) {
+            $issues[] = PublicationIssue::CompanyNotVerified;
+        }
 
         if ($this->fishery->state_id === null) {
             $issues[] = PublicationIssue::StateMissing;

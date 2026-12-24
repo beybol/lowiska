@@ -447,6 +447,18 @@ Uzasadnienie kształtu wartości: [ADR-011](../adr/ADR-011-ksztalt-wartosci-cech
   ([`autoryzacja.md`](autoryzacja.md) §8). „Kto wprowadził rekord" nie ma kolumny —
   patrz [`dziennik-zmian.md`](dziennik-zmian.md) §7.
 
+### NIP, usuwanie firmy i konto w Tpay (zadanie 089)
+
+- **NIP jest wymagany w każdym trybie**: `App\Rules\TaxId` (cyfra kontrolna), a `stripCharacters()` zdejmuje kreski
+  i odstępy przed walidacją, unikalnością i zapisem — w bazie są same cyfry.
+- **NIP firmy zgłoszonej do Tpay zmienia tylko administrator** (`CompanyVerification::taxIdLocked()`): pole jest wyłączone,
+  `EditCompany` odrzuca wartość drugi raz, a pobranie z GUS nie podstawi danych innej firmy. Zmiana przez admina zaczyna
+  weryfikację od nowa i wycofuje łowiska.
+- **Firmy zgłoszonej do Tpay albo z opublikowanym łowiskiem nie da się usunąć.** Bramką jest hak `deleting` w `Company`
+  (`delete()` zwraca `false`), więc działa w obu panelach i w akcji zbiorczej; akcje dają tylko treść odmowy.
+- **Stan konta w Tpay jest wyłącznie do odczytu.** Akcje „Sprawdź teraz", „Zgłoś ponownie", „Przypnij istniejące konto"
+  ma tylko admin (`CompanyPolicy::managePaymentAccount()`). ⚠️ Nie wracaj do ręcznego przełącznika „Zweryfikowana".
+
 ## 13. Profil konta administratora (zadanie 066)
 
 - **Profil w panelu admina to ta sama strona co w panelu łowiska** — `->profile(EditProfile::class, isSimple: false)`

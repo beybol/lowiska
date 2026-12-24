@@ -4,6 +4,7 @@ namespace App\Filament\Resources\FisheryResource\Pages;
 
 use App\Enums\FisherySection;
 use App\Enums\PublicationIssue;
+use App\Filament\Resources\CompanyResource;
 use App\Filament\Resources\FisheryResource;
 use App\Models\Fishery;
 use App\Services\FisheryAccess;
@@ -102,8 +103,8 @@ class ManageFishery extends ViewRecord
     }
 
     /**
-     * ⚠️ Ostrzeżenie NIE blokuje publikacji — z dwoma wyjątkami: bez województwa strona łowiska nie ma
-     * adresu kanonicznego, a bez lokalizacji (współrzędnych lub adresu do dojazdu) wędkarz nie trafi
+     * ⚠️ Ostrzeżenie NIE blokuje publikacji — z trzema wyjątkami: niezweryfikowana firma (089), bez
+     * województwa strona łowiska nie ma adresu kanonicznego, a bez lokalizacji (współrzędnych lub adresu do dojazdu) wędkarz nie trafi
      * na łowisko (`PublicationIssue::blocksPublication()`). Blokadę sprawdza także sama akcja, nie tylko ukryty przycisk
      * zatwierdzenia w modalu — żądanie Livewire da się wysłać z pominięciem interfejsu.
      */
@@ -201,12 +202,18 @@ class ManageFishery extends ViewRecord
      */
     private function repairUrl(PublicationIssue $issue): string
     {
+        $company = $this->fishery()->company;
+
+        if ($issue === PublicationIssue::CompanyNotVerified && $company !== null && Gate::allows('update', $company)) {
+            return CompanyResource::getUrl('edit', ['record' => $company]);
+        }
+
         $page = match ($issue) {
             PublicationIssue::FishingDayMissing, PublicationIssue::SalePeriodMissing => 'sale-settings',
             PublicationIssue::NoPositions, PublicationIssue::NoPositionsForSale => 'positions',
             PublicationIssue::PricingGap => 'pricing',
             PublicationIssue::TermsMissing => 'documents',
-            PublicationIssue::StateMissing, PublicationIssue::LocationMissing, PublicationIssue::PhoneMissing, PublicationIssue::DescriptionMissing,
+            PublicationIssue::CompanyNotVerified, PublicationIssue::StateMissing, PublicationIssue::LocationMissing, PublicationIssue::PhoneMissing, PublicationIssue::DescriptionMissing,
             PublicationIssue::PhotoMissing, PublicationIssue::MapMissing => 'edit',
         };
 

@@ -43,10 +43,10 @@ Role nie są rozłączne. **Jedno konto może pełnić kilka ról naraz** — ta
 Właściciel lub Operator Łowiska tworzy swoje indywidualne konto w systemie.
 Konto pozwala mu na dodanie firmy poprzez wyszukanie jej w bazie GUS i autoryzację.
 Autoryzacja musi zapewnić, że osoba rejestrująca daną firmę jest jej przedstawicielem.
-W zależności od operatora płatności i funkcji, które on udostępni, autoryzacja może być automatyczna lub w oparciu o przelew z konta firmy na kwotę 1 zł na konto Fisherya.com (w takim przypadku administrator systemu autoryzuje firmę ręcznie).
-Po autoryzacji użytkownika może on zdefiniować ofertę Łowiska i rozpocząć sprzedaż Pozwoleń, Rezerwacji i usług dodatkowych.
+Firmę weryfikuje operator płatności (Tpay): system zgłasza ją po dodaniu, a właściciel kończy rejestrację u operatora.
+Ofertę Łowiska może definiować od razu, a po potwierdzeniu firmy opublikować Łowisko i rozpocząć sprzedaż Pozwoleń, Rezerwacji i usług dodatkowych.
 
-Uwaga do wersji globalnej: baza GUS jest rozwiązaniem lokalnym dla Polski. Model danych zakłada wymienny **dostawcę weryfikacji firmy per kraj**, a przelew weryfikacyjny pozostaje uniwersalną ścieżką awaryjną.
+Uwaga do wersji globalnej: baza GUS jest rozwiązaniem lokalnym dla Polski. Model danych zakłada wymienny **dostawcę weryfikacji firmy per kraj**.
 
 ### 3.2 Dostęp pracowników Łowiska
 

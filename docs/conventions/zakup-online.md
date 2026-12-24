@@ -45,7 +45,8 @@ ADR-026 (zamrożenie warunków).
 - ⚠️ **Zamówienia nie zapisuje się poza `App\Services\Orders`.** Stan i blokada zasobów zmieniają się razem; zapis
   z boku (zasób Filamenta, kontroler, test) zostawia blokadę bez zamówienia albo zamówienie bez blokady.
 - **Kiedy zakup online jest dostępny** — jedna reguła dla rezerwacji i pozwoleń: `OnlineSale::availableIn()` (w środowisku
-  działają płatności — `PaymentDrivers::enabled()`, §6; łowisko opublikowane i z firmą). Łowisko nie ma (jeszcze) własnego
+  działają płatności — `PaymentDrivers::enabled()`, §6; łowisko opublikowane i z firmą zweryfikowaną w Tpay — `CompanyVerification::allows()`,
+  [`integracje.md`](integracje.md) §5). Łowisko nie ma (jeszcze) własnego
   przełącznika sprzedaży online, a środowisko nie ma osobnego przełącznika „zakup online” — rozstrzyga sterownik płatności.
   ⚠️ **Przełącznik „Pokazuj zajęte doby w portalu" (`public_availability_enabled`) nie jest warunkiem sprzedaży**
   (decyzja autora z 08.12.2026, odwraca 074 R55) — steruje wyłącznie pokazywaniem zajętości. Przy wyłączonym kalendarz

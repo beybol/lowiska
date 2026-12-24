@@ -5,13 +5,15 @@ namespace App\Enums;
 /**
  * Brak w danych łowiska sprawdzany przed publikacją w portalu (zadanie 030, portal-v3 §6).
  *
- * ⚠️ **Blokują wyłącznie dwa braki:** województwo (bez niego strona łowiska nie ma adresu kanonicznego)
+ * ⚠️ **Blokują wyłącznie trzy braki:** firma niezweryfikowana u operatora płatności (zadanie 089), województwo (bez niego strona łowiska nie ma adresu kanonicznego)
  * i lokalizacja — ani współrzędnych, ani adresu wystarczającego do dojazdu (zadanie 071: wędkarz nie
  * trafiłby na łowisko). Każdy inny brak to ostrzeżenie: za błąd konfiguracji odpowiada Fisherya (D4),
  * a operator porządkuje obiekt w dowolnej kolejności.
  */
 enum PublicationIssue: string
 {
+    case CompanyNotVerified = 'company_not_verified';
+
     case StateMissing = 'state_missing';
 
     case LocationMissing = 'location_missing';
@@ -38,12 +40,13 @@ enum PublicationIssue: string
 
     public function blocksPublication(): bool
     {
-        return $this === self::StateMissing || $this === self::LocationMissing;
+        return in_array($this, [self::CompanyNotVerified, self::StateMissing, self::LocationMissing], true);
     }
 
     public function label(): string
     {
         return match ($this) {
+            self::CompanyNotVerified => __('The company of the fishery is not confirmed by Tpay, our payment partner.'),
             self::StateMissing => __('The fishery has no state, so its page would have no address.'),
             self::LocationMissing => __('Anglers would not find the fishery — enter its coordinates, or a street or building number.'),
             self::FishingDayMissing => __('The fishing day hours are not set.'),

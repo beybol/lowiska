@@ -1,9 +1,9 @@
 # Konwencje: integracje zewnętrzne
 
 Obowiązuje przy zmianach w `app/Services/CSOService.php`, `app/Rules/IbanValidation.php`, `app/Services/AnglerPhotos.php`,
-`app/Services/SharedFormComponents.php`, `app/Mail/**`, `resources/views/emails/**` i `resources/views/components/mail/**`.
+`app/Services/SharedFormComponents.php`, `app/Services/Payments/Accounts/**`, `app/Mail/**`, `resources/views/emails/**` i `resources/views/components/mail/**`.
 
-Zadania źródłowe: 001, 012, 013, 040, 066, 072, 078.
+Zadania źródłowe: 001, 012, 013, 040, 066, 072, 078, 089.
 
 ⚠️ **Granica między integracją a formularzem.** `CSOService` odpytuje rejestr GUS i **nie zna
 Filamenta**. `SharedFormComponents::fetchDataFromCSO()` jest klejem formularza: przyjmuje
@@ -132,3 +132,29 @@ Zadanie źródłowe: 066 (R4).
 - Odczyt wyłącznie przez trasę z autoryzacją ([`autoryzacja.md`](autoryzacja.md) §9), odpowiedź `private, no-store`
   i `nosniff`. ⚠️ Podstawa i okres przechowywania — TODO-3 (prawnik); usunięcie konta kasuje wiersz danych, plików
   jeszcze nie sprząta.
+
+## 5. Tpay — konta sprzedawców (zadanie 089, ADR-041)
+
+- **„Czy firma jest zweryfikowana" ma jeden dom: `CompanyVerification`.** `allows()` pyta publikacja, sprzedaż online
+  i przepięcie firmy; `active()` — czy firmy są zgłaszane. Nie czytaj stanu konta wprost, żeby coś odblokować.
+
+  | Dostęp do API kont (`TPAY_*`) | Płatności | Zgłoszenia | Warunek weryfikacji |
+  |---|---|---|---|
+  | komplet | dowolne, także demo | działają | obowiązuje |
+  | brak | demo | nie wychodzą | uznany za spełniony |
+  | brak | wyłączone albo operator | nie wychodzą | obowiązuje — publikacja zablokowana |
+
+- **Stan konta zmienia wyłącznie `CompanyPaymentAccounts`.** Wiersz `company_payment_accounts` powstaje na każde
+  zgłoszenie; bieżący ma najwyższy `sequence`, starsze to historia odbiorców wpłat.
+- ⚠️ **Odpowiedź Tpay o koncie zawiera PESEL, dokumenty i numer rachunku.** `TpayAccounts` wypuszcza tylko identyfikator,
+  NIP, e-mail i stan. Nie zapisuj ani nie loguj treści odpowiedzi i nie używaj `Response::throw()` — wkleja ją do komunikatu
+  wyjątku. Błędy niosą krok i kod HTTP (`MerchantApiException`).
+- ⚠️ **API nie ma klucza idempotencji.** Każde zgłoszenie najpierw szuka konta po NIP, a lista o nieznanym kształcie to
+  błąd, nie „brak kont" — inaczej powstałoby drugie konto.
+- ⚠️ **Zgodność samego NIP nie wystarcza do przypięcia konta** — NIP jest jawny. System przypina sam tylko przy zgodnym
+  NIP i e-mailu zgłoszenia, gdy konto nie należy do żadnej firmy; resztę rozstrzyga administrator.
+- **Znaczenie `verificationStatus` ma jedno miejsce: `config('services.tpay.account_statuses')`.** Dziś znana jest tylko
+  wartość `0`. Wartość spoza listy niczego nie zmienia i trafia do `report()` — nie dopisuj znaczeń bez potwierdzenia w Tpay.
+- **Testy nie łączą się z Tpay**: `phpunit.xml` wymusza puste `TPAY_*`, odpowiedzi podstawia `Tests\Support\TpayAccountsFake`.
+- Maile wychodzą z przejścia stanu, przez `CompanyAccountMails`, na adres zgłoszenia; po zmianie właściciela firmy — na
+  adres nowego. Przebieg: [`08-weryfikacja-firmy.md`](../processes/08-weryfikacja-firmy.md).

@@ -25,3 +25,4 @@ opis (pozycja w „Zmianach dokumentacji" zadania). Opis przedstawia stan obowi�
 | 5 | [Logowanie i zakładanie konta](05-logowanie-i-zakladanie-konta.md) | hasło, Google, kod, zgody |
 | 6 | [Wycena pobytu](06-wycena-pobytu.md) | cennik, dopłaty, przedsprzedaż, usługi |
 | 7 | [Zakup online — zamówienie, blokada terminu i realizacja](07-zakup-online.md) | portal, zamówienie, blokada, płatność |
+| 8 | [Weryfikacja firmy i uruchomienie sprzedaży](08-weryfikacja-firmy.md) | firma, Tpay, publikacja łowiska |

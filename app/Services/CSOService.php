@@ -9,11 +9,18 @@ use GusApi\GusApi;
 
 class CSOService
 {
+    /** Sam numer: NIP albo REGON bez kresek i odstępów. */
+    public static function digits(?string $number): string
+    {
+        return (string) preg_replace('/[^0-9]/', '', (string) $number);
+    }
+
     public static function isValidTIN(string $tin): bool
     {
         $tin = preg_replace('/[^0-9]/', '', $tin);
 
-        if (strlen($tin) !== 10) {
+        // Same zera przechodzą sumę kontrolną, a nie są numerem żadnej firmy.
+        if (strlen($tin) !== 10 || (int) $tin === 0) {
             return false;
         }
 

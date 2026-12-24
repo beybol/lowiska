@@ -3,6 +3,7 @@
 namespace App\Services\Orders;
 
 use App\Models\Fishery;
+use App\Services\Payments\Accounts\CompanyVerification;
 use App\Services\Payments\PaymentDrivers;
 use App\Services\PortalRoutes;
 
@@ -11,7 +12,8 @@ use App\Services\PortalRoutes;
  *
  * Łowisko nie ma (jeszcze) przełącznika „sprzedaż online" — zakup jest dostępny, gdy: w środowisku działają płatności
  * (`PaymentDrivers::enabled()` — poza produkcją bez konfiguracji to tryb demonstracyjny z atrapą, na produkcji bez
- * konfiguracji płatności są wyłączone; 075 R65), łowisko jest opublikowane i ma firmę (odbiorcę płatności).
+ * konfiguracji płatności są wyłączone; 075 R65), łowisko jest opublikowane i ma firmę (odbiorcę płatności)
+ * zweryfikowaną u operatora (`CompanyVerification::allows()`, zadanie 089).
  *
  * ⚠️ Przełącznik „Pokazuj zajęte doby w portalu" (`public_availability_enabled`) NIE jest warunkiem sprzedaży — steruje
  * wyłącznie pokazywaniem zajętości (decyzja autora z 08.12.2026, odwraca 074 R55). Przy wyłączonym kalendarz
@@ -23,11 +25,13 @@ use App\Services\PortalRoutes;
  */
 final class OnlineSale
 {
+    /** ⚠️ Woła się na każdą komórkę kalendarza: firma i jej konto wczytują się raz na egzemplarz łowiska (relacje). */
     public static function availableIn(Fishery $fishery): bool
     {
         return PaymentDrivers::enabled()
             && $fishery->isPublished()
-            && $fishery->company_id !== null;
+            && $fishery->company_id !== null
+            && CompanyVerification::allows($fishery->company);
     }
 
     /**
@@ -55,7 +59,7 @@ final class OnlineSale
      */
     public static function fisheryBySlug(string $slug): ?Fishery
     {
-        $fishery = Fishery::query()->published()->with(['state', 'currency'])->where('slug', $slug)->first();
+        $fishery = Fishery::query()->published()->with(['state', 'currency', 'company.paymentAccount'])->where('slug', $slug)->first();
 
         return $fishery !== null && self::availableIn($fishery) ? $fishery : null;
     }

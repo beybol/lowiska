@@ -27,7 +27,7 @@ use Livewire\Livewire;
 function ownedFishery(User $owner, array $attributes = []): Fishery
 {
     return Fishery::factory()->forUser($owner)->create(array_merge([
-        'company_id' => Company::factory()->forUser($owner)->create(['is_verified' => true])->id,
+        'company_id' => Company::factory()->forUser($owner)->create()->id,
     ], $attributes));
 }
 

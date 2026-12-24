@@ -72,6 +72,15 @@ class CompanyPolicy
     }
 
     /**
+     * Konto firmy u operatora płatności (zadanie 089): sprawdzenie, ponowne zgłoszenie, przypięcie — wyłącznie
+     * administrator. Bez nowego uprawnienia Shielda (`autoryzacja.md` §5).
+     */
+    public function managePaymentAccount(User $user, Company $company): bool
+    {
+        return (bool) $user->is_admin && $this->update($user, $company);
+    }
+
+    /**
      * Determine whether the user can delete the model.
      */
     public function delete(User $user, Company $company): bool

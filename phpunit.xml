@@ -57,6 +57,12 @@
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
 
+        <!-- ⚠️ Zadanie 089: dane dostępu do Tpay z .env uruchomiłyby w testach prawdziwe API. -->
+        <env name="TPAY_API_URL" value="" force="true"/>
+        <env name="TPAY_CLIENT_ID" value="" force="true"/>
+        <env name="TPAY_CLIENT_SECRET" value="" force="true"/>
+        <env name="TPAY_OFFER_CODE" value="" force="true"/>
+
         <env name="DEBUGBAR_ENABLED" value="false" force="true"/>
         <env name="PULSE_ENABLED" value="false" force="true"/>
         <env name="TELESCOPE_ENABLED" value="false" force="true"/>

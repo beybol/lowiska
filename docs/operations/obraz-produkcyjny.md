@@ -434,3 +434,27 @@ wielkości liter), a nie „poza produkcją” — literówka w `APP_ENV` oznacz
   w istniejących tabelach.
 
 Reguły: [`zakup-online.md`](../conventions/zakup-online.md) §6, decyzja: [ADR-037](../adr/ADR-037-kontrakt-operatora-platnosci.md).
+
+---
+
+## 15. Weryfikacja firm w Tpay — zmienne i zadanie cogodzinne (zadanie 089)
+
+| Zmienna | Wartość |
+|---|---|
+| `TPAY_API_URL` | staging: `https://openapi.sandbox.tpay.com`, produkcja: `https://api.tpay.com` |
+| `TPAY_CLIENT_ID`, `TPAY_CLIENT_SECRET` | klucze API partnera; sekret przez Secret Manager |
+| `TPAY_OFFER_CODE` | kod oferty partnera (5 znaków) |
+
+- **Weryfikacja działa dopiero przy komplecie czterech wartości**, niezależnie od `PAYMENTS_DRIVER`. `deploy.yml` ich dziś
+  nie ustawia — trzeba je dopisać przed włączeniem.
+- ⚠️ **Bez kompletu produkcja nie opublikuje żadnego łowiska**, a staging działa jak wersja demonstracyjna bez weryfikacji.
+- ⚠️ **Adres testowy na produkcji** potwierdzałby firmy kontami z piaskownicy — dlatego nie ma wartości domyślnej.
+- **Przed uruchomieniem uzupełnij znaczenie statusów** (`account_statuses` w `config/services.php`): dziś znana jest tylko
+  wartość `0`, więc żadna prawdziwa firma nie przejdzie weryfikacji.
+- **`php artisan companies:check-payment-accounts` co godzinę.** Lokalnie robi to harmonogram Laravela. Na Cloud Run osobny
+  Job i Cloud Scheduler (`0 * * * *`, `Europe/Warsaw`) według wzorca z §13, ze zmiennymi `TPAY_*`, pocztą i `ADMIN_EMAIL`.
+  To krok ręczny po wdrożeniu; bez niego stan firm odświeża tylko administrator.
+- Migracja `2026_12_28_100000_create_company_payment_accounts` zapisuje NIP firm jako same cyfry i usuwa
+  `companies.is_verified`. Cofnięcie migracji przywraca kolumnę bez dawnych wartości.
+
+Reguły: [`integracje.md`](../conventions/integracje.md) §5.

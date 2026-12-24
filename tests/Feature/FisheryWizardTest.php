@@ -11,6 +11,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Services\FisheryAccess;
 use App\Services\OrganizationProvisioner;
+use Database\Factories\CompanyFactory;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -87,7 +88,6 @@ test('owner without any company skips the question and starts at the company for
     // się od formularza firmy, wciąż pokazując pozostałe kroki w nagłówku.
     expect(wizardStepLabels($html))->toBe([
         __('Company data'),
-        __('Verification transfer'),
         __('Fishery'),
     ]);
     expect($html)->not->toContain(__('Create a fishery for one of my companies'));
@@ -96,7 +96,7 @@ test('owner without any company skips the question and starts at the company for
 
 test('choosing to create a new company inserts the company form step', function () {
     $owner = wizardOwner();
-    Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    Company::factory()->forUser($owner)->create();
 
     $component = Livewire::test(CreateFishery::class)
         ->fillForm(['company_mode' => 'new']);
@@ -104,51 +104,9 @@ test('choosing to create a new company inserts the company form step', function 
     expect(wizardStepLabels($component->html()))->toBe([
         __('Company'),
         __('Company data'),
-        __('Verification transfer'),
         __('Fishery'),
     ]);
     expect($component->html())->toContain(__('Company name'));
-});
-
-/**
- * Reguła produktowa: przelew weryfikacyjny dotyczy WYŁĄCZNIE nowo zakładanej firmy.
- * Firma wybrana z listy jest z założenia zweryfikowana, więc krok nie ma prawa się
- * pojawić — również wtedy, gdy w bazie ma `is_verified = false`. To celowo NIE jest
- * warunek na danych (patrz komentarz w `CreateFishery::verificationStep()`).
- */
-test('verification step never appears for a company chosen from the list', function () {
-    $owner = wizardOwner();
-
-    foreach ([true, false] as $isVerified) {
-        $company = Company::factory()->forUser($owner)->create(['is_verified' => $isVerified]);
-
-        $html = Livewire::test(CreateFishery::class)
-            ->fillForm(['company_mode' => 'existing', 'company_id' => $company->id])
-            ->html();
-
-        expect($html)->not->toContain(__('Transfer for 1 złoty is required to verify company.'));
-        expect(wizardStepLabels($html))->toBe(
-            [__('Company'), __('Fishery')],
-            'Firma z listy (is_verified='.var_export($isVerified, true).') nie powinna wymagać weryfikacji.'
-        );
-    }
-});
-
-test('verification step always appears when a new company is being created', function () {
-    $owner = wizardOwner();
-    Company::factory()->forUser($owner)->create(['is_verified' => true]);
-
-    $html = Livewire::test(CreateFishery::class)
-        ->fillForm(['company_mode' => 'new'])
-        ->html();
-
-    expect($html)->toContain(__('Transfer for 1 złoty is required to verify company.'));
-    expect(wizardStepLabels($html))->toBe([
-        __('Company'),
-        __('Company data'),
-        __('Verification transfer'),
-        __('Fishery'),
-    ]);
 });
 
 /**
@@ -167,7 +125,7 @@ test('the CSO error placeholder stays invisible while there is no error', functi
 
 test('creating a fishery through the wizard assigns the chosen existing company', function () {
     $owner = wizardOwner();
-    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $company = Company::factory()->forUser($owner)->create();
     $state = State::factory()->create();
 
     Livewire::test(CreateFishery::class)
@@ -188,7 +146,7 @@ test('creating a fishery through the wizard assigns the chosen existing company'
 
 test('a fishery can be created without a building number', function () {
     $owner = wizardOwner();
-    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $company = Company::factory()->forUser($owner)->create();
     $state = State::factory()->create();
 
     Livewire::test(CreateFishery::class)
@@ -210,7 +168,7 @@ test('a fishery can be created without a building number', function () {
  */
 test('an empty building number is stored as null', function () {
     $owner = wizardOwner();
-    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $company = Company::factory()->forUser($owner)->create();
     $state = State::factory()->create();
 
     Livewire::test(CreateFishery::class)
@@ -246,7 +204,7 @@ test('clearing the building number of an existing fishery stores null', function
  */
 test('finishing the wizard lands the owner on the manage page of the new fishery', function () {
     $owner = wizardOwner();
-    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $company = Company::factory()->forUser($owner)->create();
     $state = State::factory()->create();
 
     Livewire::test(CreateFishery::class)
@@ -271,6 +229,7 @@ test('creating a fishery through the wizard also creates the new company and lin
             'company_mode' => 'new',
             'company' => [
                 'name' => 'Nowa Firma',
+                'tin' => CompanyFactory::taxId(),
                 'street' => 'Polna',
                 'house_number' => '5',
                 'postal_code' => '11-111',
@@ -308,6 +267,7 @@ test('owner who already has companies can still create a fishery for a brand new
             'company_mode' => 'new',
             'company' => [
                 'name' => 'Druga Firma',
+                'tin' => CompanyFactory::taxId(),
                 'street' => 'Leśna',
                 'house_number' => '7',
                 'postal_code' => '22-222',
@@ -331,7 +291,6 @@ test('creating a company outside the wizard stays a plain form, without wizard s
 
     test()->get('/owner/companies/create')
         ->assertStatus(200)
-        ->assertDontSee(__('Verification transfer'))
         ->assertDontSee(__('Create fishery wizard'));
 });
 
@@ -345,7 +304,6 @@ test('admin panel keeps the flat fishery form instead of the owner wizard', func
     // Płaski formularz ma pole firmy od razu w stanie i nie zna trybu kreatora.
     expect($component->get('data'))->toHaveKey('company_id');
     expect((array) $component->get('data'))->not->toHaveKey('company_mode');
-    expect($component->html())->not->toContain(__('Verification transfer'));
 });
 
 /*
@@ -354,7 +312,7 @@ test('admin panel keeps the flat fishery form instead of the owner wizard', func
  */
 test('the wizard creates a fishery with only the state and the town', function () {
     $owner = wizardOwner();
-    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $company = Company::factory()->forUser($owner)->create();
     $state = State::factory()->create();
 
     Livewire::test(CreateFishery::class)

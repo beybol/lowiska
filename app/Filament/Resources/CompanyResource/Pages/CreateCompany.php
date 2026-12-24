@@ -3,6 +3,10 @@
 namespace App\Filament\Resources\CompanyResource\Pages;
 
 use App\Filament\Resources\CompanyResource;
+use App\Models\Company;
+use App\Models\User;
+use App\Services\FisheryAccess;
+use App\Services\Payments\Accounts\CompanyPaymentAccounts;
 use Filament\Resources\Pages\CreateRecord;
 
 /**
@@ -23,6 +27,18 @@ class CreateCompany extends CreateRecord
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         return CompanyResource::assignOrganization($data);
+    }
+
+    /** Zgłoszenie do Tpay (zadanie 089) — osobą kontaktową jest konto wybrane przez admina albo zalogowany właściciel. */
+    protected function afterCreate(): void
+    {
+        /** @var Company $company */
+        $company = $this->getRecord();
+        $contact = FisheryAccess::isAdminPanel() ? $company->organization?->owner() : auth()->user();
+
+        if ($contact instanceof User) {
+            app(CompanyPaymentAccounts::class)->register($company, $contact);
+        }
     }
 
     protected function getFormActions(): array

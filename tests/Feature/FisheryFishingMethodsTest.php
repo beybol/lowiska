@@ -53,7 +53,7 @@ test('the owner saves the fishing methods of their own fishery', function () {
     $this->actingAs($owner);
     Filament::setCurrentPanel('owner');
     $fishery = Fishery::factory()->forUser($owner)->create([
-        'company_id' => Company::factory()->forUser($owner)->create(['is_verified' => true])->id,
+        'company_id' => Company::factory()->forUser($owner)->create()->id,
     ]);
     $method = FishingMethod::factory()->create();
 
@@ -70,7 +70,7 @@ test('the fishing methods picked in the last step of the owner wizard are saved'
     OrganizationProvisioner::forOwner($owner);
     $this->actingAs($owner);
     Filament::setCurrentPanel('owner');
-    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $company = Company::factory()->forUser($owner)->create();
     $method = FishingMethod::factory()->create();
 
     Livewire::test(CreateFishery::class)

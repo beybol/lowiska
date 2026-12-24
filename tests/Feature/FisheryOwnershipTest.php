@@ -15,6 +15,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Services\OrganizationProvisioner;
 use App\Services\OwnerRoleProvisioner;
+use Database\Factories\CompanyFactory;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 use Spatie\Activitylog\Models\Activity;
@@ -60,6 +61,7 @@ function ownershipCompanyData(State $state): array
 {
     return [
         'name' => 'Firma Testowa',
+        'tin' => CompanyFactory::taxId(),
         'street' => 'Polna',
         'house_number' => '5',
         'postal_code' => '11-111',
@@ -210,7 +212,7 @@ test('changing the owner of a company moves all its fisheries including soft del
     actingAsAdminInAdminPanel();
     $first = ownershipOwner('Pierwszy');
     $second = ownershipOwner('Drugi');
-    $company = Company::factory()->forUser($first)->create(['is_verified' => true]);
+    $company = Company::factory()->forUser($first)->create();
     $active = Fishery::factory()->create(['company_id' => $company->id]);
     $trashed = Fishery::factory()->create(['company_id' => $company->id]);
     $trashed->delete();
@@ -222,7 +224,6 @@ test('changing the owner of a company moves all its fisheries including soft del
         ->assertHasNoFormErrors();
 
     expect($company->fresh()->organization_id)->toBe(organizationOf($second));
-    expect((bool) $company->fresh()->is_verified)->toBeTrue();
 
     foreach ([$active, $trashed] as $fishery) {
         $fresh = Fishery::withTrashed()->find($fishery->id);

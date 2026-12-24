@@ -341,10 +341,11 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   w nagłówku `ManageFishery`. Przyciski są **w obu panelach**: właściciel publikuje swoje łowisko,
   admin — każde (wdrożenie, interwencja). O widoczności decyduje wyłącznie `FisheryPolicy::publish()`,
   nie warunek na panelu; to samo ostrzeżenie o brakach i te same blokady obowiązują obu. Status widać też w kolumnie listy łowisk.
-- **Ostrzeżenie o brakach NIE blokuje publikacji — z dwoma wyjątkami: brak województwa i brak lokalizacji.**
+- **Ostrzeżenie o brakach NIE blokuje publikacji — z trzema wyjątkami: firma niezweryfikowana w Tpay, brak województwa
+  i brak lokalizacji.**
   Listę braków liczy **jedna** usługa, [`FisheryPublicationReadiness`](../../app/Services/FisheryPublicationReadiness.php),
-  a każdy brak to przypadek `PublicationIssue` (`blocksPublication()` mają tylko `StateMissing`
-  i `LocationMissing`). Modal pokazuje braki z odsyłaczem do ekranu poprawy; przy brakach blokujących chowa
+  a każdy brak to przypadek `PublicationIssue` (`blocksPublication()` mają tylko `CompanyNotVerified`,
+  `StateMissing` i `LocationMissing`). Modal pokazuje braki z odsyłaczem do ekranu poprawy; przy brakach blokujących chowa
   przycisk zatwierdzenia.
   ⚠️ **Blokadę sprawdza też sama akcja**, nie tylko ukryty przycisk — żądanie Livewire da się wysłać
   z pominięciem modala. Nie zdejmuj tego sprawdzenia „bo przycisku i tak nie ma".
@@ -371,7 +372,11 @@ Uzasadnienie kształtu danych dokumentów: [ADR-017](../adr/ADR-017-dokumenty-i-
   mapie wartość, której po zapisie już nie będzie.
 - **Województwo jest wymagane w formularzu łowiska zawsze** (`state_id` z `required()`), więc opublikowane
   łowisko nie zapisze się bez niego. Pozostałe braki powstałe po publikacji łowiska **nie wycofują** —
-  wycofuje wyłącznie właściciel.
+  wycofuje wyłącznie właściciel. Jedyny wyjątek: cofnięcie weryfikacji firmy przez Tpay albo zmiana jej NIP — system
+  wycofuje wtedy wszystkie łowiska firmy, a po odzyskaniu weryfikacji właściciel publikuje je sam (zadanie 089).
+- **Weryfikacji firmy nie da się obejść po publikacji:** opublikowanego łowiska nie przepina się na firmę
+  niezweryfikowaną (`PublishedFisheryKeepsVerifiedCompany`); zapis bez zmiany firmy przechodzi. Warunek:
+  `CompanyVerification::allows()` ([`integracje.md`](integracje.md) §5).
 - **Autoryzacja jest jawna:** widoczność akcji i jej wykonanie pytają `FisheryPolicy::publish()`
   ([`autoryzacja.md`](autoryzacja.md) §5).
 - **Kontakt na łowisku i adresy w sieci** (`phone`, `email`, `contact_hours`, `website_url`, `facebook_url`)

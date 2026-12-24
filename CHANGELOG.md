@@ -15,11 +15,25 @@ zadań i szczegółów implementacji. Utrzymuje ten plik skill `changelog`, woł
      ### Dodane / ### Zmienione / ### Poprawione / ### Usunięte / ### Wycofane / ### Bezpieczeństwo
      Przy wydaniu sekcja `[unreleased]` zamienia się w `## [X.Y.Z] - RRRR-MM-DD`. -->
 
+### Dodane
+- Weryfikacja firmy łowiska w Tpay — po dodaniu firmy system zgłaszał ją do operatora płatności, wysyłał łowisku
+  instrukcję, przypomnienia po 3 i 7 dniach oraz wiadomość o gotowości do sprzedaży.
+- Stan weryfikacji firmy widoczny w obu panelach; administrator mógł go sprawdzić od razu, ponowić zgłoszenie albo
+  przypiąć istniejące konto Tpay.
+
 ### Zmienione
+- Publikacja łowiska i sprzedaż online wymagały firmy potwierdzonej przez Tpay; konfigurować łowisko można było od razu.
+  Wersja demonstracyjna bez połączenia z Tpay działała jak dotąd.
+- Po cofnięciu potwierdzenia przez Tpay łowiska firmy znikały z portalu, a istniejące rezerwacje i pozwolenia zostawały.
+- NIP firmy stał się wymagany i sprawdzany, a po zgłoszeniu do Tpay mógł go zmienić tylko administrator.
+- Firmy zgłoszonej do Tpay albo mającej opublikowane łowisko nie dało się usunąć.
 - Zamówienie nie zostawało opłacone, gdy operator płatności zgłosił inną kwotę albo walutę niż w zamówieniu —
   administrator zobaczył zgłoszoną kwotę w szczegółach zamówienia.
 - Lista i szczegóły zamówień administratora pokazywały nazwę łowiska także po jego usunięciu.
 - Historia zamówień i płatności została zabezpieczona przed skasowaniem razem z łowiskiem.
+
+### Usunięte
+- Krok „Przelew weryfikacyjny” w kreatorze łowiska i ręczny przełącznik „Zweryfikowana” przy firmie.
 
 ### Bezpieczeństwo
 - Historia zdarzeń płatności zapisywała tylko dane potrzebne do rozliczenia — bez adresu e-mail i nazwy płacącego.

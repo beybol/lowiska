@@ -51,6 +51,23 @@ return [
         'api_key' => env('GOOGLE_MAPS_API_KEY'),
     ],
 
+    // Konta sprzedawców w Tpay (zadanie 089). Weryfikacja firm działa, gdy komplet czterech wartości jest ustawiony
+    // (`CompanyVerification`) — niezależnie od PAYMENTS_DRIVER. Adres bez wartości domyślnej: domyślny adres testowy
+    // na produkcji potwierdzałby firmy kontami z piaskownicy.
+    'tpay' => [
+        'api_url' => env('TPAY_API_URL'),
+        'client_id' => env('TPAY_CLIENT_ID'),
+        'client_secret' => env('TPAY_CLIENT_SECRET'),
+        'offer_code' => env('TPAY_OFFER_CODE'),
+
+        // `verificationStatus` z API → `CompanyAccountStatus` (in_verification, verified, rejected).
+        // ⚠️ Tpay nie opisuje znaczenia wartości; znana jest tylko 0 (nowe konto). Pozostałe dopisz dopiero po
+        // potwierdzeniu — wartość spoza listy nigdy nie weryfikuje firmy.
+        'account_statuses' => [
+            0 => 'in_verification',
+        ],
+    ],
+
     'cso' => [
         'key' => env('CSO_KEY'),
     ],

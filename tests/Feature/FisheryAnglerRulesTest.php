@@ -40,7 +40,7 @@ test('a fishery starts with every angler rule not specified', function () {
 
 test('the wizard saves the angler rules together with the fishery', function () {
     $owner = anglerRulesOwner();
-    $company = Company::factory()->forUser($owner)->create(['is_verified' => true]);
+    $company = Company::factory()->forUser($owner)->create();
     $state = State::factory()->create();
 
     Livewire::test(CreateFishery::class)

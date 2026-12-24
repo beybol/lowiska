@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Models\Company;
 use App\Models\State;
 use App\Models\User;
+use App\Services\CSOService;
 use App\Services\OrganizationProvisioner;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -23,9 +24,8 @@ class CompanyFactory extends Factory
         return [
             // Firma przypadkowego, nowego konta — jak przed zadaniem 056, ale przez jego organizację.
             'organization_id' => fn () => OrganizationProvisioner::forOwner(User::factory()->create())->id,
-            'is_verified' => false,
             'name' => $this->faker->company(),
-            'tin' => $this->faker->numerify('#########'),
+            'tin' => fn () => self::taxId(),
             'renae' => $this->faker->numerify('#########'),
             'street' => $this->faker->streetName(),
             'house_number' => $this->faker->buildingNumber(),
@@ -35,6 +35,16 @@ class CompanyFactory extends Factory
             'state_id' => State::factory(),
             'cso_response' => 'test',
         ];
+    }
+
+    /** Losowy NIP z poprawną cyfrą kontrolną — formularz firmy odrzuca inny (zadanie 089). */
+    public static function taxId(): string
+    {
+        do {
+            $number = fake()->unique()->numerify('5#########');
+        } while (! CSOService::isValidTIN($number));
+
+        return $number;
     }
 
     /**

@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\CompanyAccountStatus;
+use App\Services\CSOService;
+use App\Services\Payments\Accounts\CompanyPaymentAccounts;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -17,7 +21,6 @@ class Company extends Model
 
     protected $fillable = [
         'organization_id',
-        'is_verified',
         'name',
         'tin',
         'renae',
@@ -47,6 +50,69 @@ class Company extends Model
                 $fishery->save();
             });
         });
+
+        // Zmiana NIP zgłoszonej firmy unieważnia jej weryfikację u operatora płatności (zadanie 089, R10).
+        static::updated(function (Company $company): void {
+            if ($company->wasChanged('tin') && CSOService::digits($company->getOriginal('tin')) !== CSOService::digits($company->tin)) {
+                app(CompanyPaymentAccounts::class)->taxIdChanged($company);
+            }
+        });
+
+        // ⚠️ Jedyna bramka usunięcia (089-R15): `delete()` zwraca `false`, a akcje Filamenta — także zbiorcza — pokazują
+        // odmowę. Usunięcie zostawiałoby opublikowane łowisko bez firmy i gubiło powiązanie z kontem rozliczeń.
+        static::deleting(function (Company $company): ?bool {
+            if (! $company->isDeletable()) {
+                return false;
+            }
+
+            $company->paymentAccounts()->delete();
+            // Łowisko w koszu nie może wrócić do portalu bez firmy.
+            $company->fisheries()->onlyTrashed()->whereNotNull('published_at')->get()
+                ->each(fn (Fishery $fishery) => $fishery->update(['published_at' => null]));
+
+            return null;
+        });
+    }
+
+    public function isDeletable(): bool
+    {
+        return ! $this->hasSubmittedAccount() && ! $this->fisheries()->whereNotNull('published_at')->exists();
+    }
+
+    /**
+     * Konta sprzedawcy u operatora płatności — bieżące i historyczne (zadanie 089, ADR-041).
+     *
+     * @return HasMany<CompanyPaymentAccount, $this>
+     */
+    public function paymentAccounts(): HasMany
+    {
+        return $this->hasMany(CompanyPaymentAccount::class);
+    }
+
+    /**
+     * Bieżące konto sprzedawcy.
+     *
+     * @return HasOne<CompanyPaymentAccount, $this>
+     */
+    public function paymentAccount(): HasOne
+    {
+        return $this->hasOne(CompanyPaymentAccount::class)->ofMany('sequence', 'max');
+    }
+
+    /** ⚠️ Stan konta, nie odpowiedź „czy wolno sprzedawać" — o tę pytaj `CompanyVerification::allows()`. */
+    public function hasVerifiedAccount(): bool
+    {
+        $account = $this->paymentAccount;
+
+        return $account !== null
+            && $account->status === CompanyAccountStatus::Verified
+            // Weryfikacja dotyczy numeru, który operator sprawdził.
+            && $account->tax_id === $this->tin;
+    }
+
+    public function hasSubmittedAccount(): bool
+    {
+        return $this->paymentAccounts()->submitted()->exists();
     }
 
     /**

@@ -5,13 +5,14 @@ namespace App\Filament\Resources\FisheryResource\Pages;
 use App\Filament\Resources\CompanyResource;
 use App\Filament\Resources\FisheryResource;
 use App\Models\Company;
+use App\Models\User;
 use App\Services\DictionaryOptions;
 use App\Services\FisheryAccess;
+use App\Services\Payments\Accounts\CompanyPaymentAccounts;
 use Filament\Forms\Components\Radio;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
-use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
@@ -25,7 +26,7 @@ use Illuminate\Support\HtmlString;
  * Tworzenie łowiska.
  *
  * W panelu właściciela jest to kreator (`Wizard`) prowadzący przez firmę →
- * weryfikację → dane łowiska. W panelu administratora zostaje płaski formularz
+ * dane łowiska. W panelu administratora zostaje płaski formularz
  * zasobu — administrator wybiera firmę z pełnej listy i nie przechodzi przez
  * ścieżkę zakładania konta właściciela.
  *
@@ -56,7 +57,6 @@ class CreateFishery extends CreateRecord
             Wizard::make([
                 $this->companyChoiceStep(),
                 $this->newCompanyStep(),
-                $this->verificationStep(),
                 $this->fisheryStep(),
             ])
                 ->persistStepInQueryString()
@@ -179,27 +179,6 @@ class CreateFishery extends CreateRecord
             ->visible(fn (Get $get): bool => $this->wantsNewCompany($get));
     }
 
-    /**
-     * Krok 3 — informacja o przelewie weryfikacyjnym (na razie zamockowana:
-     * sam komunikat, bez logiki płatności).
-     *
-     * Pomijany, gdy wybrana firma jest już zweryfikowana — odpowiednik dawnego
-     * parametru `verified_earlier=1` w URL-u, tylko liczony ze stanu formularza.
-     */
-    private function verificationStep(): Step
-    {
-        return Step::make(__('Verification transfer'))
-            ->schema([
-                Text::make(__('Transfer for 1 złoty is required to verify company.')),
-            ])
-            // Krok pojawia się WYŁĄCZNIE przy zakładaniu nowej firmy. Firma wybrana
-            // z listy jest z założenia zweryfikowana — nie sprawdzamy tu `is_verified`,
-            // bo to reguła produktowa („skoro jest na liście, to przeszła weryfikację"),
-            // a nie warunek na danych. Wcześniejsza wersja pytała o `is_verified`,
-            // przez co krok migotał: pokazywał się przed wybraniem firmy i znikał po.
-            ->visible(fn (Get $get): bool => $this->wantsNewCompany($get));
-    }
-
     private function fisheryStep(): Step
     {
         return Step::make(__('Fishery'))
@@ -227,7 +206,15 @@ class CreateFishery extends CreateRecord
 
         if ($wantsNewCompany) {
             // Organizacja zalogowanego — ta sama reguła co w `CreateCompany` (zadanie 056 R6).
-            $data['company_id'] = Company::create(CompanyResource::assignOrganization($companyData))->id;
+            $company = Company::create(CompanyResource::assignOrganization($companyData));
+            $data['company_id'] = $company->id;
+
+            // Zgłoszenie do Tpay (zadanie 089) — osobą kontaktową jest zakładający firmę.
+            $user = auth()->user();
+
+            if ($user instanceof User) {
+                app(CompanyPaymentAccounts::class)->register($company, $user);
+            }
         }
 
         // `organization_id` łowiska liczy hak `saving` w `Fishery` z firmy (zadania 054, 056).

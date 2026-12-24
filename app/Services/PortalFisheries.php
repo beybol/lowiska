@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Fishery;
+use App\Services\Payments\Accounts\CompanyVerification;
 use Collator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -29,7 +30,9 @@ final class PortalFisheries
      */
     public static function published(): Builder
     {
-        return Fishery::query()->published()->with('state');
+        return Fishery::query()->published()->with('state')
+            // Warunek sprzedaży online pyta o firmę na każdą komórkę kalendarza (zadanie 089).
+            ->when(CompanyVerification::required(), fn (Builder $query) => $query->with('company.paymentAccount'));
     }
 
     /**

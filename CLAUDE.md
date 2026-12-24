@@ -24,7 +24,8 @@ organizacji, [ADR-034](docs/adr/ADR-034-tozsamosc-wedkarza-w-organizacji.md)),
 zasobów do płatności, [ADR-036](docs/adr/ADR-036-zamowienie-blokada-i-realizacja.md)),
 `Payment` z `PaymentEvent` (płatność zamówienia u operatora i dziennik jej zdarzeń; w wersji demonstracyjnej atrapa,
 [ADR-037](docs/adr/ADR-037-kontrakt-operatora-platnosci.md)),
-`Company` (podmiot gospodarczy) oraz słowniki
+`Company` (podmiot gospodarczy) z `CompanyPaymentAccount` (konto sprzedawcy firmy w Tpay — jego stan decyduje
+o weryfikacji firmy, [ADR-041](docs/adr/ADR-041-konto-sprzedawcy-u-operatora-platnosci.md)) oraz słowniki
 `Country`/`State`/`Currency`. **Właścicielem łowisk i firm jest `Organization`**, nie konto użytkownika —
 konto należy do organizacji przez członkostwo z rolą ([ADR-030](docs/adr/ADR-030-wlasciciel-jako-byt.md),
 `docs/conventions/autoryzacja.md` §8).
@@ -80,7 +81,7 @@ da się odtworzyć z samego kodu.
 | `app/Filament/Owner/**`, `app/Providers/Filament/OwnerPanelProvider.php`, sub-nawigacja łowiska, układ tabel paneli (`app/Support/RowActions.php`, `Table::configureUsing()` w `AppServiceProvider`) | `docs/conventions/panel-wlasciciela.md` |
 | Ekrany konfiguracji jednego łowiska: `FisheryResource\Pages\Manage*` (ustawienia sprzedaży, reguły, stanowiska, grupy, cechy, dokumenty, polityka zwrotu, publikacja; „Rezerwacje" i „Wędkarze" → `rezerwacje.md`) | `docs/conventions/konfiguracja-lowiska.md` |
 | `app/Policies/**`, role i uprawnienia Shielda, `User` | `docs/conventions/autoryzacja.md` |
-| `app/Services/CSOService.php`, `app/Rules/IbanValidation.php`, `app/Helpers/**`, maile (`app/Mail/**`, `resources/views/emails/**`, `resources/views/components/mail/**`) | `docs/conventions/integracje.md` ⛏️ |
+| `app/Services/CSOService.php`, konta firm w Tpay (`app/Services/Payments/Accounts/**`, `CompanyPaymentAccount`), `app/Rules/IbanValidation.php`, `app/Helpers/**`, maile (`app/Mail/**`, `resources/views/emails/**`, `resources/views/components/mail/**`) | `docs/conventions/integracje.md` ⛏️ |
 | Modele z traitem `LogsActivity`, `config/activitylog.php` | `docs/conventions/dziennik-zmian.md` |
 | `app/Services/FishingDay*`, `PositionAvailability`, `StaySellability*`, `AvailabilityBlock*`, `PositionServices*`, ścieżka zapisu rezerwacji `app/Services/Booking/**`, każde miejsce pytające o sprzedawalność doby albo pobytu albo o usługi stanowiska | `docs/conventions/dostepnosc.md` |
 | `app/Services/StayPricing*`, `PriceRule*`, `StayOffer*`, `RefundPolicy*`, `app/Models/PriceRule.php`, jednostka usług dodatkowych, każde miejsce pytające o cenę albo zwrot | `docs/conventions/cennik.md` |

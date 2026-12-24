@@ -67,6 +67,11 @@ final class MailPreviews
             ReservationCancelledMail::key() => fn (): PortalMailable => new ReservationCancelledMail(self::sampleReservation(
                 ['status' => 'cancelled', 'cancel_reason' => 'fishery_decision', 'cancel_message' => "Awaria pomostu na stanowisku.\nPrzepraszamy za kłopot."],
             )),
+            CompanyAccountSubmittedMail::key() => fn (): PortalMailable => new CompanyAccountSubmittedMail('Pod Lasem sp. z o.o.', url('/owner/companies/preview/edit')),
+            CompanyAccountReadyMail::key() => fn (): PortalMailable => new CompanyAccountReadyMail('Pod Lasem sp. z o.o.', url('/owner/fisheries')),
+            CompanyAccountReminderMail::key() => fn (): PortalMailable => new CompanyAccountReminderMail('Pod Lasem sp. z o.o.', url('/owner/companies/preview/edit')),
+            CompanyAccountWithdrawnMail::key() => fn (): PortalMailable => new CompanyAccountWithdrawnMail('Pod Lasem sp. z o.o.', url('/owner/companies/preview/edit')),
+            CompanyAccountAdminMail::key() => fn (): PortalMailable => new CompanyAccountAdminMail('Pod Lasem sp. z o.o.', url('/admin/companies/preview/edit'), contactEmail: 'kontakt@example.com'),
             OrderPaidMail::key() => fn (): PortalMailable => new OrderPaidMail(self::sampleOrder()),
             OrderSoldMail::key() => fn (): PortalMailable => new OrderSoldMail(self::sampleOrder(), url('/owner/fisheries/preview/reservations')),
         ];

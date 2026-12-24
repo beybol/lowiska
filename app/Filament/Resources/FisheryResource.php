@@ -37,6 +37,7 @@ use App\Rules\FisherySlugIsNotReserved;
 use App\Rules\GoogleMapsUrl;
 use App\Rules\IbanValidation;
 use App\Rules\PhoneNumber;
+use App\Rules\PublishedFisheryKeepsVerifiedCompany;
 use App\Services\DictionaryOptions;
 use App\Services\FisheryAccess;
 use App\Services\FisheryImages;
@@ -201,6 +202,7 @@ class FisheryResource extends Resource
         return Select::make('company_id')
             ->required()
             ->label(__('Company'))
+            ->rules([fn (?Fishery $record): PublishedFisheryKeepsVerifiedCompany => new PublishedFisheryKeepsVerifiedCompany($record)])
             // Przeniesienie do innej organizacji nie przepina pozwoleń — ostrzeżenie przed zapisem (przegląd 058–064).
             ->live()
             ->helperText(function (mixed $state, ?Fishery $record): ?string {

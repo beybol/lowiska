@@ -76,6 +76,9 @@ Zadania źródłowe: 010, 020, 021, 039, 054, 056, 057, 072.
   i usunięcie rzucają wyjątek (ADR-028). Preferencje powiadomień (`notification_preferences`) to stan bieżący bez
   historii — świadomie (to nie zgoda).
 
+- **Konto firmy w Tpay (`CompanyPaymentAccount`, zadanie 089)** loguje zmiany stanu (`logOnlyDirty`). Kolumny sprawdzeń,
+  prób i przypomnień są celowo poza `$fillable` — inaczej cogodzinna komenda zaśmiecałaby dziennik.
+
 ## 5. Zdjęcia łowiska (medialibrary)
 
 - **Zdjęcia łowiska mieszkają w tabeli `media`, nie w kolumnach `Fishery`**, więc `LogsActivity` łowiska ich

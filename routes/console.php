@@ -11,3 +11,6 @@ Artisan::command('inspire', function () {
 // Wygaszanie niepotwierdzonych rezerwacji (zadanie 045). Lokalnie: `schedule:work` (usługa `scheduler`);
 // na Cloud Run komendę wyzwala Cloud Scheduler — `docs/operations/obraz-produkcyjny.md` §13.
 Schedule::command('reservations:expire')->everyFiveMinutes();
+
+// Zgłoszenia firm do Tpay i stan ich kont (zadanie 089); na Cloud Run — osobny Job (§15 tego samego pliku).
+Schedule::command('companies:check-payment-accounts')->hourly();
