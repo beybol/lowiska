@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\MailLocale;
 use App\Services\PortalRoutes;
 use Illuminate\Support\Facades\Mail;
+use SensitiveParameter;
 
 /**
  * Maile o koncie firmy w Tpay (zadanie 089). Wołają je wyłącznie `CompanyPaymentAccounts` (z przejścia stanu)
@@ -90,7 +91,7 @@ final class CompanyAccountMails
         ];
     }
 
-    private function send(mixed $address, PortalMailable $mail): void
+    private function send(#[SensitiveParameter] mixed $address, PortalMailable $mail): void
     {
         if (is_string($address) && filled($address)) {
             rescue(fn () => Mail::to($address)->send($mail));

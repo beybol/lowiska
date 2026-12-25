@@ -6,8 +6,11 @@ use App\Models\Company;
 use App\Models\User;
 use App\Services\Payments\Accounts\MerchantApiException;
 use App\Services\Payments\Accounts\TpayAccounts;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\ReportedArguments;
 
 /**
  * Klient API kont Tpay (zadanie 089): treść zgłoszenia, znaczenie kodów HTTP i kształt odpowiedzi. Przepływ zgłoszenia
@@ -133,16 +136,30 @@ test('every page of the list is read exactly once', function () {
 });
 
 test('an error report does not carry the account data in the call arguments', function () {
-    $previous = ini_set('zend.exception_ignore_args', '0');
+    $api = tpayAnswers(['accounts' => [['taxId' => '5261040828', 'pesel' => '44051401359']], 'pages' => 1]);
+    $arguments = ReportedArguments::of(ReportedArguments::recorded(fn () => failureOf(fn () => $api->withTaxId('5261040828'))));
 
-    try {
-        $api = tpayAnswers(['accounts' => [['taxId' => '5261040828', 'pesel' => '44051401359']], 'pages' => 1]);
-        $trace = failureOf(fn () => $api->withTaxId('5261040828'))->getTrace();
-    } finally {
-        ini_set('zend.exception_ignore_args', (string) $previous);
-    }
-
-    $arguments = array_column(array_filter($trace, fn (array $frame): bool => str_contains($frame['class'] ?? '', 'TpayAccounts') || $frame['function'] === 'array_map'), 'args');
-    expect($arguments)->not->toBe([])
-        ->and(print_r($arguments, true))->not->toContain('44051401359');
+    expect($arguments)->toContain(\SensitiveParameterValue::class)
+        ->not->toContain('44051401359')
+        ->not->toContain('5261040828');
 });
+
+test('an answer cut off in the middle is an outage and does not carry the secret or the contact person', function (string $address) {
+    // Tak Guzzle zgłasza odpowiedź błędną urwaną w trakcie; klient Laravela rzuca wtedy `RequestException`.
+    Http::fake(fn (Request $request) => $request->url() === $address
+        ? throw new RequestException('cURL error 18', $request->toPsrRequest(), new Response(502, [], '{"pesel":"44051401359"'))
+        : Http::response(['access_token' => 'token']));
+    $company = Company::factory()->make(['tin' => '5261040828']);
+    $contact = User::factory()->make();
+    $exception = ReportedArguments::recorded(fn () => failureOf(fn () => (new TpayAccounts)->create($company, $contact, 'jan@example.com')));
+
+    expect($exception)
+        ->isOutage()->toBeTrue()
+        ->getPrevious()->toBeNull()
+        ->getMessage()->not->toContain('44051401359')
+        ->and(ReportedArguments::of($exception))
+        ->toContain(\SensitiveParameterValue::class)
+        ->not->toContain('top-secret')
+        ->not->toContain('jan@example.com')
+        ->not->toContain('5261040828');
+})->with(['https://tpay.test/oauth/auth', 'https://tpay.test/v1/accounts/merchant']);

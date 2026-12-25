@@ -269,6 +269,8 @@ final class SharedFormComponents
             return;
         }
 
+        // Baza trzyma NIP jako same cyfry (zadanie 089) — z kreskami duplikat by się nie znalazł.
+        $tin = CSOService::digits($tin);
         $company = Company::query()->findByNumber($tin, $renae)->first();
 
         if ($company) {

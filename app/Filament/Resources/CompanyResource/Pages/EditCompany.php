@@ -77,12 +77,16 @@ class EditCompany extends EditRecord
                 Gate::authorize('managePaymentAccount', $this->company());
 
                 $this->askTpay(function () use ($accounts): ?string {
-                    $accounts->submit($this->company());
+                    $asked = $accounts->submit($this->company()) !== null;
                     $account = $this->company()->paymentAccount()->first();
+                    $contact = CompanyVerification::contact($this->company(), $account);
 
-                    return $account?->provider_reference !== null
-                        ? null
-                        : ($account?->failure_reason?->label() ?? __('The company could not be sent — check its TIN and the profile of its owner.'));
+                    return match (true) {
+                        $account?->provider_reference !== null => null,
+                        // Dane są w porządku, a nie zapytano — firmę zgłasza właśnie kto inny albo zadanie cogodzinne.
+                        ! $asked && CompanyVerification::problem($this->company(), $contact) === null => __('This company is being sent to Tpay right now. Try again in a moment.'),
+                        default => $account?->failure_reason?->label() ?? __('The company could not be sent — check its TIN and the profile of its owner.'),
+                    };
                 });
             });
     }

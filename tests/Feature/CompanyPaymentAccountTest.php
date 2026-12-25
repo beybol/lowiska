@@ -28,6 +28,7 @@ use App\Services\OrganizationProvisioner;
 use App\Services\Payments\Accounts\CompanyAccountReminders;
 use App\Services\Payments\Accounts\CompanyPaymentAccounts;
 use App\Services\Payments\Accounts\CompanyVerification;
+use App\Services\Payments\Accounts\MerchantApiException;
 use App\Services\PortalFisheries;
 use App\Services\SharedFormComponents;
 use Database\Factories\CompanyFactory;
@@ -36,6 +37,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
@@ -391,6 +393,51 @@ test('a connection failure withdraws nothing', function () {
 
     expect(accountStatusOf($company))->toBe(CompanyAccountStatus::Verified)
         ->and($fishery->fresh()->isPublished())->toBeTrue();
+});
+
+test('an unreadable state of a confirmed company withdraws nothing', function () {
+    $tpay = TpayAccountsFake::start();
+    [$company, $fishery] = verifiedCompanyWithFishery($tpay, tpayOwner());
+    // Token działa, zawodzi dopiero pytanie o to konto.
+    $tpay->broken = [$company->paymentAccount()->first()->provider_reference];
+    Exceptions::fake();
+    checkAccounts();
+
+    Exceptions::assertReported(MerchantApiException::class);
+    expect(accountStatusOf($company))->toBe(CompanyAccountStatus::Verified)
+        ->and($fishery->fresh()->isPublished())->toBeTrue();
+    Mail::assertNotSent(CompanyAccountWithdrawnMail::class);
+});
+
+test('a company being sent by somebody else is not asked about and the administrator is told so', function () {
+    $tpay = TpayAccountsFake::start();
+    $company = Company::factory()->forUser(tpayOwner())->create();
+    $lock = Cache::lock("company-payment-account:{$company->id}", 60);
+    $lock->get();
+    expect(app(CompanyPaymentAccounts::class)->submit($company))->toBeNull();
+
+    tpayPanel(test()->createSuperAdmin(), 'admin');
+    Livewire::test(EditCompany::class, ['record' => $company->getRouteKey()])
+        ->callAction('submit_payment_account')
+        ->assertNotified(__('This company is being sent to Tpay right now. Try again in a moment.'));
+    expect($tpay->applications)->toBe([]);
+
+    // Zwolniona blokada nie zostaje zajęta po zgłoszeniu.
+    $lock->release();
+    expect(app(CompanyPaymentAccounts::class)->submit($company))->toBeFalse()
+        ->and($tpay->applications)->toHaveCount(1)
+        ->and(Cache::lock("company-payment-account:{$company->id}", 60)->get())->toBeTrue();
+});
+
+test('fetching the CSO data recognises an entered company also by a TIN with dashes', function () {
+    $owner = tpayOwner();
+    Company::factory()->forUser($owner)->create(['tin' => '5261040828']);
+    tpayPanel($owner);
+
+    Livewire::test(CreateCompany::class)
+        ->fillForm(['tin' => '526-104-08-28'])
+        ->callAction(TestAction::make('fetch_cso_data')->schemaComponent())
+        ->assertSet('data.error', __('You have already entered the company.'));
 });
 
 test('online sale requires a confirmed company regardless of publication and asks the database once', function () {

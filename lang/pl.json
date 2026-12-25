@@ -2101,6 +2101,7 @@
     "Attach an existing Tpay account": "Przypnij istniejące konto Tpay",
     "Tpay returned a status we do not know. The state of the company did not change.": "Tpay zwrócił nieznany status. Stan firmy się nie zmienił.",
     "The company could not be sent — check its TIN and the profile of its owner.": "Nie udało się zgłosić firmy — sprawdź jej NIP i profil właściciela.",
+    "This company is being sent to Tpay right now. Try again in a moment.": "Ta firma jest właśnie zgłaszana do Tpay. Spróbuj ponownie za chwilę.",
     "The account must be on our list in Tpay and have the same TIN as the company. Its state is read from Tpay.": "Konto musi być na naszej liście w Tpay i mieć ten sam NIP co firma. Jego stan odczytujemy z Tpay.",
     "Tpay did not respond. Try again later.": "Tpay nie odpowiedział. Spróbuj ponownie później.",
     "The state of the company was read from Tpay.": "Odczytano stan firmy z Tpay.",

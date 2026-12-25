@@ -149,7 +149,9 @@ Zadanie źródłowe: 066 (R4).
 - ⚠️ **Odpowiedź Tpay o koncie zawiera PESEL, dokumenty i numer rachunku.** `TpayAccounts` wypuszcza tylko identyfikator,
   NIP, e-mail i stan. Nie zapisuj ani nie loguj treści odpowiedzi i nie używaj `Response::throw()` — wkleja ją do komunikatu
   wyjątku. Błędy niosą krok i kod HTTP (`MerchantApiException`).
-  Zgłoszenia do Flare niosą też argumenty wywołań, więc parametr z treścią odpowiedzi dostaje `#[SensitiveParameter]`.
+  Zgłoszenia do Flare niosą też argumenty wywołań, więc parametr z treścią odpowiedzi, NIP-em albo e-mailem dostaje
+  `#[SensitiveParameter]`, a KAŻDY wyjątek klienta HTTP jest zamieniany na `MerchantApiException` bez wyjątku źródłowego —
+  jego ślad ma sekret klienta.
 - ⚠️ **API nie ma klucza idempotencji.** Każde zgłoszenie najpierw szuka konta po NIP, a lista o nieznanym kształcie to
   błąd, nie „brak kont" — inaczej powstałoby drugie konto. Także lista bez liczby stron.
 - ⚠️ **Zgłoszenie wychodzi po zatwierdzeniu zapisu**, dlatego strony zakładające firmę mają transakcję

@@ -49,7 +49,7 @@ final class CompanyPaymentAccounts
      * Zgłasza firmę bez konta u operatora. Nigdy nie rzuca z powodu operatora — wynik niesie stan konta.
      *
      * @return bool|null `true` — operator nie odpowiedział (`MerchantApiException::isOutage()`), `false` — odpowiedział,
-     *                   `null` — nie było o co pytać
+     *                   `null` — nie było o co pytać albo tę firmę właśnie zgłasza kto inny
      */
     public function submit(Company $company): ?bool
     {
@@ -57,24 +57,38 @@ final class CompanyPaymentAccounts
             return null;
         }
 
-        return Cache::lock("company-payment-account:{$company->getKey()}", self::LOCK_SECONDS)->get(function () use ($company): ?bool {
-            $company = Company::query()->with('organization.owners')->find($company->getKey());
-            $account = $company?->paymentAccount()->first();
+        $lock = Cache::lock("company-payment-account:{$company->getKey()}", self::LOCK_SECONDS);
 
-            if ($company === null || $account?->provider_reference !== null) {
-                return null;
-            }
+        // Bez `get($callback)`: zajęta blokada dałaby `false`, czyli „operator odpowiedział".
+        if (! $lock->get()) {
+            return null;
+        }
 
-            $contact = CompanyVerification::contact($company, $account);
+        try {
+            return $this->submitLocked($company);
+        } finally {
+            $lock->release();
+        }
+    }
 
-            if ($contact === null || CompanyVerification::problem($company, $contact) !== null) {
-                return null;
-            }
+    private function submitLocked(Company $company): ?bool
+    {
+        $company = Company::query()->with('organization.owners')->find($company->getKey());
+        $account = $company?->paymentAccount()->first();
 
-            $account = $this->prepare($company, $contact);
+        if ($company === null || $account?->provider_reference !== null) {
+            return null;
+        }
 
-            return $account === null ? null : $this->send($company, $contact, $account);
-        });
+        $contact = CompanyVerification::contact($company, $account);
+
+        if ($contact === null || CompanyVerification::problem($company, $contact) !== null) {
+            return null;
+        }
+
+        $account = $this->prepare($company, $contact);
+
+        return $account === null ? null : $this->send($company, $contact, $account);
     }
 
     /** Wiersz konta z NIP, który zaraz pójdzie do operatora; `null` — firma zmieniła się od odczytu, rozstrzygnie kolejna próba. */

@@ -217,7 +217,8 @@ ADR-026 (zamrożenie warunków).
   w panelu ani w komendzie.
 - ⚠️ **Powiadomienie to SUROWA treść żądania (string) i nagłówki o nazwach małymi literami** — podpis operatora obejmuje
   treść bajt w bajt, więc nie przekazuj rozparsowanej tablicy. Sterownik najpierw sprawdza podpis, potem czyta treść. Oba parametry
-  mają `#[SensitiveParameter]` w każdym sterowniku — bez tego dane płacącego wychodzą w zgłoszeniach błędów.
+  mają `#[SensitiveParameter]` w każdym sterowniku, tak samo rozparsowana treść (`PaymentNotification::$payload`) — bez tego
+  dane płacącego wychodzą w zgłoszeniach błędów. Nowy parametr albo metoda, która je przyjmuje, dostaje go również.
 - **Kwota i waluta** z powiadomienia „opłacona” są porównywane z płatnością ściśle, pod blokadą jej wiersza
   (`Payment::matchesAmount()`). Niezgodność — także nadpłata — nie opłaca zamówienia: wpis z `applied = false`,
   `report(PaymentAmountMismatch)` i „niezgodna kwota” w szczegółach zamówienia admina.

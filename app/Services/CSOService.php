@@ -118,14 +118,17 @@ class CSOService
 
     public static function checkAreMatched($tin, $renae): bool
     {
-        $tinAddress = self::fetchAddress($tin, true);
+        return self::hasRenae(self::fetchAddress($tin, true), $renae);
+    }
 
-        if ($tinAddress['error']) {
-            return false;
-        }
-
-        $downloadedRenae = $tinAddress['renae'];
-
-        return $downloadedRenae === $renae;
+    /**
+     * Czy odpowiedź `fetchAddress()` dotyczy firmy o tym numerze REGON. Udana odpowiedź nie ma klucza `error`,
+     * a nieudana — `renae`.
+     *
+     * @param  array<string, mixed>  $address
+     */
+    public static function hasRenae(array $address, ?string $renae): bool
+    {
+        return isset($address['renae']) && self::digits($address['renae']) === self::digits($renae);
     }
 }

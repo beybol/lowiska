@@ -3,6 +3,7 @@
 namespace App\Services\Payments;
 
 use App\Enums\PaymentState;
+use SensitiveParameter;
 
 /**
  * Powiadomienie operatora we wspólnym kształcie (ADR-037): której płatności dotyczy, jaki stan zgłasza, jaką
@@ -13,14 +14,14 @@ use App\Enums\PaymentState;
 final readonly class PaymentNotification
 {
     /**
-     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $payload  ⚠️ dane płacącego — ukryte w zgłoszeniu błędu, który rzuca ten konstruktor
      */
     public function __construct(
         public string $reference,
         public PaymentState $state,
         public ?int $amountCents,
         public ?string $currency,
-        public array $payload,
+        #[SensitiveParameter] public array $payload,
     ) {
         if ($state === PaymentState::Paid && $amountCents === null) {
             throw new InvalidPaymentNotification('A paid notification must carry the amount.');

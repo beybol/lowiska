@@ -33,3 +33,11 @@ test('CSOService validates RENAE correctly', function () {
     expect(CSOService::isValidRENAE($onlySpacesRenae))->toBeFalse();
     expect(CSOService::isValidRENAE($lettersRenae))->toBeFalse();
 });
+
+test('the REGON is compared with the CSO answer digit by digit, also without an error key', function () {
+    expect(CSOService::hasRenae(['renae' => '123456785', 'name' => 'Firma'], '123456785'))->toBeTrue()
+        ->and(CSOService::hasRenae(['renae' => '123456785'], '123-456-785'))->toBeTrue()
+        ->and(CSOService::hasRenae(['renae' => '123456785'], '987654321'))->toBeFalse()
+        ->and(CSOService::hasRenae(['error' => 'Company not found.'], '123456785'))->toBeFalse()
+        ->and(CSOService::hasRenae([], ''))->toBeFalse();
+});

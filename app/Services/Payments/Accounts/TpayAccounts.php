@@ -6,7 +6,8 @@ use App\Enums\CompanyAccountStatus;
 use App\Models\Company;
 use App\Models\User;
 use App\Services\CSOService;
-use Illuminate\Http\Client\ConnectionException;
+use GuzzleHttp\Exception\TransferException;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -61,7 +62,7 @@ final class TpayAccounts
      *
      * @return list<MerchantAccount>
      */
-    public function withTaxId(string $taxId): array
+    public function withTaxId(#[SensitiveParameter] string $taxId): array
     {
         return array_values(array_filter($this->all(), fn (MerchantAccount $account): bool => $account->taxId === $taxId));
     }
@@ -78,7 +79,7 @@ final class TpayAccounts
     }
 
     /** Zgłasza sprzedawcę i zwraca identyfikator konta. */
-    public function create(Company $company, User $contact, string $email): string
+    public function create(Company $company, User $contact, #[SensitiveParameter] string $email): string
     {
         $body = $this->decode('create', $this->send('create', fn (PendingRequest $http) => $http
             ->post('/v1/accounts/merchant', self::application($company, $contact, $email))));
@@ -156,7 +157,7 @@ final class TpayAccounts
     /**
      * @return array<string, mixed>
      */
-    private static function application(Company $company, User $contact, string $email): array
+    private static function application(Company $company, User $contact, #[SensitiveParameter] string $email): array
     {
         $regon = CSOService::digits($company->renae);
 
@@ -213,8 +214,9 @@ final class TpayAccounts
     {
         try {
             $response = $request();
-        } catch (ConnectionException) {
-            // Bez wyjątku źródłowego — patrz `MerchantApiException`.
+        } catch (HttpClientException|TransferException) {
+            // Nie tylko `ConnectionException`: odpowiedź 4xx/5xx urwana w trakcie daje `RequestException` także bez
+            // `throw()`. Bez wyjątku źródłowego — jego ślad niesie sekret klienta i treść zgłoszenia.
             throw MerchantApiException::unavailable($step);
         }
 

@@ -20,6 +20,7 @@ use App\Services\Payments\InvalidPaymentNotification;
 use App\Services\Payments\PaymentAmountMismatch;
 use App\Services\Payments\PaymentCheckout;
 use App\Services\Payments\PaymentDriver;
+use App\Services\Payments\PaymentDrivers;
 use App\Services\Payments\PaymentNotifications;
 use App\Services\PortalRoutes;
 use Carbon\CarbonImmutable;
@@ -28,8 +29,10 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
 use Tests\Support\OrderFixtures;
+use Tests\Support\ReportedArguments;
 use Tests\Support\SignedPaymentDriver;
 
 /**
@@ -239,43 +242,47 @@ test('the admin still sees the name and the time zone of a deleted fishery, whil
 });
 
 test('every payment driver hides the raw notification from error reports', function () {
-    $drivers = collect(glob(app_path('Services/Payments/*.php')))
-        ->map(fn (string $file): string => 'App\\Services\\Payments\\'.basename($file, '.php'))
+    // Rekurencyjnie i razem z rejestrem — sterownik może leżeć w podkatalogu.
+    $drivers = collect(File::allFiles(app_path('Services/Payments')))
+        ->map(fn (\SplFileInfo $file): string => 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr($file->getPathname(), strlen(app_path()) + 1)))
         ->filter(fn (string $class): bool => is_subclass_of($class, PaymentDriver::class))
-        ->push(SignedPaymentDriver::class);
+        ->merge((new \ReflectionClass(PaymentDrivers::class))->getConstant('DRIVERS'))
+        ->push(SignedPaymentDriver::class)
+        ->unique()->values();
     expect($drivers->all())->toContain(FakePaymentDriver::class);
 
-    foreach ([...$drivers->map(fn (string $class): array => [$class, 'notification']), [PaymentNotifications::class, 'handle']] as [$class, $method]) {
-        foreach ((new \ReflectionMethod($class, $method))->getParameters() as $parameter) {
-            if (in_array($parameter->getName(), ['body', 'headers'], true)) {
-                expect($parameter->getAttributes(\SensitiveParameter::class))->toHaveCount(1, "{$class}::{$method}(\${$parameter->getName()})");
-            }
-        }
-    }
+    $exposed = $drivers->flatMap(fn (string $class): array => (new \ReflectionMethod($class, 'notification'))->getParameters())
+        ->merge(array_slice((new \ReflectionMethod(PaymentNotifications::class, 'handle'))->getParameters(), 1))
+        ->reject(fn (\ReflectionParameter $parameter): bool => $parameter->getAttributes(\SensitiveParameter::class) !== [])
+        ->map(fn (\ReflectionParameter $parameter): string => $parameter->getDeclaringClass()->getName().'::$'.$parameter->getName());
+    expect($exposed->values()->all())->toBe([]);
 });
 
-test('a reported amount mismatch does not carry the payer data in the call arguments', function () {
+test('an error in a notification does not carry the payer data in the call arguments', function (array $fields, string $expected) {
     [, $payment] = signedPayment();
     Exceptions::fake();
-    $previous = ini_set('zend.exception_ignore_args', '0');
+    $body = SignedPaymentDriver::body($payment, $fields);
+    $thrown = null;
 
     try {
-        $body = SignedPaymentDriver::body($payment, ['amount' => '1.00']);
-        app(PaymentNotifications::class)->handle(new SignedPaymentDriver, $body, SignedPaymentDriver::sign($body));
-    } finally {
-        ini_set('zend.exception_ignore_args', (string) $previous);
+        ReportedArguments::recorded(fn () => app(PaymentNotifications::class)->handle(new SignedPaymentDriver, $body, SignedPaymentDriver::sign($body)));
+    } catch (InvalidPaymentNotification $exception) {
+        $thrown = $exception;
     }
 
-    Exceptions::assertReported(function (PaymentAmountMismatch $exception): bool {
-        $strings = [];
-        foreach ($exception->getTrace() as $frame) {
-            array_push($strings, ...array_filter($frame['args'] ?? [], is_string(...)));
-        }
+    $thrown ??= Exceptions::reported()[0];
+    $arguments = ReportedArguments::of($thrown);
 
-        return ! str_contains(implode(' ', $strings), 'secret-card-token')
-            && str_contains($exception->getMessage(), 'the operator reported 100 PLN, expected 14000 PLN');
-    });
-});
+    expect($thrown->getMessage())->toContain($expected)
+        // Argumenty naprawdę są w śladzie, a wrażliwe zastąpił znacznik.
+        ->and($arguments)->toContain(\SensitiveParameterValue::class);
+    foreach (['platnik@example.com', 'Jan Płatnik', 'secret-card-token', $body] as $secret) {
+        expect($arguments)->not->toContain($secret);
+    }
+})->with([
+    'wrong amount' => [['amount' => '1.00'], 'the operator reported 100 PLN, expected 14000 PLN'],
+    'no amount' => [['amount' => null], 'must carry the amount'],
+]);
 
 test('the start of a payment is recorded in the journal and the operator gets the order data', function () {
     [$order, $payment] = signedPayment();
